@@ -8,7 +8,7 @@ The ngrok-operator uses Kubernetes Role-Based Access Control (RBAC) to authorize
 |------------------------|---------------------|----------------------------------------------------|
 | Operator (api-manager) | Cluster + Namespace | Main controller managing all CRDs and resources    |
 | Agent                  | Cluster             | Agent tunnel management                            |
-| Private Endpoint Forwarder | Namespace       | Private endpoint forwarding                        |
+| Private Endpoint Forwarder | Cluster + Namespace | Private endpoint forwarding                    |
 
 ## Architecture
 
@@ -38,7 +38,7 @@ Cluster-scoped K8s resources (namespaces, ingressclasses, gatewayclasses) always
 | agent-manager: user workloads | ClusterRole + ClusterRoleBinding | Role + RoleBinding (in watchNamespace) |
 | agent-manager: operator state (KubernetesOperator drain reads) | Role + RoleBinding (always release ns) | No change |
 | api-manager: private endpoints (PrivateEndpoint + per-hostname Services) | Role + RoleBinding (always release ns, only when enabled) | No change |
-| private-endpoint-forwarder | Role + RoleBinding (always release ns) | No change |
+| private-endpoint-forwarder | Role + RoleBinding (always release ns) **plus** ClusterRole + ClusterRoleBinding (pods only) | No change — callers can be in any namespace |
 | leader-election | Role + RoleBinding (always release ns) | No change |
 
 > **KubernetesOperator cache scope**: the `KubernetesOperator` CR is a singleton owned by the operator and always lives in the release namespace, regardless of `watchNamespace`. Both `cmd/api-manager.go` and `cmd/agent-manager.go` use a per-resource cache scope (`cache.Options.ByObject`) to pin this resource to the release namespace, so the cache list/watch matches the release-namespace-only RBAC grant. The api-manager pins leftover BoundEndpoints to the release namespace the same way, for the finalizer sweeper.
@@ -56,7 +56,7 @@ agent/              role.yaml (watchNamespace-following Role/ClusterRole)
                     rolebinding.yaml
                     release-namespace-role.yaml (always release ns — KubernetesOperator drain reads)
 api-manager/        private-endpoints-role.yaml (always release ns — PrivateEndpoints + per-hostname Services; only when features.privateEndpoints.enabled)
-private-endpoints/  rbac.yaml (forwarder ServiceAccount + Role; only when features.privateEndpoints.enabled)
+private-endpoints/  rbac.yaml (forwarder ServiceAccount, Role, and Pods ClusterRole; only when features.privateEndpoints.enabled)
 rbac/crd-access/    editor/viewer ClusterRoles for end-users
 ```
 
@@ -73,7 +73,7 @@ Each component's full permission tables — with per-rule `Used by` attribution 
 
 - **api-manager** — [operator.md](operator.md): the broadest set. A watchNamespace-following Role/ClusterRole, an always-cluster-scoped ClusterRole, plus release-namespace leader-election and operator-state Roles.
 - **agent-manager** — [agent.md](agent.md): AgentEndpoint controller. A watchNamespace-following Role/ClusterRole plus a release-namespace operator-state Role.
-- **private-endpoint-forwarder** — [private-endpoint-forwarder.md](private-endpoint-forwarder.md): Private Endpoint Forwarder controller. A single release-namespace Role reading PrivateEndpoints.
+- **private-endpoint-forwarder** — [private-endpoint-forwarder.md](private-endpoint-forwarder.md): Private Endpoint Forwarder controller. A release-namespace Role reading PrivateEndpoints plus a cluster-wide Pods ClusterRole.
 
 ## Cleanup hook
 
