@@ -30,13 +30,27 @@ def legacy: [
    description: "Not read since 0.25: replaced by ngrok.credentials.accessToken. Accepted here only so the chart can fail saying so."}
 ];
 
-reduce (extras + legacy)[] as $extra (.;
+# Keys the chart reads but values.yaml does not document yet. They are accepted
+# so closing their parent does not break a values file that already works. Move
+# each one into values.yaml as "@extra" and drop it from here: a values.yaml
+# change regenerates the README too, which this file cannot do.
+def undeclared: [
+  {path: "components.common.resources",
+   description: "Resource requests and limits, for every component that takes components.common."}
+];
+
+reduce (extras + legacy + undeclared)[] as $extra (.;
   if getpath(at($extra.path) | .[:-1]) == null then
     error("values.yaml documents @extra \($extra.path), but the schema has no \($extra.path | split(".") | .[:-1] | join(".")) object")
   elif getpath(at($extra.path)) == null then
     # No type or default: the key has no chart default, and Kubernetes' own
-    # applies until one is set.
-    setpath(at($extra.path); {description: $extra.description})
+    # applies until one is set. An override of a shared setting points at it,
+    # so it is closed the same way.
+    setpath(at($extra.path);
+      {description: $extra.description}
+      + (if $extra.path | test("^components\\.[^.]+\\.log$")
+         then {"$ref": "#/properties/ngrok/properties/log"}
+         else {} end))
   else . end)
 | .properties |= walk(
     if type == "object" and has("properties")

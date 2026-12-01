@@ -457,6 +457,9 @@
                         },
                         "updateStrategy": {
                             "description": "Deployment update strategy. Kubernetes default: `RollingUpdate`"
+                        },
+                        "resources": {
+                            "description": "Resource requests and limits, for every component that takes components.common."
                         }
                     },
                     "additionalProperties": false
@@ -509,7 +512,8 @@
                             "description": "Resource requests and limits"
                         },
                         "log": {
-                            "description": "Overrides of `ngrok.log` for the api-manager"
+                            "description": "Overrides of `ngrok.log` for the api-manager",
+                            "$ref": "#/properties/ngrok/properties/log"
                         },
                         "podAnnotations": {
                             "description": "Overrides `components.common.podAnnotations` for the api-manager"
@@ -591,7 +595,8 @@
                             "description": "Resource requests and limits"
                         },
                         "log": {
-                            "description": "Overrides of `ngrok.log` for the agent"
+                            "description": "Overrides of `ngrok.log` for the agent",
+                            "$ref": "#/properties/ngrok/properties/log"
                         },
                         "podAnnotations": {
                             "description": "Overrides `components.common.podAnnotations` for the agent"
@@ -673,7 +678,8 @@
                             "description": "Resource requests and limits"
                         },
                         "log": {
-                            "description": "Overrides of `ngrok.log` for the bindings-forwarder"
+                            "description": "Overrides of `ngrok.log` for the bindings-forwarder",
+                            "$ref": "#/properties/ngrok/properties/log"
                         },
                         "podAnnotations": {
                             "description": "Overrides `components.common.podAnnotations` for the bindings-forwarder"
@@ -755,7 +761,8 @@
                             "description": "Resource requests and limits"
                         },
                         "log": {
-                            "description": "Overrides of `ngrok.log` for the private-endpoint-forwarder"
+                            "description": "Overrides of `ngrok.log` for the private-endpoint-forwarder",
+                            "$ref": "#/properties/ngrok/properties/log"
                         },
                         "podAnnotations": {
                             "description": "Overrides `components.common.podAnnotations` for the private-endpoint-forwarder"
