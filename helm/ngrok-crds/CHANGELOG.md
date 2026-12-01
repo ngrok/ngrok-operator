@@ -6,14 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
-## 0.5.0-rc.1
-**Full Changelog**: https://github.com/ngrok/ngrok-operator/compare/helm-chart-ngrok-crds-0.4.0...helm-chart-ngrok-crds-0.5.0-rc.1
+## 0.5.0
+**Full Changelog**: https://github.com/ngrok/ngrok-operator/compare/helm-chart-ngrok-crds-0.4.0...helm-chart-ngrok-crds-0.5.0
 
 Before upgrading, review the
 [Helm chart 0.24 to 0.25 upgrade guide](../../docs/upgrading-to-0.25.md).
 If you install this chart separately, upgrade it before the operator chart.
 
-- Update CRDs Helm chart version to `0.5.0-rc.1`
+- Update CRDs Helm chart version to `0.5.0`
 
 ### Breaking Changes
 - Removed the legacy `Domain.spec.resolves_to` field by @alex-bezek in [#873](https://github.com/ngrok/ngrok-operator/pull/873)
