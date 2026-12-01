@@ -129,6 +129,12 @@
                                 }
                             },
                             "additionalProperties": false
+                        },
+                        "apiKey": {
+                            "description": "Not read since 0.25: replaced by ngrok.credentials.accessToken. Accepted here only so the chart can fail saying so."
+                        },
+                        "authtoken": {
+                            "description": "Not read since 0.25: replaced by ngrok.credentials.accessToken. Accepted here only so the chart can fail saying so."
                         }
                     },
                     "additionalProperties": false

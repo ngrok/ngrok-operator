@@ -17,7 +17,20 @@ def at($path): reduce ($path | split(".")[]) as $key ([]; . + ["properties", $ke
 # Every "@extra" key, as {path, description}.
 def extras: [$values | splits("\n") | capture("^## @extra +(?<path>[^ ]+) +(?<description>.*\\S)\\s*$")];
 
-reduce extras[] as $extra (.;
+# LEGACY-values-layout: delete this list together with templates/_legacy-values.tpl
+# and the apiKey/authtoken check in templates/credentials-secret.yaml.
+# Keys the chart no longer reads but a template still catches by name, to fail
+# with the path they moved to. Closing them out of the schema would replace that
+# message with "additional properties not allowed", which is the error a user
+# upgrading from 0.24 is least able to act on.
+def legacy: [
+  {path: "ngrok.credentials.apiKey",
+   description: "Not read since 0.25: replaced by ngrok.credentials.accessToken. Accepted here only so the chart can fail saying so."},
+  {path: "ngrok.credentials.authtoken",
+   description: "Not read since 0.25: replaced by ngrok.credentials.accessToken. Accepted here only so the chart can fail saying so."}
+];
+
+reduce (extras + legacy)[] as $extra (.;
   if getpath(at($extra.path) | .[:-1]) == null then
     error("values.yaml documents @extra \($extra.path), but the schema has no \($extra.path | split(".") | .[:-1] | join(".")) object")
   elif getpath(at($extra.path)) == null then
