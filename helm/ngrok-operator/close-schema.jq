@@ -39,6 +39,16 @@ def undeclared: [
    description: "Resource requests and limits, for every component that takes components.common."}
 ];
 
+# Types the generator cannot infer. It reads a type off the value in
+# values.yaml, so a setting that takes more than one shape comes out as
+# whichever shape its default happens to be. The component overrides that
+# point at these pick the widened type up with them.
+def widened: {
+  # Documented as "debug, info, error, panic, or an integer for more verbose
+  # debug levels", but its default is "" so it generates as a string.
+  "ngrok.log.level": ["string", "integer"]
+};
+
 reduce (extras + legacy + undeclared)[] as $extra (.;
   if getpath(at($extra.path) | .[:-1]) == null then
     error("values.yaml documents @extra \($extra.path), but the schema has no \($extra.path | split(".") | .[:-1] | join(".")) object")
@@ -52,6 +62,10 @@ reduce (extras + legacy + undeclared)[] as $extra (.;
          then {"$ref": "#/properties/ngrok/properties/log"}
          else {} end))
   else . end)
+| reduce (widened | to_entries[]) as $w (.;
+    if getpath(at($w.key)) == null
+    then error("close-schema.jq widens \($w.key), but the schema has no such key")
+    else setpath(at($w.key) + ["type"]; $w.value) end)
 | .properties |= walk(
     if type == "object" and has("properties")
     then . + {additionalProperties: false}

@@ -178,7 +178,10 @@
                     "type": "object",
                     "properties": {
                         "level": {
-                            "type": "string",
+                            "type": [
+                                "string",
+                                "integer"
+                            ],
                             "description": "Log level: `debug`, `info`, `error`, `panic`, or an integer for more verbose debug levels. Default: `info`",
                             "default": ""
                         },
