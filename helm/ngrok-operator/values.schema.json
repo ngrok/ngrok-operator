@@ -540,7 +540,8 @@
                             "description": "Overrides `components.common.podAntiAffinityPreset` for the api-manager"
                         },
                         "nodeAffinityPreset": {
-                            "description": "Overrides `components.common.nodeAffinityPreset` for the api-manager"
+                            "description": "Overrides `components.common.nodeAffinityPreset` for the api-manager",
+                            "$ref": "#/properties/components/properties/common/properties/nodeAffinityPreset"
                         },
                         "topologySpreadConstraints": {
                             "description": "Overrides `components.common.topologySpreadConstraints` for the api-manager"
@@ -623,7 +624,8 @@
                             "description": "Overrides `components.common.podAntiAffinityPreset` for the agent"
                         },
                         "nodeAffinityPreset": {
-                            "description": "Overrides `components.common.nodeAffinityPreset` for the agent"
+                            "description": "Overrides `components.common.nodeAffinityPreset` for the agent",
+                            "$ref": "#/properties/components/properties/common/properties/nodeAffinityPreset"
                         },
                         "topologySpreadConstraints": {
                             "description": "Overrides `components.common.topologySpreadConstraints` for the agent"
@@ -706,7 +708,8 @@
                             "description": "Overrides `components.common.podAntiAffinityPreset` for the bindings-forwarder"
                         },
                         "nodeAffinityPreset": {
-                            "description": "Overrides `components.common.nodeAffinityPreset` for the bindings-forwarder"
+                            "description": "Overrides `components.common.nodeAffinityPreset` for the bindings-forwarder",
+                            "$ref": "#/properties/components/properties/common/properties/nodeAffinityPreset"
                         },
                         "topologySpreadConstraints": {
                             "description": "Overrides `components.common.topologySpreadConstraints` for the bindings-forwarder"
@@ -789,7 +792,8 @@
                             "description": "Overrides `components.common.podAntiAffinityPreset` for the private-endpoint-forwarder"
                         },
                         "nodeAffinityPreset": {
-                            "description": "Overrides `components.common.nodeAffinityPreset` for the private-endpoint-forwarder"
+                            "description": "Overrides `components.common.nodeAffinityPreset` for the private-endpoint-forwarder",
+                            "$ref": "#/properties/components/properties/common/properties/nodeAffinityPreset"
                         },
                         "topologySpreadConstraints": {
                             "description": "Overrides `components.common.topologySpreadConstraints` for the private-endpoint-forwarder"

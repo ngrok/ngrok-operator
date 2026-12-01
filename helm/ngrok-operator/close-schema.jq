@@ -39,6 +39,15 @@ def undeclared: [
    description: "Resource requests and limits, for every component that takes components.common."}
 ];
 
+# A component override that takes the shape of a shared setting points at it, so
+# the override is checked the same way: components.agent.log.levle is rejected
+# like ngrok.log.levle, rather than merged and silently dropped. An override of
+# a free-form map (podAnnotations, extraEnv) has no shape and stays open.
+def mirrors: {
+  "log": {"$ref": "#/properties/ngrok/properties/log"},
+  "nodeAffinityPreset": {"$ref": "#/properties/components/properties/common/properties/nodeAffinityPreset"}
+};
+
 # Types the generator cannot infer. It reads a type off the value in
 # values.yaml, so a setting that takes more than one shape comes out as
 # whichever shape its default happens to be. The component overrides that
@@ -58,9 +67,7 @@ reduce (extras + legacy + undeclared)[] as $extra (.;
     # so it is closed the same way.
     setpath(at($extra.path);
       {description: $extra.description}
-      + (if $extra.path | test("^components\\.[^.]+\\.log$")
-         then {"$ref": "#/properties/ngrok/properties/log"}
-         else {} end))
+      + (mirrors[$extra.path | capture("^components\\.[^.]+\\.(?<key>.+)$").key // ""] // {}))
   else . end)
 | reduce (widened | to_entries[]) as $w (.;
     if getpath(at($w.key)) == null
