@@ -395,8 +395,6 @@ func (r *ServiceReconciler) findServicesForTrafficPolicy(ctx context.Context, po
 func (r *ServiceReconciler) clearComputedURLAnnotation(ctx context.Context, svc *corev1.Service) error {
 	a := svc.GetAnnotations()
 	delete(a, annotations.ComputedURLAnnotation)
-	// LEGACY-PREFIX-MIGRATION (read-side cleanup): drop the legacy delete
-	delete(a, annotations.LegacyComputedURLAnnotation)
 	svc.SetAnnotations(a)
 	return r.Client.Update(ctx, svc)
 }
@@ -406,18 +404,10 @@ func (r *ServiceReconciler) setComputedURLAnnotation(ctx context.Context, svc *c
 	if a == nil {
 		a = make(map[string]string)
 	}
-	// LEGACY-PREFIX-MIGRATION (read-side cleanup): drop the hadLegacy read and
-	// the `&& !hadLegacy` clause below. It exists so a Service that already
-	// carries the right new-prefix value does not early-return before the
-	// delete further down has shed its legacy key.
-	_, hadLegacy := a[annotations.LegacyComputedURLAnnotation]
-	if a[annotations.ComputedURLAnnotation] == computedURL && !hadLegacy {
+	if a[annotations.ComputedURLAnnotation] == computedURL {
 		return nil
 	}
 	a[annotations.ComputedURLAnnotation] = computedURL
-	// LEGACY-PREFIX-MIGRATION (read-side cleanup): drop this delete once no
-	// pre-migration-stamped Services remain.
-	delete(a, annotations.LegacyComputedURLAnnotation)
 	svc.SetAnnotations(a)
 	return r.Client.Update(ctx, svc)
 }
@@ -544,18 +534,6 @@ func (r *ServiceReconciler) buildEndpoints(ctx context.Context, svc *corev1.Serv
 				if !reserved {
 					r.Recorder.Eventf(svc, nil, corev1.EventTypeWarning, "TCPAddrNotReserved", "Reconcile", "The computed TCP address is not reserved, recomputing")
 					if err := r.clearComputedURLAnnotation(ctx, svc); err != nil {
-						return objects, err
-					}
-				} else {
-					// LEGACY-PREFIX-MIGRATION: the value above may have been read
-					// from the legacy computed-url key on a Service stamped by a
-					// previous operator version. Re-stamp it so the new key gets
-					// written (setComputedURLAnnotation no-ops once both keys
-					// already match). Without this, the happy TCP path never
-					// writes the annotation, so a legacy-only Service is never
-					// migrated and would lose its reserved TCP address once the
-					// legacy-read fallback is removed.
-					if err := r.setComputedURLAnnotation(ctx, svc, computedEndpointURL); err != nil {
 						return objects, err
 					}
 				}

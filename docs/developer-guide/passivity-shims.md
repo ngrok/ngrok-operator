@@ -73,7 +73,7 @@ rather than by version:
 | ---- | ---------------------------------------------------------------- | ---------------- |
 | R1   | read both, write both, never delete legacy                       | 0.24             |
 | R2   | write new only, delete legacy on reconcile, keep dual-read       | 0.25 (#872)      |
-| R3   | drop dual-read and all `Legacy*` symbols                         | 0.26 (planned)   |
+| R3   | drop dual-read and all `Legacy*` symbols                         | 1.0              |
 
 Rollback from R1 to the prior release works because the legacy key is
 still on every object the operator wrote. Rollback from R2 to R1 works
@@ -300,7 +300,7 @@ and the precise code touched at each step.
     legacy key forever.
   - **Keep** the legacy fallback read in `ExtractComputedURL`.
   - **Keep** the legacy delete in `clearComputedURLAnnotation` (no harm).
-- **R3 — read-side cleanup:** drop the
+- **R3 — read-side cleanup (1.0, EPD-3241, done):** dropped the
   `LegacyComputedURLAnnotation` const, the legacy fallback branch in
   `ExtractComputedURL`, the legacy delete in
   `clearComputedURLAnnotation`, and — in `setComputedURLAnnotation` — the
@@ -308,7 +308,9 @@ and the precise code touched at each step.
   Those three sit in one function but are not contiguous (the lines between
   them survive), so they carry two separate line markers rather than one
   `BEGIN` / `END` block; see the note on non-contiguous regions under
-  [`LEGACY-*` sentinels](#legacy--sentinels).
+  [`LEGACY-*` sentinels](#legacy--sentinels). Also dropped the re-stamp on the
+  reserved-TCP-address path, which only existed to move a legacy-only value to
+  the new key.
 
 ### Bindings labels on Services owned by BoundEndpoint (operator-written)
 
