@@ -650,34 +650,13 @@ func TestManager_EnsureDomainExists_ControllerLabels(t *testing.T) {
 			},
 		},
 		{
-			// LEGACY-PREFIX-MIGRATION (write-side cleanup): a domain stamped
-			// with the legacy pair by a pre-migration operator must shed it on
-			// next reconcile. The clone-and-probe detects the stray legacy
-			// keys because EnsureLabels would change the copy.
-			name: "removes legacy pair when present",
-			existingLabels: map[string]string{
-				labels.ControllerNamespace:       "test-namespace",
-				labels.ControllerName:            "test-controller",
-				labels.LegacyControllerNamespace: "test-namespace",
-				labels.LegacyControllerName:      "test-controller",
-				"custom-label":                   "custom-value",
-			},
-			wantLabels: map[string]string{
-				labels.ControllerNamespace: "test-namespace",
-				labels.ControllerName:      "test-controller",
-				"custom-label":             "custom-value",
-			},
-		},
-		{
 			// The clone-and-probe checks label values, not just presence, so a
 			// controller label carrying a stale value gets corrected on
-			// reconcile, and the legacy pair is removed at the same time.
+			// reconcile.
 			name: "corrects stale controller label value",
 			existingLabels: map[string]string{
-				labels.ControllerNamespace:       "test-namespace",
-				labels.ControllerName:            "stale-controller",
-				labels.LegacyControllerNamespace: "test-namespace",
-				labels.LegacyControllerName:      "stale-controller",
+				labels.ControllerNamespace: "test-namespace",
+				labels.ControllerName:      "stale-controller",
 			},
 			wantLabels: map[string]string{
 				labels.ControllerNamespace: "test-namespace",

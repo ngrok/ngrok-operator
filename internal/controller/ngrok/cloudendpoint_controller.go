@@ -597,8 +597,7 @@ func (r *CloudEndpointReconciler) setPassive(legacy *ngrokv1alpha1.CloudEndpoint
 //
 // LEGACY-cloudendpoint-kind: delete at cleanup.
 func isOperatorManagedCloudEndpoint(ep client.Object) bool {
-	l := ep.GetLabels()
-	if l[labels.ControllerName] != "" || l[labels.LegacyControllerName] != "" {
+	if ep.GetLabels()[labels.ControllerName] != "" {
 		return true
 	}
 	owner := metav1.GetControllerOf(ep)

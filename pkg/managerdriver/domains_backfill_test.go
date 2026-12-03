@@ -19,12 +19,10 @@ import (
 	"github.com/ngrok/ngrok-operator/internal/controller/labels"
 )
 
-// LEGACY-PREFIX-MIGRATION (write-side cleanup): an existing Domain stamped
-// with only the legacy controller labels by a previous operator version must
-// get the new label pair backfilled, and the legacy pair removed, by
-// applyDomains. CreateOrPatch's Get overwrites the object initializer, so
-// the backfill has to happen inside the mutate function.
-func TestApplyDomains_BackfillsLegacyOnlyDomain(t *testing.T) {
+// An existing Domain without the controller labels gets them backfilled by
+// applyDomains. CreateOrPatch's Get overwrites the object initializer, so the
+// backfill has to happen inside the mutate function.
+func TestApplyDomains_BackfillsControllerLabels(t *testing.T) {
 	const (
 		controllerNamespace = "ngrok-system"
 		controllerName      = "ngrok-operator"
@@ -39,11 +37,8 @@ func TestApplyDomains_BackfillsLegacyOnlyDomain(t *testing.T) {
 	existing := &ngrokv1.Domain{
 		Name:      domainName,
 		Namespace: "default",
-		Labels: map[string]string{
-			labels.LegacyControllerName:      controllerName,
-			labels.LegacyControllerNamespace: controllerNamespace,
-		},
-		Spec: ngrokv1.DomainSpec{Domain: "example.com"},
+		Labels:    map[string]string{"custom-label": "custom-value"},
+		Spec:      ngrokv1.DomainSpec{Domain: "example.com"},
 	}
 
 	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(existing).Build()
@@ -68,10 +63,7 @@ func TestApplyDomains_BackfillsLegacyOnlyDomain(t *testing.T) {
 	require.NoError(t, c.Get(context.Background(), client.ObjectKeyFromObject(existing), got))
 
 	gotLabels := got.GetLabels()
-	assert.Equal(t, controllerName, gotLabels[labels.ControllerName], "new controller-name label backfilled")
-	assert.Equal(t, controllerNamespace, gotLabels[labels.ControllerNamespace], "new controller-namespace label backfilled")
-	_, hasLegacyName := gotLabels[labels.LegacyControllerName]
-	_, hasLegacyNamespace := gotLabels[labels.LegacyControllerNamespace]
-	assert.False(t, hasLegacyName, "legacy controller-name label removed")
-	assert.False(t, hasLegacyNamespace, "legacy controller-namespace label removed")
+	assert.Equal(t, controllerName, gotLabels[labels.ControllerName], "controller-name label backfilled")
+	assert.Equal(t, controllerNamespace, gotLabels[labels.ControllerNamespace], "controller-namespace label backfilled")
+	assert.Equal(t, "custom-value", gotLabels["custom-label"], "existing labels kept")
 }
