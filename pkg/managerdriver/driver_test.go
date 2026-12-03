@@ -1274,7 +1274,6 @@ var _ = Describe("Driver", func() {
 		var rule *gatewayv1.HTTPRouteRule
 		var namespace string
 		var policyCrd *ngrokv1alpha1.NgrokTrafficPolicy
-		var legacyPolicyCrd *ngrokv1alpha1.NgrokTrafficPolicy
 
 		// extensionRefFilter builds the single-filter rule used by the
 		// dual-kind resolution tests below.
@@ -1303,15 +1302,6 @@ var _ = Describe("Driver", func() {
 				},
 			}
 			Expect(driver.store.Add(policyCrd)).To(BeNil())
-
-			legacyPolicyCrd = &ngrokv1alpha1.NgrokTrafficPolicy{
-				Name:      "legacy-test-policy",
-				Namespace: namespace,
-				Spec: ngrokv1alpha1.NgrokTrafficPolicySpec{
-					Policy: []byte(`{"inbound": [{"name":"t","actions":[{"type":"deny"}]}], "outbound": []}`),
-				},
-			}
-			Expect(driver.store.Add(legacyPolicyCrd)).To(BeNil())
 		})
 
 		It("Should return an empty policy if the rule has nothing in it", func() {
@@ -1340,53 +1330,6 @@ var _ = Describe("Driver", func() {
 					Type: "ExtensionRef",
 					ExtensionRef: &gatewayv1.LocalObjectReference{
 						Name:  "test-policy",
-						Kind:  "NgrokTrafficPolicy",
-						Group: "ngrok.k8s.ngrok.com",
-					},
-				},
-				{
-					Type: "URLRewrite",
-					URLRewrite: &gatewayv1.HTTPURLRewriteFilter{
-						Hostname: &hostname,
-						Path: &gatewayv1.HTTPPathModifier{
-							Type:               "ReplacePrefixMatch",
-							ReplacePrefixMatch: &replacePrefixMatch,
-						},
-					},
-				},
-			}
-
-			expectedPolicy := `{"on_http_request":[{"name":"Inbound HTTPRouteRule 1","actions":[{"type":"add-headers","config":{"headers":{"test-header":"test-value"}}}]},{"actions":[{"type":"deny"}],"name":"t"},{"name":"Inbound HTTPRouteRule 2","actions":[{"type":"add-headers","config":{"headers":{"Host":"test-hostname.com"}}}]}]}`
-
-			policy, err := driver.createEndpointPolicyForGateway(rule, namespace)
-			Expect(err).To(BeNil())
-			Expect(policy).ToNot(BeNil())
-
-			jsonString, err := json.Marshal(policy)
-			Expect(err).To(BeNil())
-			Expect(string(jsonString)).To(Equal(expectedPolicy))
-		})
-
-		It("Should return a merged policy if there rules with extensionRef, legacy policy is remapped", func() {
-			hostname := gatewayv1.PreciseHostname("test-hostname.com")
-			replacePrefixMatch := "/paprika"
-
-			rule.Filters = []gatewayv1.HTTPRouteFilter{
-				{
-					Type: "RequestHeaderModifier",
-					RequestHeaderModifier: &gatewayv1.HTTPHeaderFilter{
-						Add: []gatewayv1.HTTPHeader{
-							{
-								Name:  "test-header",
-								Value: "test-value",
-							},
-						},
-					},
-				},
-				{
-					Type: "ExtensionRef",
-					ExtensionRef: &gatewayv1.LocalObjectReference{
-						Name:  "legacy-test-policy",
 						Kind:  "NgrokTrafficPolicy",
 						Group: "ngrok.k8s.ngrok.com",
 					},
@@ -1980,18 +1923,6 @@ func TestExtractPolicy(t *testing.T) {
 		expectedTrafficPolicy map[string][]util.RawRule
 		expectedErr           error
 	}{
-		{
-			name: "legacy policy configuration",
-			msg:  []byte(`{"inbound":[{"name":"test-inbound","actions":[{"type":"deny"}]}],"outbound":[{"name":"test-outbound","actions":[{"type":"some-action"}]}]}`),
-			expectedTrafficPolicy: map[string][]util.RawRule{
-				util.PhaseOnHttpRequest: {
-					[]byte(`{"actions":[{"type":"deny"}],"name":"test-inbound"}`),
-				},
-				util.PhaseOnHttpResponse: {
-					[]byte(`{"actions":[{"type":"some-action"}],"name":"test-outbound"}`),
-				},
-			},
-		},
 		{
 			name: "phase-based policy config",
 			msg:  []byte(`{"on_http_request":[{"name":"test-inbound","actions":[{"type":"deny"}]}],"on_http_response":[{"name":"test-outbound","actions":[{"type":"some-action"}]}]}`),
