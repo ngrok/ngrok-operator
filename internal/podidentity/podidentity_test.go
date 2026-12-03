@@ -24,6 +24,18 @@ func pod(ns, name, ip string) *corev1.Pod {
 	}
 }
 
+func hostNetworkPod(ns, name, ip string) *corev1.Pod {
+	p := pod(ns, name, ip)
+	p.Spec.HostNetwork = true
+	return p
+}
+
+func finishedPod(ns, name, ip string, phase corev1.PodPhase) *corev1.Pod {
+	p := pod(ns, name, ip)
+	p.Status.Phase = phase
+	return p
+}
+
 func newClient(t *testing.T, objs ...client.Object) *fake.ClientBuilder {
 	t.Helper()
 	scheme := runtime.NewScheme()
@@ -47,6 +59,34 @@ func TestLookup(t *testing.T) {
 			wantMatches: 1,
 		},
 		{
+			name:        "several pods have the IP",
+			pods:        []client.Object{pod("b", "second", "10.0.0.1"), pod("a", "first", "10.0.0.1")},
+			ip:          "10.0.0.1",
+			wantID:      Identity{},
+			wantMatches: 2,
+		},
+		{
+			name:        "host-network pod is not a match",
+			pods:        []client.Object{hostNetworkPod("kube-system", "kube-proxy", "10.0.0.1")},
+			ip:          "10.0.0.1",
+			wantID:      Identity{},
+			wantMatches: 0,
+		},
+		{
+			name:        "succeeded pod does not shadow the pod that reused its IP",
+			pods:        []client.Object{finishedPod("app", "job", "10.0.0.1", corev1.PodSucceeded), pod("app", "web", "10.0.0.1")},
+			ip:          "10.0.0.1",
+			wantID:      Identity{UID: "uid-web", Name: "web", Namespace: "app", Annotations: map[string]string{}},
+			wantMatches: 1,
+		},
+		{
+			name:        "failed pod is not a match",
+			pods:        []client.Object{finishedPod("app", "job", "10.0.0.1", corev1.PodFailed)},
+			ip:          "10.0.0.1",
+			wantID:      Identity{},
+			wantMatches: 0,
+		},
+		{
 			name:        "no pod has the IP",
 			pods:        []client.Object{pod("app", "web", "10.0.0.1")},
 			ip:          "10.0.0.9",
@@ -63,17 +103,6 @@ func TestLookup(t *testing.T) {
 			assert.Equal(t, tt.wantMatches, matches)
 		})
 	}
-}
-
-// Host-network Pods on one node share the node's IP. Which one wins is
-// arbitrary, so only check that it is one of them.
-func TestLookupSeveralPods(t *testing.T) {
-	c := newClient(t, pod("b", "second", "10.0.0.1"), pod("a", "first", "10.0.0.1"), pod("a", "other", "10.0.0.2")).Build()
-
-	id, matches, err := Lookup(context.Background(), c, "10.0.0.1")
-	require.NoError(t, err)
-	assert.Equal(t, 2, matches)
-	assert.Contains(t, []string{"uid-first", "uid-second"}, id.UID)
 }
 
 func TestLookupListError(t *testing.T) {

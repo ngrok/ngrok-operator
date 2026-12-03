@@ -12,8 +12,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-// IPIndex is the Pod field index that Lookup reads.
-const IPIndex = "status.podIP"
+// IPIndex is the Pod field index that Lookup reads. It is not "status.podIP"
+// because it leaves some Pods out.
+const IPIndex = "podidentity.callerIP"
 
 // Identity is the calling Pod as ngrok sees it. The zero value means no
 // Pod matched.
@@ -33,26 +34,32 @@ func RegisterIndex(ctx context.Context, indexer client.FieldIndexer) error {
 	return nil
 }
 
+// podIP leaves out Pods whose IP does not name one caller. A host-network Pod
+// shares the node's IP with the node and every other host-network Pod on it.
+// A finished Pod keeps its IP after a new Pod reuses it.
 func podIP(obj client.Object) []string {
 	pod := obj.(*corev1.Pod)
-	if pod.Status.PodIP == "" {
+	if pod.Status.PodIP == "" || pod.Spec.HostNetwork {
+		return nil
+	}
+	if pod.Status.Phase == corev1.PodSucceeded || pod.Status.Phase == corev1.PodFailed {
 		return nil
 	}
 	return []string{pod.Status.PodIP}
 }
 
 // Lookup returns the identity of the Pod with IP ip and how many Pods have
-// that IP. With no match it returns the zero Identity. With more than one it
-// returns the first, which is arbitrary.
+// that IP. Unless exactly one Pod matches, it returns the zero Identity: a
+// wrong identity could pass a policy that no identity fails.
 func Lookup(ctx context.Context, r client.Reader, ip string) (Identity, int, error) {
 	var pods corev1.PodList
 	if err := r.List(ctx, &pods, client.MatchingFields{IPIndex: ip}); err != nil {
 		return Identity{}, 0, err
 	}
-	if len(pods.Items) == 0 {
-		return Identity{}, 0, nil
+	if len(pods.Items) != 1 {
+		return Identity{}, len(pods.Items), nil
 	}
-	return FromPod(&pods.Items[0]), len(pods.Items), nil
+	return FromPod(&pods.Items[0]), 1, nil
 }
 
 // FromPod builds pod's identity. It keeps only ngrok annotations, so other

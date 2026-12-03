@@ -182,7 +182,7 @@ func (r *ForwarderReconciler) callerIdentity(ctx context.Context, c net.Conn) (p
 	case matches == 0:
 		r.Log.Info("no pod has the caller's IP; sending an empty pod identity", "podIP", ip)
 	case matches > 1:
-		r.Log.Info("several pods have the caller's IP; sending the first one's identity", "podIP", ip, "count", matches, "pod", id.Namespace+"/"+id.Name)
+		r.Log.Info("several pods have the caller's IP; sending an empty pod identity", "podIP", ip, "count", matches)
 	}
 	return id, nil
 }
