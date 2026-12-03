@@ -1060,7 +1060,7 @@ func (d *Driver) createEndpointPolicyForGateway(rule *gatewayv1.HTTPRouteRule, n
 		return nil, err
 	}
 
-	policy, err := fullTrafficPolicy.ToCRDJson()
+	policy, err := fullTrafficPolicy.ToAPIJson()
 	if err != nil {
 		return nil, err
 	}

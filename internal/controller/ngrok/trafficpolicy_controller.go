@@ -30,7 +30,7 @@ import (
 
 	"github.com/go-logr/logr"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
-	"github.com/ngrok/ngrok-operator/internal/util"
+	"github.com/ngrok/ngrok-operator/internal/trafficpolicy"
 	"github.com/ngrok/ngrok-operator/pkg/managerdriver"
 	v1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -42,7 +42,6 @@ import (
 )
 
 const (
-	EventPolicyDeprecation        = "PolicyDeprecation"
 	EventTrafficPolicyParseFailed = "TrafficPolicyParseFailed"
 )
 
@@ -74,8 +73,8 @@ func (r *TrafficPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 
 	prevStatus := *policy.Status.DeepCopy()
 
-	parsedTrafficPolicy, parseErr := util.NewTrafficPolicyFromJson(policy.Spec.Policy)
-	setTrafficPolicyConditions(policy, parsedTrafficPolicy, parseErr)
+	_, parseErr := trafficpolicy.NewTrafficPolicyFromJSON(policy.Spec.Policy)
+	setTrafficPolicyConditions(policy, parseErr)
 	policy.SetObservedGeneration(policy.Generation)
 
 	if !reflect.DeepEqual(prevStatus, policy.Status) {
@@ -88,14 +87,6 @@ func (r *TrafficPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		r.Recorder.Eventf(policy, nil, v1.EventTypeWarning, EventTrafficPolicyParseFailed, "Validate", "Failed to parse Traffic Policy, possibly malformed.")
 		// A malformed policy will not fix itself; wait for a spec change.
 		return ctrl.Result{}, nil
-	}
-
-	if parsedTrafficPolicy.IsLegacyPolicy() {
-		r.Recorder.Eventf(policy, nil, v1.EventTypeWarning, EventPolicyDeprecation, "Validate", "Traffic Policy is using legacy directions: ['inbound', 'outbound']. Update to new phases: ['on_tcp_connect', 'on_http_request', 'on_http_response']")
-	}
-
-	if parsedTrafficPolicy.Enabled() != nil {
-		r.Recorder.Eventf(policy, nil, v1.EventTypeWarning, EventPolicyDeprecation, "Validate", "Traffic Policy has 'enabled' set. This is a legacy option that will stop being supported soon.")
 	}
 
 	return managerdriver.HandleSyncResult(r.Driver.SyncEndpoints(ctx, r.Client))

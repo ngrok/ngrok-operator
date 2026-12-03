@@ -11,7 +11,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
-	"github.com/ngrok/ngrok-operator/internal/util"
+	"github.com/ngrok/ngrok-operator/internal/trafficpolicy"
 )
 
 func TestSetTrafficPolicyConditions(t *testing.T) {
@@ -37,18 +37,18 @@ func TestSetTrafficPolicyConditions(t *testing.T) {
 			messageContains: "Failed to parse",
 		},
 		{
-			name:            "legacy directions",
+			name:            "removed inbound direction",
 			policy:          `{"inbound":[{"actions":[{"type":"deny"}]}]}`,
-			expectedStatus:  metav1.ConditionTrue,
-			expectedReason:  ReasonLegacyPolicyFormat,
-			messageContains: "legacy directions",
+			expectedStatus:  metav1.ConditionFalse,
+			expectedReason:  ReasonTrafficPolicyParseFailed,
+			messageContains: "unknown keys that would be ignored: inbound",
 		},
 		{
-			name:            "enabled field set",
+			name:            "removed enabled field",
 			policy:          `{"enabled":true,"on_http_request":[{"actions":[{"type":"deny"}]}]}`,
-			expectedStatus:  metav1.ConditionTrue,
-			expectedReason:  ReasonEnabledDeprecated,
-			messageContains: "'enabled' set",
+			expectedStatus:  metav1.ConditionFalse,
+			expectedReason:  ReasonTrafficPolicyParseFailed,
+			messageContains: "unknown keys that would be ignored: enabled",
 		},
 	}
 
@@ -61,8 +61,8 @@ func TestSetTrafficPolicyConditions(t *testing.T) {
 				},
 			}
 
-			parsed, parseErr := util.NewTrafficPolicyFromJson(tp.Spec.Policy)
-			setTrafficPolicyConditions(tp, parsed, parseErr)
+			_, parseErr := trafficpolicy.NewTrafficPolicyFromJSON(tp.Spec.Policy)
+			setTrafficPolicyConditions(tp, parseErr)
 
 			for _, condType := range []string{ConditionTrafficPolicyReady, ConditionTrafficPolicyValid} {
 				cond := meta.FindStatusCondition(tp.Status.Conditions, condType)
@@ -85,33 +85,33 @@ func TestStatusChangeDetection(t *testing.T) {
 	tp := &ngrokv1.TrafficPolicy{
 		Generation: 1,
 		Spec: ngrokv1.TrafficPolicySpec{
-			Policy: json.RawMessage(`{"on_http_request":[{"actions":[{"type":"deny"}]}]}`),
+			Policy: json.RawMessage(`{"inbound":[{"actions":[{"type":"deny"}]}]}`),
 		},
 	}
 
 	// First reconcile: conditions don't exist yet, must report changed.
 	prevStatus := *tp.Status.DeepCopy()
-	parsed, parseErr := util.NewTrafficPolicyFromJson(tp.Spec.Policy)
-	setTrafficPolicyConditions(tp, parsed, parseErr)
+	_, parseErr := trafficpolicy.NewTrafficPolicyFromJSON(tp.Spec.Policy)
+	setTrafficPolicyConditions(tp, parseErr)
 	tp.SetObservedGeneration(tp.Generation)
 	assert.False(t, reflect.DeepEqual(prevStatus, tp.Status), "initial condition set must be detected as a change")
 
 	// Second reconcile with identical inputs: no real change, must be a no-op.
 	prevStatus = *tp.Status.DeepCopy()
-	parsed, parseErr = util.NewTrafficPolicyFromJson(tp.Spec.Policy)
-	setTrafficPolicyConditions(tp, parsed, parseErr)
+	_, parseErr = trafficpolicy.NewTrafficPolicyFromJSON(tp.Spec.Policy)
+	setTrafficPolicyConditions(tp, parseErr)
 	tp.SetObservedGeneration(tp.Generation)
 	assert.True(t, reflect.DeepEqual(prevStatus, tp.Status), "unchanged inputs must not be reported as a change")
 
-	// Third reconcile with a legacy policy: reason/message change while
-	// Status stays True — must still be detected (this is the case a
+	// Third reconcile with a different invalid policy: the message changes
+	// while Status stays False — must still be detected (this is the case a
 	// LastTransitionTime-based check would miss).
 	prevStatus = *tp.Status.DeepCopy()
-	tp.Spec.Policy = json.RawMessage(`{"inbound":[{"actions":[{"type":"deny"}]}]}`)
-	parsed, parseErr = util.NewTrafficPolicyFromJson(tp.Spec.Policy)
-	setTrafficPolicyConditions(tp, parsed, parseErr)
+	tp.Spec.Policy = json.RawMessage(`{"outbound":[{"actions":[{"type":"deny"}]}]}`)
+	_, parseErr = trafficpolicy.NewTrafficPolicyFromJSON(tp.Spec.Policy)
+	setTrafficPolicyConditions(tp, parseErr)
 	tp.SetObservedGeneration(tp.Generation)
-	assert.True(t, reflect.DeepEqual(metav1.ConditionTrue, meta.FindStatusCondition(tp.Status.Conditions, ConditionTrafficPolicyReady).Status),
-		"Ready should still be true for a legacy-format policy")
-	assert.False(t, reflect.DeepEqual(prevStatus, tp.Status), "reason/message change without a status flip must be detected")
+	assert.True(t, reflect.DeepEqual(metav1.ConditionFalse, meta.FindStatusCondition(tp.Status.Conditions, ConditionTrafficPolicyReady).Status),
+		"Ready should still be false for an invalid policy")
+	assert.False(t, reflect.DeepEqual(prevStatus, tp.Status), "message change without a status flip must be detected")
 }

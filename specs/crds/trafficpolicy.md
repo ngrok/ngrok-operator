@@ -32,7 +32,7 @@ TrafficPolicy is not reconciled against the ngrok API directly; conditions refle
 | `Ready` | Overall readiness; False when `spec.policy` fails to parse |
 | `Valid` | Parse/validation result of `spec.policy`                 |
 
-Both conditions share the same reason so deprecation warnings surface in the Ready-based printer columns. Reasons: `TrafficPolicyValid`, `TrafficPolicyParseFailed`, `LegacyPolicyFormat`, `EnabledFieldDeprecated`.
+Both conditions share the same reason so parse failures surface in the Ready-based printer columns. Reasons: `TrafficPolicyValid`, `TrafficPolicyParseFailed`.
 
 ## Printer Columns
 

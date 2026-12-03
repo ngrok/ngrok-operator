@@ -51,18 +51,12 @@ Controllers that support traffic policy references watch TrafficPolicy resources
 
 ## Validation
 
-The TrafficPolicy controller performs:
+The TrafficPolicy controller checks that the policy field contains valid JSON. The result is reported on the resource via `Ready`/`Valid` conditions (see [crds/trafficpolicy.md](../crds/trafficpolicy.md)) in addition to Events.
 
-1. **JSON syntax validation**: Ensures the policy field contains valid JSON. The result is reported on the resource via `Ready`/`Valid` conditions (see [crds/trafficpolicy.md](../crds/trafficpolicy.md)) in addition to Events.
-2. **Deprecation warnings**: Emits events and sets condition reasons for deprecated features:
-   - Legacy `directions` field
-   - `enabled` field on rules
-
-The policy content is **schemaless** — the operator does not enforce structure beyond valid JSON. Schema validation is performed by the ngrok API when the policy is applied to an endpoint.
+The policy content is **schemaless** — the operator only checks that it is JSON with known top-level phases (`on_http_request`, `on_http_response`, `on_tcp_connect`). Schema validation is performed by the ngrok API when the policy is applied to an endpoint.
 
 ## Events
 
 | Event                     | Description                         |
 |---------------------------|-------------------------------------|
 | `TrafficPolicyParseFailed`| Emitted when JSON parsing fails     |
-| `PolicyDeprecation`       | Emitted when deprecated features are used |
