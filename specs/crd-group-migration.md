@@ -215,15 +215,25 @@ between kinds must be listed under [Exceptions](#exceptions).
   handoff, no delete logic, no finalizer work. This also recovers resources
   orphaned by "Unmigrated objects" below. Domain needs no adoption (re-reserve
   is idempotent), and AgentEndpoint has no remote ID.
-- **Legacy finalizer sweeper.** One kind-agnostic controller in api-manager:
+- **Legacy finalizer sweeper** (`internal/legacy`, K8SOP-365). One
+  kind-agnostic controller per legacy GVK in api-manager:
   - Watches each legacy GVK as `PartialObjectMetadata` (metadata only), so no
     legacy Go types or scheme registration is needed. The `v1alpha1` API
     packages can be deleted in 1.0.
   - Removes ngrok finalizers under both prefixes. Leaves other finalizers
-    alone.
+    alone. Patches with an optimistic lock, so a finalizer another controller
+    adds at the same moment is never lost.
+  - Releases a live object at once. A deleting object of a kind with a remote
+    ID (CloudEndpoint, Domain, IPPolicy, KubernetesOperator) waits while its
+    v1 twin exists without an ID, with no upper bound; with no twin it is
+    released and the remote resource is left in place. Both reads go through
+    the uncached API reader, and a Forbidden twin read counts as a twin.
   - Skips a GVK that is not installed (NoMatch) instead of failing.
-  - RBAC: list, watch and patch on the legacy groups, plus get on the
-    legacy IPPolicy and CloudEndpoint for late adoption.
+  - RBAC: get, list, watch and patch on the legacy groups.
+  - The 0.25 pair reconcilers stop adding the finalizer to legacy objects in
+    the same change, so the two never fight over it. Until the pair
+    reconcilers are deleted, deleting a legacy object with no v1 twin leaves
+    its remote resource in place, as R2 intends.
   - Runs in the binary rather than as a Helm hook. During the rollout, 0.25
     pods can re-add finalizers, and a watch catches that where a one-shot job
     would not. It also covers `installCRDs=false` installs.

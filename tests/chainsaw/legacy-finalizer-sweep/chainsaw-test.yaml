@@ -1,0 +1,119 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/kyverno/chainsaw/main/.schemas/json/test-chainsaw-v1alpha1.json
+# K8SOP-365: delete this test with internal/legacy in 1.1.
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: legacy-finalizer-sweep
+spec:
+  description: |
+    Verifies the api-manager's legacy finalizer sweeper: legacy v1alpha1
+    objects never get an ngrok finalizer, one re-added by hand (as a 0.25 pod
+    would during a rollout) is removed again, a foreign finalizer is kept, and
+    the remote IDs don't change.
+  steps:
+  - name: create legacy objects and wait for their remote IDs
+    try:
+    - create:
+        file: ./legacy-objects.yaml
+    - assert:
+        timeout: 60s
+        resource:
+          apiVersion: ingress.k8s.ngrok.com/v1alpha1
+          kind: IPPolicy
+          metadata:
+            name: sweep
+          (status.id != null): true
+    - assert:
+        timeout: 60s
+        resource:
+          apiVersion: ngrok.k8s.ngrok.com/v1alpha1
+          kind: CloudEndpoint
+          metadata:
+            name: sweep
+          (status.id != null): true
+
+  - name: legacy objects carry no ngrok finalizer
+    try:
+    - script:
+        timeout: 30s
+        content: |
+          for res in ippolicies.ingress.k8s.ngrok.com cloudendpoints.ngrok.k8s.ngrok.com; do
+            f=$(kubectl get "$res" sweep -n "$NAMESPACE" -o jsonpath='{.metadata.finalizers}')
+            if [ -n "$f" ]; then
+              echo "ERROR: $res/sweep has finalizers $f"
+              exit 1
+            fi
+          done
+          echo "PASS: no finalizers"
+
+  - name: a re-added ngrok finalizer is removed and a foreign one kept
+    try:
+    - script:
+        timeout: 90s
+        content: |
+          set -e
+          for res in ippolicies.ingress.k8s.ngrok.com cloudendpoints.ngrok.k8s.ngrok.com; do
+            id=$(kubectl get "$res" sweep -n "$NAMESPACE" -o jsonpath='{.status.id}')
+            kubectl patch "$res" sweep -n "$NAMESPACE" --type=merge \
+              -p '{"metadata":{"finalizers":["ngrok.com/finalizer","k8s.ngrok.com/finalizer","example.com/keep"]}}'
+            for i in $(seq 1 60); do
+              f=$(kubectl get "$res" sweep -n "$NAMESPACE" -o jsonpath='{.metadata.finalizers}')
+              [ "$f" = '["example.com/keep"]' ] && break
+              sleep 1
+            done
+            if [ "$f" != '["example.com/keep"]' ]; then
+              echo "ERROR: $res/sweep finalizers are $f"
+              exit 1
+            fi
+            after=$(kubectl get "$res" sweep -n "$NAMESPACE" -o jsonpath='{.status.id}')
+            if [ "$after" != "$id" ]; then
+              echo "ERROR: $res/sweep status.id changed from $id to $after"
+              exit 1
+            fi
+            kubectl patch "$res" sweep -n "$NAMESPACE" --type=merge -p '{"metadata":{"finalizers":null}}'
+            echo "PASS: $res/sweep swept, ID $id kept"
+          done
+
+  # Clean up the remote resources: the v1 twins adopt the legacy IDs, the
+  # legacy objects go first (no ngrok call), then deleting v1 deletes remote.
+  - name: hand the remote resources to v1 twins and clean up
+    try:
+    - create:
+        file: ./v1-objects.yaml
+    - script:
+        timeout: 60s
+        content: |
+          for res in ippolicies cloudendpoints; do
+            legacyRes=$([ "$res" = ippolicies ] && echo ippolicies.ingress.k8s.ngrok.com || echo cloudendpoints.ngrok.k8s.ngrok.com)
+            want=$(kubectl get "$legacyRes" sweep -n "$NAMESPACE" -o jsonpath='{.status.id}')
+            for i in $(seq 1 60); do
+              got=$(kubectl get "$res.ngrok.com" sweep -n "$NAMESPACE" -o jsonpath='{.status.id}')
+              [ "$got" = "$want" ] && break
+              sleep 1
+            done
+            if [ "$got" != "$want" ]; then
+              echo "ERROR: $res.ngrok.com/sweep has ID '$got', want '$want'"
+              exit 1
+            fi
+          done
+          echo "PASS: v1 twins hold the legacy IDs"
+    - delete:
+        ref:
+          apiVersion: ingress.k8s.ngrok.com/v1alpha1
+          kind: IPPolicy
+          name: sweep
+    - delete:
+        ref:
+          apiVersion: ngrok.k8s.ngrok.com/v1alpha1
+          kind: CloudEndpoint
+          name: sweep
+    - delete:
+        ref:
+          apiVersion: ngrok.com/v1
+          kind: IPPolicy
+          name: sweep
+    - delete:
+        ref:
+          apiVersion: ngrok.com/v1
+          kind: CloudEndpoint
+          name: sweep

@@ -299,8 +299,13 @@ func (r *DomainReconciler) sync(ctx context.Context, domain domainpkg.Resource) 
 	obj := domain.Object()
 	objName := util.ObjToHumanName(obj)
 
-	if err := util.RegisterAndSyncFinalizer(ctx, r.Client, obj); err != nil {
-		return ctrl.Result{}, err
+	// Only v1 gets a finalizer: a legacy Domain never gets one again, so 1.1
+	// can delete the legacy CRD (K8SOP-365). internal/legacy strips the ones
+	// earlier releases added.
+	if !domain.IsLegacy() {
+		if err := util.RegisterAndSyncFinalizer(ctx, r.Client, obj); err != nil {
+			return ctrl.Result{}, err
+		}
 	}
 
 	if domain.Status().ID == "" {

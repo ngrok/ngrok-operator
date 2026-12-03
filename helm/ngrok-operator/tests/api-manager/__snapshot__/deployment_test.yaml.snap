@@ -485,6 +485,7 @@ Should match all-options snapshot:
         verbs:
           - get
           - list
+          - patch
           - watch
       - apiGroups:
           - ngrok.k8s.ngrok.com
@@ -1140,6 +1141,7 @@ Should match default snapshot:
         verbs:
           - get
           - list
+          - patch
           - watch
       - apiGroups:
           - ngrok.k8s.ngrok.com

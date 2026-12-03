@@ -274,8 +274,12 @@ func (r *CloudEndpointReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		// without one. Deleting such a v1 object would skip processDeletes,
 		// and a legacy delete pass that still sees it in the cache would keep
 		// the remote endpoint and release the legacy finalizer, orphaning it.
-		for _, ep := range pair.surviving() {
-			if err := util.RegisterAndSyncFinalizer(ctx, r.Client, ep); err != nil {
+		//
+		// Only v1 gets a finalizer: legacy objects never get one again, so
+		// 1.1 can delete the legacy CRD (K8SOP-365). internal/legacy strips
+		// the ones earlier releases added.
+		if v1 := pair.survivingV1(); v1 != nil {
+			if err := util.RegisterAndSyncFinalizer(ctx, r.Client, v1); err != nil {
 				return ctrl.Result{}, err
 			}
 		}

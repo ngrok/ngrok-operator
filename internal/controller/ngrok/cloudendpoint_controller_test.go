@@ -1011,7 +1011,7 @@ var _ = Describe("CloudEndpoint Controller (legacy kind only)", func() {
 		_ = k8sClient.Delete(ctx, &v1.Namespace{Name: namespace})
 	})
 
-	It("creates, updates and deletes its remote endpoint", func(ctx SpecContext) {
+	It("creates and updates its remote endpoint, and leaves it when deleted", func(ctx SpecContext) {
 		url := fmt.Sprintf("https://legacy-only-%s.internal", rand.String(8))
 		cloudEndpoint := &ngrokv1alpha1.CloudEndpoint{
 			Name:      "legacy-only",
@@ -1050,13 +1050,18 @@ var _ = Describe("CloudEndpoint Controller (legacy kind only)", func() {
 			g.Expect(endpoint.Description).To(Equal("Updated description"))
 		}, timeout, interval).Should(Succeed())
 
-		By("deleting the remote endpoint with the object")
+		By("carrying no finalizer, so deleting it makes no ngrok call (K8SOP-365)")
+		obj := &ngrokv1alpha1.CloudEndpoint{}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(cloudEndpoint), obj)).To(Succeed())
+		Expect(obj.Finalizers).To(BeEmpty())
 		Expect(k8sClient.Delete(ctx, cloudEndpoint)).To(Succeed())
 		Eventually(func() bool {
 			return apierrors.IsNotFound(k8sClient.Get(ctx, client.ObjectKeyFromObject(cloudEndpoint), &ngrokv1alpha1.CloudEndpoint{}))
 		}, timeout, interval).Should(BeTrue())
-		_, err := mockClientset.Endpoints().Get(ctx, endpointID)
-		Expect(ngrok.IsNotFound(err)).To(BeTrue())
+		Consistently(func() error {
+			_, err := mockClientset.Endpoints().Get(ctx, endpointID)
+			return err
+		}, time.Second, interval).Should(Succeed(), "the remote endpoint is left in place")
 	})
 
 	// LEGACY-metadata-format: BEGIN — delete this test in the cleanup release
