@@ -48,6 +48,15 @@ def mirrors: {
   "nodeAffinityPreset": {"$ref": "#/properties/components/properties/common/properties/nodeAffinityPreset"}
 };
 
+# Objects left open although values.yaml gives them a default with keys in it,
+# because the template hands the whole map to toYaml: every field Kubernetes
+# accepts is valid, not just the ones that have a chart default. The other
+# components' "resources" are documented with "@extra", so they have no key set
+# and the walk below leaves them open already.
+def opened: [
+  "components.cleanupHook.resources"
+];
+
 # Types the generator cannot infer. It reads a type off the value in
 # values.yaml, so a setting that takes more than one shape comes out as
 # whichever shape its default happens to be. The component overrides that
@@ -77,3 +86,7 @@ reduce (extras + legacy + undeclared)[] as $extra (.;
     if type == "object" and has("properties")
     then . + {additionalProperties: false}
     else . end)
+| reduce opened[] as $path (.;
+    if getpath(at($path)) == null
+    then error("close-schema.jq leaves \($path) open, but the schema has no such key")
+    else delpaths([at($path) + ["additionalProperties"]]) end)

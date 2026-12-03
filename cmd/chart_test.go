@@ -179,13 +179,25 @@ func TestChartSchemaClosed(t *testing.T) {
 	// naming the path it moved to.
 	assert.Nil(t, schema["additionalProperties"], "the root must stay open")
 
+	// close-schema.jq's "opened" list, which must stay in step with this one.
+	// values.yaml gives these a default with keys in it, so they have a known
+	// key set, but the template hands the whole map to toYaml: every field
+	// Kubernetes accepts is valid, not only the ones with a chart default.
+	open := map[string]bool{"components.cleanupHook.resources": true}
+	seen := map[string]bool{}
+
 	var walk func(path string, node map[string]any)
 	walk = func(path string, node map[string]any) {
 		props, ok := node["properties"].(map[string]any)
 		if !ok {
 			return // A free-form map: labels, annotations, extraEnv, resources.
 		}
-		if path != "" {
+		switch {
+		case path == "": // The root, checked above.
+		case open[path]:
+			seen[path] = true
+			assert.Nil(t, node["additionalProperties"], "%s takes any field Kubernetes does, so it must stay open", path)
+		default:
 			assert.Equal(t, false, node["additionalProperties"], "%s has a known key set but takes unknown keys", path)
 		}
 		for key, child := range props {
@@ -194,6 +206,9 @@ func TestChartSchemaClosed(t *testing.T) {
 		}
 	}
 	walk("", schema)
+	for path := range open {
+		assert.True(t, seen[path], "%s is no longer in values.schema.json, so this list is stale", path)
+	}
 
 	b, err = os.ReadFile(filepath.Join(chartDir, "values.yaml"))
 	require.NoError(t, err)

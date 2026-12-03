@@ -859,8 +859,7 @@
                                     "description": "The requested resources for the cleanup hook container",
                                     "default": {}
                                 }
-                            },
-                            "additionalProperties": false
+                            }
                         }
                     },
                     "additionalProperties": false
