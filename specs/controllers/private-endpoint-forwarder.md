@@ -9,7 +9,7 @@ The Private Endpoint Forwarder controller keeps one TCP listener open per forwar
 | Resource          | Relation | Predicate |
 |-------------------|----------|-----------|
 | `PrivateEndpoint` | Primary  | None; every change triggers a full sync |
-| `Pod`             | Read only, indexed by `status.podIP` | Not a trigger; read when a connection is accepted |
+| `Pod`             | Read only, indexed by `status.podIP` (see Pod Identity) | Not a trigger; read when a connection is accepted |
 
 PrivateEndpoints are cached from the forwarder's own namespace only. Pods are cached from every namespace, because a caller can run in any of them. The Pod informer starts with the manager, so the first sync waits for it.
 
@@ -51,17 +51,24 @@ There is no idle timeout: a silent but live peer can hold a connection open.
 
 ## Pod Identity
 
-Before it dials, the forwarder finds the Pod whose `status.podIP` is the connection's source IP, and sends that Pod's identity on the dial (`privatedial.WithPodIdentity`). This is the same lookup the bindings forwarder does (`internal/podidentity`).
+Before it dials, the forwarder finds the Pod whose `status.podIP` is the connection's source IP, and sends that Pod's identity on the dial (`privatedial.WithPodIdentity`). The lookup is in `internal/podidentity`.
+
+The index leaves out Pods whose IP does not name one caller:
+
+- Host-network Pods. They share the node's IP with the node and every other host-network Pod on it.
+- Pods in phase `Succeeded` or `Failed`. They keep `status.podIP` after a new Pod reuses the IP.
 
 | Pods with the source IP | Identity sent |
 |-------------------------|---------------|
 | One | That Pod's UID, name, namespace, and its annotations with the `ngrok.com/` or `k8s.ngrok.com/` prefix. Other annotations are dropped. |
 | None | An empty identity, and a log line. ngrok then reports that no pod identity was given. |
-| More than one | The first one listed, and a log line. Host-network Pods on one node share the node's IP, so this can name the wrong Pod. |
+| More than one | An empty identity, and a log line. A wrong identity could pass a policy that no identity fails. |
 
-Pods in phase `Succeeded` or `Failed` keep `status.podIP` and stay in the index. When a node reuses such an IP for a new Pod, the lookup can match the finished Pod and send its identity. The bindings forwarder has the same behavior.
+A caller in a host-network Pod gets an empty identity. A policy that does not read `conn.k8s.pod.*` is not affected.
 
-The source IP is the caller's Pod IP only when nothing between the caller and the forwarder rewrites it. A CNI or kube-proxy mode that SNATs Service traffic gives the node's IP instead, so the caller gets an empty identity or a wrong one.
+The bindings forwarder does not filter its index and sends the first Pod when several match.
+
+The source IP is the caller's Pod IP only when nothing between the caller and the forwarder rewrites it. A CNI or kube-proxy mode that SNATs Service traffic gives the node's IP instead, so the caller gets an empty identity, or a wrong one if a Pod has the node's IP.
 
 ngrok does not verify the identity. See [Pod Identity](../features/private-endpoints.md#pod-identity) in the feature spec.
 
