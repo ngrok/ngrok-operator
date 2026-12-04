@@ -208,7 +208,7 @@ var _ = Describe("FinalizerSweeper", func() {
 			By("the v1 twin adopting the ID")
 			setStatusID(twin, "ipp_1")
 
-			Expect(reconcile(k, legacy).IsZero()).To(BeTrue())
+			Expect(reconcile(k, legacy)).To(Equal(ctrl.Result{}))
 			Eventually(gone(k.Legacy, legacy), timeout, interval).Should(BeTrue())
 		})
 
@@ -218,7 +218,7 @@ var _ = Describe("FinalizerSweeper", func() {
 			k := kindByName("CloudEndpoint")
 			legacy := deletingLegacy(k, "ep_1")
 
-			Expect(reconcile(k, legacy).IsZero()).To(BeTrue())
+			Expect(reconcile(k, legacy)).To(Equal(ctrl.Result{}))
 			Eventually(gone(k.Legacy, legacy), timeout, interval).Should(BeTrue())
 		})
 
@@ -233,7 +233,7 @@ var _ = Describe("FinalizerSweeper", func() {
 			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(twin), twin)).To(Succeed())
 			twinVersion := twin.GetResourceVersion()
 
-			Expect(reconcile(k, legacy).IsZero()).To(BeTrue())
+			Expect(reconcile(k, legacy)).To(Equal(ctrl.Result{}))
 			Eventually(gone(k.Legacy, legacy), timeout, interval).Should(BeTrue())
 
 			// Drain starts only when the v1 KubernetesOperator is deleted.

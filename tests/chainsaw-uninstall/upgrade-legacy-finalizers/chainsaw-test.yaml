@@ -1,0 +1,365 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/kyverno/chainsaw/main/.schemas/json/test-chainsaw-v1alpha1.json
+# K8SOP-365: delete this scenario with internal/legacy in 1.1.
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: upgrade-legacy-finalizers
+spec:
+  description: |
+    Upgrades the published 0.25.0 chart to this build and checks that the
+    legacy finalizer sweeper makes the legacy CRDs safe to delete (K8SOP-365):
+    every legacy object, with and without an ngrok.com/v1 twin, loses its
+    ngrok finalizer, no remote ID changes, the legacy CRDs then delete without
+    anything stuck Terminating, and no ngrok resource is deleted. Deleting the
+    CRDs stands in for 1.1 until K8SOP-354 lands.
+  namespace: uninstall-test
+  skipDelete: true
+  timeouts:
+    apply: 2m
+    assert: 3m
+    delete: 2m
+    exec: 3m
+  bindings:
+    - name: ngrokDomainSuffix
+      value: (env('CHAINSAW_NGROK_DOMAIN_SUFFIX'))
+  steps:
+    # ============================================================
+    # PHASE 0: Cleanup any conflicting state from previous runs
+    # ============================================================
+    - name: cleanup conflicting CRDs, helm releases and endpoints
+      try:
+        - script:
+            timeout: 2m
+            content: |
+              ../_fixtures/cleanup-cluster.sh uninstall-test
+              ../_fixtures/ngrok-api-helper.sh endpoint delete-matching "upgrade-legacy-"
+              rm -f /tmp/upgrade-legacy-ids.env
+
+    # ============================================================
+    # PHASE 1: Install the published 0.25.0 chart
+    # ============================================================
+    - name: install chart 0.25.0
+      try:
+        - script:
+            timeout: 4m
+            content: |
+              helm repo add ngrok-upgrade-test https://charts.ngrok.com --force-update
+              helm upgrade ngrok-operator-uninstall-test ngrok-upgrade-test/ngrok-operator --install \
+                --version 0.25.0 \
+                --namespace uninstall-test \
+                --create-namespace \
+                --values ./values-0.25.yaml \
+                --set ngrok.credentials.accessToken=${NGROK_ACCESS_TOKEN} \
+                --wait \
+                --timeout 3m
+
+    - name: wait for KubernetesOperator to be registered
+      try:
+        - assert:
+            timeout: 2m
+            resource:
+              apiVersion: ngrok.com/v1
+              kind: KubernetesOperator
+              metadata:
+                namespace: uninstall-test
+              status:
+                "(length(to_array(conditions)[? type == 'Registered' && status == 'True']) > `0`)": true
+                (id != null): true
+
+    # ============================================================
+    # PHASE 2: Legacy objects as 0.25 leaves them
+    # ============================================================
+    - name: create legacy objects and wait for their remote IDs
+      try:
+        - create:
+            file: ./legacy-objects.yaml
+        - script:
+            shell: /bin/bash
+            shellArgs: ["-e", "-o", "pipefail", "-c"]
+            timeout: 2m
+            content: |
+              for res in cloudendpoints.ngrok.k8s.ngrok.com ippolicies.ingress.k8s.ngrok.com domains.ingress.k8s.ngrok.com; do
+                for name in upgrade-legacy-twin upgrade-legacy-solo; do
+                  kubectl wait "$res/$name" -n "$NAMESPACE" --for=jsonpath='{.status.id}' --timeout=90s >/dev/null || {
+                    echo "ERROR: $res/$name has no status.id"; exit 1; }
+                done
+              done
+              echo "PASS: legacy objects hold remote IDs"
+
+    - name: create v1 twins and wait for them to adopt the legacy IDs
+      try:
+        - create:
+            file: ./v1-twins.yaml
+        - script:
+            shell: /bin/bash
+            shellArgs: ["-e", "-o", "pipefail", "-c"]
+            timeout: 2m
+            content: |
+              for kind in cloudendpoints ippolicies domains; do
+                legacyRes=$([ "$kind" = cloudendpoints ] && echo cloudendpoints.ngrok.k8s.ngrok.com || echo "$kind.ingress.k8s.ngrok.com")
+                want=$(kubectl get "$legacyRes" upgrade-legacy-twin -n "$NAMESPACE" -o jsonpath='{.status.id}')
+                got=""
+                for i in $(seq 1 90); do
+                  got=$(kubectl get "$kind.ngrok.com" upgrade-legacy-twin -n "$NAMESPACE" -o jsonpath='{.status.id}')
+                  [ "$got" = "$want" ] && break
+                  sleep 1
+                done
+                if [ "$got" != "$want" ]; then
+                  echo "ERROR: $kind.ngrok.com/upgrade-legacy-twin has ID '$got', want '$want'"
+                  exit 1
+                fi
+              done
+              echo "PASS: v1 twins hold the legacy IDs"
+
+    - name: add a legacy KubernetesOperator and NgrokTrafficPolicy with ngrok finalizers
+      try:
+        - script:
+            shell: /bin/bash
+            shellArgs: ["-e", "-o", "pipefail", "-c"]
+            timeout: 60s
+            content: |
+              # 0.25 never adds these finalizers. A cluster upgraded from 0.24
+              # still carries them, so create the objects as 0.24 left them.
+              ko=$(kubectl get kubernetesoperators.ngrok.com -n "$NAMESPACE" -o json | jq '.items[0]')
+              koName=$(jq -r '.metadata.name' <<<"$ko")
+              koID=$(jq -r '.status.id' <<<"$ko")
+              jq '{apiVersion: "ngrok.k8s.ngrok.com/v1alpha1", kind: "KubernetesOperator",
+                   metadata: {name: .metadata.name, namespace: .metadata.namespace,
+                              finalizers: ["ngrok.com/finalizer"]},
+                   spec: .spec}' <<<"$ko" | kubectl create --validate=warn -f -
+              kubectl patch kubernetesoperators.ngrok.k8s.ngrok.com "$koName" -n "$NAMESPACE" \
+                --subresource=status --type=merge -p "{\"status\":{\"id\":\"$koID\"}}"
+
+              kubectl create -n "$NAMESPACE" -f - <<'EOF'
+              apiVersion: ngrok.k8s.ngrok.com/v1alpha1
+              kind: NgrokTrafficPolicy
+              metadata:
+                name: upgrade-legacy
+                finalizers:
+                  - k8s.ngrok.com/finalizer
+              spec:
+                policy:
+                  on_http_request:
+                    - actions:
+                        - type: deny
+              EOF
+              echo "PASS: created legacy KubernetesOperator $koName ($koID) and NgrokTrafficPolicy"
+
+    - name: every legacy object carries an ngrok finalizer before the upgrade
+      try:
+        - script:
+            shell: /bin/bash
+            shellArgs: ["-e", "-o", "pipefail", "-c"]
+            timeout: 2m
+            content: |
+              check() {
+                local res=$1 name=$2 f
+                for i in $(seq 1 60); do
+                  f=$(kubectl get "$res" "$name" -n "$NAMESPACE" -o jsonpath='{.metadata.finalizers}')
+                  if grep -qE '"(k8s\.)?ngrok\.com/finalizer"' <<<"$f"; then
+                    echo "OK: $res/$name has $f"
+                    return 0
+                  fi
+                  sleep 1
+                done
+                echo "ERROR: $res/$name has no ngrok finalizer: '$f'"
+                return 1
+              }
+              for res in cloudendpoints.ngrok.k8s.ngrok.com agentendpoints.ngrok.k8s.ngrok.com \
+                         ippolicies.ingress.k8s.ngrok.com domains.ingress.k8s.ngrok.com; do
+                check "$res" upgrade-legacy-twin
+                check "$res" upgrade-legacy-solo
+              done
+              check ngroktrafficpolicies.ngrok.k8s.ngrok.com upgrade-legacy
+              check kubernetesoperators.ngrok.k8s.ngrok.com \
+                "$(kubectl get kubernetesoperators.ngrok.com -n "$NAMESPACE" -o jsonpath='{.items[0].metadata.name}')"
+
+    - name: record the remote IDs
+      try:
+        - script:
+            shell: /bin/bash
+            shellArgs: ["-e", "-o", "pipefail", "-c"]
+            timeout: 30s
+            content: |
+              sid() { kubectl get "$1" "$2" -n "$NAMESPACE" -o jsonpath='{.status.id}'; }
+              koName=$(kubectl get kubernetesoperators.ngrok.com -n "$NAMESPACE" -o jsonpath='{.items[0].metadata.name}')
+              cat > /tmp/upgrade-legacy-ids.env <<EOF
+              KO_NAME=$koName
+              KO_ID=$(sid kubernetesoperators.ngrok.k8s.ngrok.com "$koName")
+              CE_TWIN_ID=$(sid cloudendpoints.ngrok.k8s.ngrok.com upgrade-legacy-twin)
+              CE_SOLO_ID=$(sid cloudendpoints.ngrok.k8s.ngrok.com upgrade-legacy-solo)
+              IPP_TWIN_ID=$(sid ippolicies.ingress.k8s.ngrok.com upgrade-legacy-twin)
+              IPP_SOLO_ID=$(sid ippolicies.ingress.k8s.ngrok.com upgrade-legacy-solo)
+              DOM_TWIN_ID=$(sid domains.ingress.k8s.ngrok.com upgrade-legacy-twin)
+              DOM_SOLO_ID=$(sid domains.ingress.k8s.ngrok.com upgrade-legacy-solo)
+              EOF
+              cat /tmp/upgrade-legacy-ids.env
+              if grep -q '=$' /tmp/upgrade-legacy-ids.env; then
+                echo "ERROR: a remote ID is missing"
+                exit 1
+              fi
+
+    # ============================================================
+    # PHASE 3: Upgrade to this build
+    # ============================================================
+    - name: upgrade to this build
+      try:
+        - script:
+            timeout: 5m
+            content: |
+              make -C ../../../ docker-build kind-load-image
+              helm upgrade ngrok-operator-uninstall-test ../../../helm/ngrok-operator \
+                --namespace uninstall-test \
+                --values ../_fixtures/values-base.yaml \
+                --values ./values.yaml \
+                --set ngrok.credentials.accessToken=${NGROK_ACCESS_TOKEN} \
+                --wait \
+                --timeout 3m
+
+    - name: no legacy object keeps an ngrok finalizer
+      try:
+        - script:
+            shell: /bin/bash
+            shellArgs: ["-e", "-o", "pipefail", "-c"]
+            timeout: 3m
+            content: |
+              # The check command from docs/upgrading-to-1.0.md.
+              held() {
+                for res in \
+                  agentendpoints.ngrok.k8s.ngrok.com \
+                  cloudendpoints.ngrok.k8s.ngrok.com \
+                  kubernetesoperators.ngrok.k8s.ngrok.com \
+                  ngroktrafficpolicies.ngrok.k8s.ngrok.com \
+                  domains.ingress.k8s.ngrok.com \
+                  ippolicies.ingress.k8s.ngrok.com
+                do
+                  kubectl get "$res" -A -o json | jq -r --arg res "$res" '
+                    .items[]
+                    | select(any(.metadata.finalizers[]?; . == "ngrok.com/finalizer" or . == "k8s.ngrok.com/finalizer"))
+                    | "\($res) \(.metadata.namespace)/\(.metadata.name)"'
+                done
+              }
+              for i in $(seq 1 120); do
+                out=$(held)
+                [ -z "$out" ] && break
+                sleep 1
+              done
+              if [ -n "$out" ]; then
+                echo "ERROR: still holding an ngrok finalizer:"
+                echo "$out"
+                exit 1
+              fi
+              echo "PASS: no legacy object holds an ngrok finalizer"
+
+    - name: remote IDs are unchanged
+      try:
+        - script:
+            shell: /bin/bash
+            shellArgs: ["-e", "-o", "pipefail", "-c"]
+            timeout: 30s
+            content: |
+              source /tmp/upgrade-legacy-ids.env
+              expect() {
+                local res=$1 name=$2 want=$3 got
+                got=$(kubectl get "$res" "$name" -n "$NAMESPACE" -o jsonpath='{.status.id}')
+                if [ "$got" != "$want" ]; then
+                  echo "ERROR: $res/$name status.id is '$got', want '$want'"
+                  exit 1
+                fi
+              }
+              expect kubernetesoperators.ngrok.k8s.ngrok.com "$KO_NAME" "$KO_ID"
+              expect kubernetesoperators.ngrok.com "$KO_NAME" "$KO_ID"
+              expect cloudendpoints.ngrok.k8s.ngrok.com upgrade-legacy-twin "$CE_TWIN_ID"
+              expect cloudendpoints.ngrok.com upgrade-legacy-twin "$CE_TWIN_ID"
+              expect cloudendpoints.ngrok.k8s.ngrok.com upgrade-legacy-solo "$CE_SOLO_ID"
+              expect ippolicies.ingress.k8s.ngrok.com upgrade-legacy-twin "$IPP_TWIN_ID"
+              expect ippolicies.ngrok.com upgrade-legacy-twin "$IPP_TWIN_ID"
+              expect ippolicies.ingress.k8s.ngrok.com upgrade-legacy-solo "$IPP_SOLO_ID"
+              expect domains.ingress.k8s.ngrok.com upgrade-legacy-twin "$DOM_TWIN_ID"
+              expect domains.ngrok.com upgrade-legacy-twin "$DOM_TWIN_ID"
+              expect domains.ingress.k8s.ngrok.com upgrade-legacy-solo "$DOM_SOLO_ID"
+              echo "PASS: remote IDs unchanged"
+
+    # ============================================================
+    # PHASE 4: Delete the legacy CRDs, as 1.1 will
+    # ============================================================
+    - name: delete the legacy CRDs; nothing is stuck Terminating
+      try:
+        - script:
+            shell: /bin/bash
+            shellArgs: ["-e", "-o", "pipefail", "-c"]
+            timeout: 3m
+            content: |
+              crds="agentendpoints.ngrok.k8s.ngrok.com cloudendpoints.ngrok.k8s.ngrok.com
+                    kubernetesoperators.ngrok.k8s.ngrok.com ngroktrafficpolicies.ngrok.k8s.ngrok.com
+                    domains.ingress.k8s.ngrok.com ippolicies.ingress.k8s.ngrok.com"
+              for crd in $crds; do
+                kubectl delete crd "$crd" --wait=false
+              done
+              for crd in $crds; do
+                if ! kubectl wait --for=delete "crd/$crd" --timeout=90s; then
+                  echo "ERROR: CRD $crd is stuck:"
+                  kubectl get "$crd" -A -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name}: {.metadata.finalizers}{"\n"}{end}' || true
+                  exit 1
+                fi
+              done
+              echo "PASS: legacy CRDs deleted"
+
+    - name: no ngrok resource was deleted and the v1 KubernetesOperator did not drain
+      try:
+        - script:
+            shell: /bin/bash
+            shellArgs: ["-e", "-o", "pipefail", "-c"]
+            timeout: 2m
+            content: |
+              source /tmp/upgrade-legacy-ids.env
+              # Give a stray delete time to happen before checking.
+              sleep 10
+              h=../_fixtures/ngrok-api-helper.sh
+              $h api exists "/kubernetes_operators/$KO_ID"
+              $h api exists "/endpoints/$CE_TWIN_ID"
+              $h api exists "/endpoints/$CE_SOLO_ID"
+              $h api exists "/ip_policies/$IPP_TWIN_ID"
+              $h api exists "/ip_policies/$IPP_SOLO_ID"
+              $h api exists "/reserved_domains/$DOM_TWIN_ID"
+              $h api exists "/reserved_domains/$DOM_SOLO_ID"
+
+              ts=$(kubectl get kubernetesoperators.ngrok.com "$KO_NAME" -n "$NAMESPACE" -o jsonpath='{.metadata.deletionTimestamp}')
+              if [ -n "$ts" ]; then
+                echo "ERROR: the v1 KubernetesOperator is being deleted ($ts)"
+                exit 1
+              fi
+              echo "PASS: every remote resource is still there"
+
+    # ============================================================
+    # PHASE 5: Cleanup
+    # ============================================================
+    - name: cleanup resources
+      try:
+        - script:
+            shell: /bin/bash
+            shellArgs: ["-o", "pipefail", "-c"]
+            timeout: 5m
+            content: |
+              source /tmp/upgrade-legacy-ids.env
+              h=../_fixtures/ngrok-api-helper.sh
+              # The v1 twins delete what they hold.
+              for kind in cloudendpoints agentendpoints ippolicies domains; do
+                kubectl delete "$kind.ngrok.com" upgrade-legacy-twin -n "$NAMESPACE" --ignore-not-found --timeout=2m
+              done
+              # Nothing holds the legacy-only resources any more.
+              $h api delete "/endpoints/$CE_SOLO_ID"
+              $h api delete "/ip_policies/$IPP_SOLO_ID"
+              $h api delete "/reserved_domains/$DOM_SOLO_ID"
+              # The uninstall drain still lists the legacy kinds until the
+              # per-kind removal PRs, so put their CRDs back first.
+              for f in ../../../helm/ngrok-crds/templates/ngrok.k8s.ngrok.com_*.yaml \
+                       ../../../helm/ngrok-crds/templates/ingress.k8s.ngrok.com_*.yaml; do
+                kubectl apply -f "$f"
+              done
+              helm uninstall ngrok-operator-uninstall-test --namespace uninstall-test --wait --timeout 2m
+              $h k8sop absent "$KO_ID"
+              helm repo remove ngrok-upgrade-test || true
+              kubectl delete namespace uninstall-test --ignore-not-found --wait=false
+              rm -f /tmp/upgrade-legacy-ids.env
+              echo "Cleanup complete"
