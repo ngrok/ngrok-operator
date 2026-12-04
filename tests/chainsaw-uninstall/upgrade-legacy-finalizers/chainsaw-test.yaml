@@ -81,7 +81,10 @@ spec:
               for res in cloudendpoints.ngrok.k8s.ngrok.com ippolicies.ingress.k8s.ngrok.com domains.ingress.k8s.ngrok.com; do
                 for name in upgrade-legacy-twin upgrade-legacy-solo; do
                   kubectl wait "$res/$name" -n "$NAMESPACE" --for=jsonpath='{.status.id}' --timeout=90s >/dev/null || {
-                    echo "ERROR: $res/$name has no status.id"; exit 1; }
+                    echo "ERROR: $res/$name has no status.id:"
+                    kubectl get "$res/$name" -n "$NAMESPACE" \
+                      -o jsonpath='{range .status.conditions[*]}{.type}={.status} {.reason}: {.message}{"\n"}{end}'
+                    exit 1; }
                 done
               done
               echo "PASS: legacy objects hold remote IDs"

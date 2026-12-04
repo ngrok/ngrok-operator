@@ -10,6 +10,15 @@ metadata:
 spec:
   url: https://upgrade-legacy-ce-twin.internal
   description: upgrade-legacy-finalizers
+  # .internal cloud endpoints need a traffic policy (ERR_NGROK_18015).
+  trafficPolicy:
+    inline:
+      on_http_request:
+        - actions:
+            - type: custom-response
+              config:
+                status_code: 200
+                content: ok
 ---
 apiVersion: ngrok.k8s.ngrok.com/v1alpha1
 kind: CloudEndpoint
@@ -18,6 +27,15 @@ metadata:
 spec:
   url: https://upgrade-legacy-ce-solo.internal
   description: upgrade-legacy-finalizers
+  # .internal cloud endpoints need a traffic policy (ERR_NGROK_18015).
+  trafficPolicy:
+    inline:
+      on_http_request:
+        - actions:
+            - type: custom-response
+              config:
+                status_code: 200
+                content: ok
 ---
 apiVersion: ngrok.k8s.ngrok.com/v1alpha1
 kind: AgentEndpoint
