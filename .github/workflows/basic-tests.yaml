@@ -45,6 +45,23 @@ jobs:
         git diff --exit-code
         git diff --cached --exit-code
 
+  chart-schema-diff:
+    name: Chart Schema Diff
+    runs-on: ubuntu-latest
+    # The Helm Readme Generator workflow regenerates and closes the schema, but
+    # only when values.yaml changes. An edit to close-schema.jq on its own would
+    # otherwise leave the committed schema stale with CI still green.
+    if: ${{ inputs.charts-changed || inputs.nix-changed }}
+    steps:
+    - uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
+    - uses: $/.github/actions/nix-setup
+    - name: Close the generated schema
+      run: make -C helm/ngrok-operator close-schema
+    - name: Fail if the committed schema is not what close-schema.jq produces
+      run: git diff --exit-code
+
   lint:
     name: Lint
     runs-on: ubuntu-latest
