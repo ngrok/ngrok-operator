@@ -329,10 +329,7 @@ func TestExtractURL(t *testing.T) {
 }
 
 func TestExtractComputedURL(t *testing.T) {
-	const (
-		newURL    = "tcp://1.tcp.ngrok.io:11111"
-		legacyURL = "tcp://2.tcp.ngrok.io:22222"
-	)
+	const computedURL = "tcp://1.tcp.ngrok.io:11111"
 
 	tests := []struct {
 		name        string
@@ -347,40 +344,16 @@ func TestExtractComputedURL(t *testing.T) {
 			expectedErr: errors.ErrMissingAnnotations,
 		},
 		{
-			name: "new key only",
+			name: "key set",
 			annotations: map[string]string{
-				annotations.ComputedURLAnnotation: newURL,
+				annotations.ComputedURLAnnotation: computedURL,
 			},
-			expected: newURL,
+			expected: computedURL,
 		},
 		{
-			name: "legacy key only falls back",
+			name: "empty value returns missing",
 			annotations: map[string]string{
-				annotations.LegacyComputedURLAnnotation: legacyURL,
-			},
-			expected: legacyURL,
-		},
-		{
-			name: "new key wins over legacy",
-			annotations: map[string]string{
-				annotations.ComputedURLAnnotation:       newURL,
-				annotations.LegacyComputedURLAnnotation: legacyURL,
-			},
-			expected: newURL,
-		},
-		{
-			name: "empty new key falls back to legacy",
-			annotations: map[string]string{
-				annotations.ComputedURLAnnotation:       "",
-				annotations.LegacyComputedURLAnnotation: legacyURL,
-			},
-			expected: legacyURL,
-		},
-		{
-			name: "both present but empty returns missing",
-			annotations: map[string]string{
-				annotations.ComputedURLAnnotation:       "",
-				annotations.LegacyComputedURLAnnotation: "",
+				annotations.ComputedURLAnnotation: "",
 			},
 			expected:    "",
 			expectedErr: errors.ErrMissingAnnotations,

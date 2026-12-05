@@ -73,18 +73,6 @@ const (
 	DescriptionKey        = "description"
 )
 
-// LEGACY-PREFIX-MIGRATION: BEGIN
-// LegacyComputedURLAnnotation is the deprecated key for the operator-written
-// computed-url annotation. Retained so ExtractComputedURL can read values
-// stamped by a previous operator version, and so setComputedURLAnnotation
-// can dual-write during the migration window. Cleanup happens in two steps:
-// write-side cleanup drops the dual-write in setComputedURLAnnotation; the
-// later read-side cleanup drops this const and the legacy branch in
-// ExtractComputedURL.
-const LegacyComputedURLAnnotation = "k8s.ngrok.com/computed-url"
-
-// LEGACY-PREFIX-MIGRATION: END
-
 type MappingStrategy string
 
 const (
@@ -160,23 +148,11 @@ func ExtractURL(obj client.Object) (string, error) {
 }
 
 // ExtractComputedURL reads the operator-written computed-url annotation.
-// During the legacy-prefix migration window it dual-reads: it prefers the new
-// `ngrok.com/computed-url` key and falls back to `k8s.ngrok.com/computed-url`
-// for values stamped by a previous operator version. The Service controller
-// re-stamps the resolved value under the new key on its next reconcile (both
-// the TLS path and the TCP happy path call setComputedURLAnnotation), so a
-// legacy-only value gets migrated to the new key.
 //
 // This reads the annotation map directly rather than going through the parser
-// helpers. This predates the parser's dual-read support and stays direct-read
-// only to keep the operator-written key's behavior self-contained here rather
-// than depending on the parser's generic fallback semantics. Reading the map
-// directly also treats a present-but-empty value as missing; that's safe
+// helpers, so a present-but-empty value counts as missing; that's safe
 // here because the value is operator-written (never user-authored, never empty
 // — clearComputedURLAnnotation deletes the key rather than emptying it).
-//
-// LEGACY-PREFIX-MIGRATION (read-side cleanup): drop the LegacyComputedURLAnnotation
-// read. The body collapses back to a single annotation lookup.
 func ExtractComputedURL(obj client.Object) (string, error) {
 	if obj == nil {
 		return "", errors.ErrMissingAnnotations
@@ -186,10 +162,6 @@ func ExtractComputedURL(obj client.Object) (string, error) {
 		return "", errors.ErrMissingAnnotations
 	}
 	if v, ok := a[ComputedURLAnnotation]; ok && v != "" {
-		return v, nil
-	}
-	// LEGACY-PREFIX-MIGRATION (read-side cleanup): drop this branch
-	if v, ok := a[LegacyComputedURLAnnotation]; ok && v != "" {
 		return v, nil
 	}
 	return "", errors.ErrMissingAnnotations
