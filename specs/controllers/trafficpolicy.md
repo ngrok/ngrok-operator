@@ -12,12 +12,10 @@ The TrafficPolicy controller is a validation-only controller. It validates the J
 
 ## Reconciliation Flow
 
-1. Parse the `spec.policy` field as JSON.
-2. Set the `Ready` and `Valid` conditions from the parse result and update status. Reasons: `TrafficPolicyParseFailed` (parse error), `LegacyPolicyFormat` (legacy directions), `EnabledFieldDeprecated` (`enabled` set), `TrafficPolicyValid` otherwise.
+1. Parse the `spec.policy` field as JSON. Top-level keys other than `on_http_request`, `on_http_response` and `on_tcp_connect` are a parse error, including the removed `inbound`, `outbound` and `enabled` keys.
+2. Set the `Ready` and `Valid` conditions from the parse result and update status. Reasons: `TrafficPolicyParseFailed` (parse error), `TrafficPolicyValid` otherwise.
 3. If parsing fails, emit a `TrafficPolicyParseFailed` event and return success (a malformed policy will not fix itself; the generation-changed predicate re-triggers on spec edits).
-4. Check for deprecated features (legacy `directions` field, `enabled` field on rules).
-5. If deprecations found, emit `PolicyDeprecation` events.
-6. Call `Driver.SyncEndpoints()` to trigger re-reconciliation of dependent endpoints.
+4. Call `Driver.SyncEndpoints()` to trigger re-reconciliation of dependent endpoints.
 
 ## Created Resources
 
@@ -28,7 +26,6 @@ None. This controller does not create any remote resources.
 | Event                     | Description                         |
 |---------------------------|-------------------------------------|
 | `TrafficPolicyParseFailed`| Emitted when JSON parsing fails     |
-| `PolicyDeprecation`       | Emitted when deprecated features are used |
 
 ## Notes
 

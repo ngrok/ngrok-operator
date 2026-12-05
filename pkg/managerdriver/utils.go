@@ -283,19 +283,8 @@ func calculateIngressLoadBalancerIPStatus(ing *netv1.Ingress, domains map[string
 }
 
 // extractPolicy parses the policy message into a format such that it can be combined with policy from other filters.
-// If the legacy "inbound/outbound" format is detected, inbound remaps to `on_http_request`, outbound remaps to
-// `on_http_response`. This is safe so long as HTTP Edges are the only ones supported on the gateway API.
 func extractPolicy(jsonMessage json.RawMessage) (util.TrafficPolicy, error) {
-	extensionRefTrafficPolicy, err := util.NewTrafficPolicyFromJson(jsonMessage)
-	if err != nil {
-		return nil, err
-	}
-
-	if extensionRefTrafficPolicy.IsLegacyPolicy() {
-		extensionRefTrafficPolicy.ConvertLegacyDirectionsToPhases()
-	}
-
-	return extensionRefTrafficPolicy, nil
+	return util.NewTrafficPolicyFromJson(jsonMessage)
 }
 
 // netv1PathTypeToIR validates an ingress

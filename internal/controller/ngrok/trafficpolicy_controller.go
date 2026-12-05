@@ -41,12 +41,10 @@ import (
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	trafficpolicypkg "github.com/ngrok/ngrok-operator/internal/trafficpolicy"
-	"github.com/ngrok/ngrok-operator/internal/util"
 	"github.com/ngrok/ngrok-operator/pkg/managerdriver"
 )
 
 const (
-	EventPolicyDeprecation        = "PolicyDeprecation"
 	EventTrafficPolicyParseFailed = "TrafficPolicyParseFailed"
 )
 
@@ -128,8 +126,8 @@ func (r *PolicyReconciler[T, PT]) Reconcile(ctx context.Context, req ctrl.Reques
 
 	prevStatus := snapshotPolicyStatus(policy)
 
-	parsedTrafficPolicy, parseErr := util.NewTrafficPolicyFromJson(policy.GetPolicy())
-	setTrafficPolicyConditions(policy, parsedTrafficPolicy, parseErr)
+	_, parseErr := trafficpolicypkg.NewTrafficPolicyFromJSON(policy.GetPolicy())
+	setTrafficPolicyConditions(policy, parseErr)
 	policy.SetObservedGeneration(policy.GetGeneration())
 
 	if prevStatus.differsFrom(policy) {
@@ -142,14 +140,6 @@ func (r *PolicyReconciler[T, PT]) Reconcile(ctx context.Context, req ctrl.Reques
 		r.Recorder.Eventf(policy, nil, v1.EventTypeWarning, EventTrafficPolicyParseFailed, "Validate", "Failed to parse Traffic Policy, possibly malformed.")
 		// A malformed policy will not fix itself; wait for a spec change.
 		return ctrl.Result{}, nil
-	}
-
-	if parsedTrafficPolicy.IsLegacyPolicy() {
-		r.Recorder.Eventf(policy, nil, v1.EventTypeWarning, EventPolicyDeprecation, "Validate", "Traffic Policy is using legacy directions: ['inbound', 'outbound']. Update to new phases: ['on_tcp_connect', 'on_http_request', 'on_http_response']")
-	}
-
-	if parsedTrafficPolicy.Enabled() != nil {
-		r.Recorder.Eventf(policy, nil, v1.EventTypeWarning, EventPolicyDeprecation, "Validate", "Traffic Policy has 'enabled' set. This is a legacy option that will stop being supported soon.")
 	}
 
 	return managerdriver.HandleSyncResult(r.Driver.SyncEndpoints(ctx, r.Client))

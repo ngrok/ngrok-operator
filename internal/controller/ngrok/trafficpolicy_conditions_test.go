@@ -17,7 +17,6 @@ import (
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	trafficpolicypkg "github.com/ngrok/ngrok-operator/internal/trafficpolicy"
-	"github.com/ngrok/ngrok-operator/internal/util"
 )
 
 // Both instantiations of the generic reconciler must satisfy the
@@ -96,18 +95,18 @@ func TestSetTrafficPolicyConditions(t *testing.T) {
 			messageContains: "Failed to parse",
 		},
 		{
-			name:            "legacy directions",
+			name:            "removed inbound direction",
 			policy:          `{"inbound":[{"actions":[{"type":"deny"}]}]}`,
-			expectedStatus:  metav1.ConditionTrue,
-			expectedReason:  ReasonLegacyPolicyFormat,
-			messageContains: "legacy directions",
+			expectedStatus:  metav1.ConditionFalse,
+			expectedReason:  ReasonTrafficPolicyParseFailed,
+			messageContains: "unknown keys that would be ignored: inbound",
 		},
 		{
-			name:            "enabled field set",
+			name:            "removed enabled field",
 			policy:          `{"enabled":true,"on_http_request":[{"actions":[{"type":"deny"}]}]}`,
-			expectedStatus:  metav1.ConditionTrue,
-			expectedReason:  ReasonEnabledDeprecated,
-			messageContains: "'enabled' set",
+			expectedStatus:  metav1.ConditionFalse,
+			expectedReason:  ReasonTrafficPolicyParseFailed,
+			messageContains: "unknown keys that would be ignored: enabled",
 		},
 	}
 
@@ -117,8 +116,8 @@ func TestSetTrafficPolicyConditions(t *testing.T) {
 				t.Run(tt.name, func(t *testing.T) {
 					tp := kind.new(3, tt.policy)
 
-					parsed, parseErr := util.NewTrafficPolicyFromJson(tp.GetPolicy())
-					setTrafficPolicyConditions(tp, parsed, parseErr)
+					_, parseErr := trafficpolicypkg.NewTrafficPolicyFromJSON(tp.GetPolicy())
+					setTrafficPolicyConditions(tp, parseErr)
 
 					for _, condType := range []string{ConditionTrafficPolicyReady, ConditionTrafficPolicyValid} {
 						cond := meta.FindStatusCondition(*tp.GetConditions(), condType)
@@ -141,22 +140,22 @@ func TestSetTrafficPolicyConditions(t *testing.T) {
 // compare equal to the post-mutation value and the reconciler would never
 // persist a status update.
 func TestStatusChangeDetection(t *testing.T) {
-	const validPolicy = `{"on_http_request":[{"actions":[{"type":"deny"}]}]}`
-	const legacyPolicy = `{"inbound":[{"actions":[{"type":"deny"}]}]}`
+	const invalidPolicy = `{"inbound":[{"actions":[{"type":"deny"}]}]}`
+	const otherInvalidPolicy = `{"outbound":[{"actions":[{"type":"deny"}]}]}`
 
 	// reconcileStatus mirrors the status half of Reconcile and reports
 	// whether the change would have been written.
 	reconcileStatus := func(tp trafficpolicypkg.TrafficPolicyResource) bool {
 		prev := snapshotPolicyStatus(tp)
-		parsed, parseErr := util.NewTrafficPolicyFromJson(tp.GetPolicy())
-		setTrafficPolicyConditions(tp, parsed, parseErr)
+		_, parseErr := trafficpolicypkg.NewTrafficPolicyFromJSON(tp.GetPolicy())
+		setTrafficPolicyConditions(tp, parseErr)
 		tp.SetObservedGeneration(tp.GetGeneration())
 		return prev.differsFrom(tp)
 	}
 
 	for _, kind := range trafficPolicyKinds {
 		t.Run(kind.name, func(t *testing.T) {
-			tp := kind.new(1, validPolicy)
+			tp := kind.new(1, invalidPolicy)
 
 			// First reconcile: conditions don't exist yet, must report changed.
 			assert.True(t, reconcileStatus(tp), "initial condition set must be detected as a change")
@@ -164,13 +163,13 @@ func TestStatusChangeDetection(t *testing.T) {
 			// Second reconcile with identical inputs: no real change, must be a no-op.
 			assert.False(t, reconcileStatus(tp), "unchanged inputs must not be reported as a change")
 
-			// Third reconcile with a legacy policy: reason/message change while
-			// Status stays True — must still be detected (this is the case a
-			// LastTransitionTime-based check would miss).
-			kind.setPolicy(tp, legacyPolicy)
-			assert.True(t, reconcileStatus(tp), "reason/message change without a status flip must be detected")
-			assert.Equal(t, metav1.ConditionTrue, meta.FindStatusCondition(*tp.GetConditions(), ConditionTrafficPolicyReady).Status,
-				"Ready should still be true for a legacy-format policy")
+			// Third reconcile with a different invalid policy: the message
+			// changes while Status stays False — must still be detected (this
+			// is the case a LastTransitionTime-based check would miss).
+			kind.setPolicy(tp, otherInvalidPolicy)
+			assert.True(t, reconcileStatus(tp), "message change without a status flip must be detected")
+			assert.Equal(t, metav1.ConditionFalse, meta.FindStatusCondition(*tp.GetConditions(), ConditionTrafficPolicyReady).Status,
+				"Ready should still be false for an invalid policy")
 		})
 	}
 }
@@ -185,16 +184,16 @@ func TestObservedGenerationChangeDetection(t *testing.T) {
 		t.Run(kind.name, func(t *testing.T) {
 			tp := kind.new(1, validPolicy)
 
-			parsed, parseErr := util.NewTrafficPolicyFromJson(tp.GetPolicy())
-			setTrafficPolicyConditions(tp, parsed, parseErr)
+			_, parseErr := trafficpolicypkg.NewTrafficPolicyFromJSON(tp.GetPolicy())
+			setTrafficPolicyConditions(tp, parseErr)
 			tp.SetObservedGeneration(tp.GetGeneration())
 
 			// Nothing about the policy changed, only the generation counter.
 			tp.SetGeneration(2)
 
 			prev := snapshotPolicyStatus(tp)
-			parsed, parseErr = util.NewTrafficPolicyFromJson(tp.GetPolicy())
-			setTrafficPolicyConditions(tp, parsed, parseErr)
+			_, parseErr = trafficpolicypkg.NewTrafficPolicyFromJSON(tp.GetPolicy())
+			setTrafficPolicyConditions(tp, parseErr)
 			tp.SetObservedGeneration(tp.GetGeneration())
 
 			assert.True(t, prev.differsFrom(tp), "a generation bump must be persisted")
