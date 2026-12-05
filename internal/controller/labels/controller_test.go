@@ -193,25 +193,7 @@ func TestEnsureControllerLabels(t *testing.T) {
 			},
 		},
 		{
-			name: "removes stray legacy pair when new pair already matches",
-			obj: &corev1.ConfigMap{
-				Labels: map[string]string{
-					ControllerNamespace:       "ngrok-operator",
-					ControllerName:            "my-controller",
-					LegacyControllerNamespace: "ngrok-operator",
-					LegacyControllerName:      "my-controller",
-				},
-			},
-			controllerNamespace: "ngrok-operator",
-			controllerName:      "my-controller",
-			wantModified:        true,
-			wantLabels: map[string]string{
-				ControllerNamespace: "ngrok-operator",
-				ControllerName:      "my-controller",
-			},
-		},
-		{
-			name: "returns false when only new pair is present and already correct",
+			name: "returns false when labels are already correct",
 			obj: &corev1.ConfigMap{
 				Labels: map[string]string{
 					ControllerNamespace: "ngrok-operator",
@@ -227,31 +209,11 @@ func TestEnsureControllerLabels(t *testing.T) {
 			},
 		},
 		{
-			name: "adds new pair and removes legacy pair when only legacy pair is present",
+			name: "updates namespace label when different",
 			obj: &corev1.ConfigMap{
 				Labels: map[string]string{
-					LegacyControllerNamespace: "ngrok-operator",
-					LegacyControllerName:      "my-controller",
-					"app":                     "my-app",
-				},
-			},
-			controllerNamespace: "ngrok-operator",
-			controllerName:      "my-controller",
-			wantModified:        true,
-			wantLabels: map[string]string{
-				"app":               "my-app",
-				ControllerNamespace: "ngrok-operator",
-				ControllerName:      "my-controller",
-			},
-		},
-		{
-			name: "updates namespace label when different and removes legacy pair",
-			obj: &corev1.ConfigMap{
-				Labels: map[string]string{
-					ControllerNamespace:       "old-namespace",
-					ControllerName:            "my-controller",
-					LegacyControllerNamespace: "old-namespace",
-					LegacyControllerName:      "my-controller",
+					ControllerNamespace: "old-namespace",
+					ControllerName:      "my-controller",
 				},
 			},
 			controllerNamespace: "ngrok-operator",
@@ -263,13 +225,11 @@ func TestEnsureControllerLabels(t *testing.T) {
 			},
 		},
 		{
-			name: "updates name label when different and removes legacy pair",
+			name: "updates name label when different",
 			obj: &corev1.ConfigMap{
 				Labels: map[string]string{
-					ControllerNamespace:       "ngrok-operator",
-					ControllerName:            "old-controller",
-					LegacyControllerNamespace: "ngrok-operator",
-					LegacyControllerName:      "old-controller",
+					ControllerNamespace: "ngrok-operator",
+					ControllerName:      "old-controller",
 				},
 			},
 			controllerNamespace: "ngrok-operator",
@@ -281,11 +241,10 @@ func TestEnsureControllerLabels(t *testing.T) {
 			},
 		},
 		{
-			name: "adds missing namespace label and removes legacy pair",
+			name: "adds missing namespace label",
 			obj: &corev1.ConfigMap{
 				Labels: map[string]string{
-					ControllerName:       "my-controller",
-					LegacyControllerName: "my-controller",
+					ControllerName: "my-controller",
 				},
 			},
 			controllerNamespace: "ngrok-operator",
@@ -297,11 +256,10 @@ func TestEnsureControllerLabels(t *testing.T) {
 			},
 		},
 		{
-			name: "adds missing name label and removes legacy pair",
+			name: "adds missing name label",
 			obj: &corev1.ConfigMap{
 				Labels: map[string]string{
-					ControllerNamespace:       "ngrok-operator",
-					LegacyControllerNamespace: "ngrok-operator",
+					ControllerNamespace: "ngrok-operator",
 				},
 			},
 			controllerNamespace: "ngrok-operator",
@@ -418,67 +376,4 @@ func TestControllerLabelValues(t *testing.T) {
 		}
 		assert.Equal(t, want, got)
 	})
-}
-
-func TestHasControllerLabels_DualPrefix(t *testing.T) {
-	t.Run("matches legacy prefix", func(t *testing.T) {
-		obj := &corev1.ConfigMap{Labels: map[string]string{
-			LegacyControllerNamespace: "ngrok-operator",
-			LegacyControllerName:      "my-controller",
-		}}
-		assert.True(t, HasControllerLabels(obj, "ngrok-operator", "my-controller"))
-	})
-
-	t.Run("matches new prefix", func(t *testing.T) {
-		obj := &corev1.ConfigMap{Labels: map[string]string{
-			ControllerNamespace: "ngrok-operator",
-			ControllerName:      "my-controller",
-		}}
-		assert.True(t, HasControllerLabels(obj, "ngrok-operator", "my-controller"))
-	})
-
-	t.Run("no match when both partial", func(t *testing.T) {
-		obj := &corev1.ConfigMap{Labels: map[string]string{
-			ControllerNamespace:  "ngrok-operator",
-			LegacyControllerName: "my-controller",
-		}}
-		assert.False(t, HasControllerLabels(obj, "ngrok-operator", "my-controller"),
-			"requires a full pair on one prefix; partials must not cross-match")
-	})
-}
-
-func TestEnsureControllerLabels_R2RemovesLegacy(t *testing.T) {
-	// R2 write-side cleanup: an object that arrives with only the legacy pair
-	// (stamped by a pre-migration operator) must be promoted to the new pair
-	// and have the legacy pair removed.
-	obj := &corev1.ConfigMap{Labels: map[string]string{
-		LegacyControllerNamespace: "ngrok-operator",
-		LegacyControllerName:      "my-controller",
-		"app":                     "my-app",
-	}}
-
-	modified := EnsureControllerLabels(obj, "ngrok-operator", "my-controller")
-	assert.True(t, modified)
-
-	got := obj.GetLabels()
-	assert.Equal(t, "ngrok-operator", got[ControllerNamespace])
-	assert.Equal(t, "my-controller", got[ControllerName])
-	_, hasLegacyNamespace := got[LegacyControllerNamespace]
-	_, hasLegacyName := got[LegacyControllerName]
-	assert.False(t, hasLegacyNamespace, "R2 must remove the legacy pair")
-	assert.False(t, hasLegacyName, "R2 must remove the legacy pair")
-	assert.Equal(t, "my-app", got["app"], "unrelated labels are preserved")
-}
-
-func TestControllerLabelSelectors_ReturnsBoth(t *testing.T) {
-	got := ControllerLabelSelectors("ngrok-operator", "my-controller")
-	assert.Len(t, got, 2)
-	assert.Equal(t, client.MatchingLabels{
-		ControllerNamespace: "ngrok-operator",
-		ControllerName:      "my-controller",
-	}, got[0])
-	assert.Equal(t, client.MatchingLabels{
-		LegacyControllerNamespace: "ngrok-operator",
-		LegacyControllerName:      "my-controller",
-	}, got[1])
 }

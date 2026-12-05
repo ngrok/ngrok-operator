@@ -532,8 +532,7 @@ func (r *AgentEndpointReconciler) setPassive(legacy *ngrokv1alpha1.AgentEndpoint
 //
 // LEGACY-agentendpoint-kind: delete at cleanup.
 func (r *AgentEndpointReconciler) isOperatorManaged(ep client.Object) bool {
-	l := ep.GetLabels()
-	if l[labels.ControllerName] != "" || l[labels.LegacyControllerName] != "" {
+	if ep.GetLabels()[labels.ControllerName] != "" {
 		return true
 	}
 	owner := metav1.GetControllerOf(ep)

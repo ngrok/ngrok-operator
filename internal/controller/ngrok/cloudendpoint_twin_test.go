@@ -75,7 +75,6 @@ func TestIsOperatorManagedCloudEndpoint(t *testing.T) {
 	}{
 		{name: "user-created", want: false},
 		{name: "controller-name label", labels: map[string]string{labels.ControllerName: "ngrok-operator"}, want: true},
-		{name: "legacy controller-name label", labels: map[string]string{labels.LegacyControllerName: "ngrok-operator"}, want: true},
 		{name: "owned by a Service", owner: "Service", want: true},
 		{name: "owned by something else", owner: "Deployment", want: false},
 	}

@@ -280,10 +280,7 @@ func (m *Manager) ensureControllerLabels(ctx context.Context, log logr.Logger, d
 
 	// Clone-and-probe: EnsureLabels reports whether it would change anything.
 	// Running it against a copy tells us whether domainObj already carries every
-	// label the operator wants — and, during the migration window, that no
-	// legacy-prefix pair is left to strip — without mutating it. The probe
-	// tracks whatever EnsureLabels does, so there is no migration-specific code
-	// to clean up here.
+	// label the operator wants, without mutating it.
 	if !m.controllerLabels.EnsureLabels(domainObj.DeepCopy()) {
 		return nil
 	}

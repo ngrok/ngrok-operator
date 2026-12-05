@@ -256,12 +256,16 @@ and the precise code touched at each step.
   - **Keep** `HasControllerLabels` dual-match and
     `ControllerLabelSelectors` dual-selectors so R2 can still find and
     migrate legacy-only objects.
-- **R3 — read-side cleanup:** drop the legacy const block, the
-  legacy match branch in `HasControllerLabels`,
-  `LegacyControllerLabelSelector`, and `ControllerLabelSelectors`.
-  Delete `pkg/managerdriver/controller_label_list.go` and re-inline a
-  single `c.List(ctx, &out, d.controllerLabels.Selector())` call in
+- **R3 — read-side cleanup (1.0, EPD-3241, done):** dropped the legacy
+  const block, the legacy match branch in `HasControllerLabels`, the legacy
+  deletes in `EnsureControllerLabels`, `LegacyControllerLabelSelector`, and
+  `ControllerLabelSelectors`, and re-inlined a single
+  `c.List(ctx, &out, d.controllerLabels.Selector())` call in
   `driver.go::Sync` and `endpoints.go::SyncEndpoints`.
+  `pkg/managerdriver/controller_label_list.go` now only holds the legacy-kind
+  list helpers, which also use the single selector: 0.24 wrote both label
+  pairs on every object it generated or backfilled, including the legacy
+  kinds, so every object carries the new pair.
 
 ### `ngrok.com/computed-url` annotation on Services (operator-written)
 

@@ -136,11 +136,8 @@ func (d *Driver) applyDomains(ctx context.Context, c client.Client, desiredDomai
 			}
 			before := domain.DeepCopy()
 			domain.Spec.Domain = desiredDomain.Spec.Domain
-			// Backfill the controller labels on existing Domains too: one stamped
-			// by an older operator version may carry only the legacy pair.
-			// Keeps this path consistent with
-			// internal/domain/manager.go::ensureControllerLabels.
-			// LEGACY-PREFIX-MIGRATION: EnsureLabels dual-writes the legacy pair.
+			// Set the controller labels on existing Domains too. Keeps this path
+			// consistent with internal/domain/manager.go::ensureControllerLabels.
 			d.controllerLabels.EnsureLabels(domain)
 			if !equality.Semantic.DeepEqual(before, domain) {
 				err = c.Patch(ctx, domain, client.MergeFrom(before))
