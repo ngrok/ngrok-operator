@@ -37,6 +37,13 @@ Migrate in this order for each object:
 2. Wait until its `status.id` equals the legacy object's `status.id`.
    AgentEndpoint and NgrokTrafficPolicy have no ID; wait until the v1 object's
    `Ready` condition is `True`.
+   If the v1 object already holds a different ID, it keeps that ID, this wait
+   never ends, and both objects get an `IPPolicyIDConflict` or
+   `CloudEndpointIDConflict` warning event. Resolve it first, as described in
+   the 0.25 guide's
+   [IPPolicy](upgrading-to-0.25.md#migrate-ippolicy-to-ngrokcomv1) and
+   [CloudEndpoint](upgrading-to-0.25.md#migrate-cloudendpoint-to-ngrokcomv1)
+   steps.
 3. Only then delete the legacy object, if you want to.
 
 Don't delete the legacy object first. Once it is gone, so is its ID. A v1
@@ -64,7 +71,9 @@ while read -r legacy v1; do
     --slurpfile l "$tmp/legacy.json" --slurpfile v "$tmp/v1.json" '
     ($v[0].items | map({key: "\(.metadata.namespace)/\(.metadata.name)",
                         value: {id: (.status.id // ""),
-                                ready: any(.status.conditions[]?; .type == "Ready" and .status == "True")}})
+                                ready: (.metadata.generation as $g
+                                        | any(.status.conditions[]?; .type == "Ready" and .status == "True"
+                                                                     and .observedGeneration == $g))}})
                  | from_entries) as $twins
     | $l[0].items[]
     | "\(.metadata.namespace)/\(.metadata.name)" as $key
