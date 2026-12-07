@@ -22,16 +22,20 @@ spec:
   bindings:
     - name: ngrokDomainSuffix
       value: (env('CHAINSAW_NGROK_DOMAIN_SUFFIX'))
-  # When any step fails, delete the remote resources this test made. Legacy
-  # objects no longer delete them, and the next run's cleanup only matches
-  # endpoints by URL, not IP policies or domains. The IDs come from the
-  # recorded file and from whatever objects are still there.
+  # When any step fails, stop the operator and delete the remote resources
+  # this test made, including its operator registration. Legacy objects no longer delete them, and the next run's
+  # cleanup only matches endpoints by URL, not IP policies or domains. The IDs
+  # come from the recorded file and from whatever objects are still there.
   catch:
     - script:
         shell: /bin/bash
         timeout: 2m
         content: |
           h=../_fixtures/ngrok-api-helper.sh
+          # Stop the operator first, so an in-flight reconcile can't create a
+          # resource after its ID is collected.
+          kubectl scale deployment --all -n uninstall-test --replicas=0
+          kubectl wait --for=delete pod --all -n uninstall-test --timeout=90s
           ids=$(cut -s -d= -f2 /tmp/upgrade-legacy-ids.env 2>/dev/null)
           for res in cloudendpoints.ngrok.k8s.ngrok.com ippolicies.ingress.k8s.ngrok.com domains.ingress.k8s.ngrok.com \
                      cloudendpoints.ngrok.com ippolicies.ngrok.com domains.ngrok.com; do
@@ -39,12 +43,16 @@ spec:
               ids="$ids $(kubectl get "$res" "$name" -n "$NAMESPACE" --ignore-not-found -o jsonpath='{.status.id}' 2>/dev/null)"
             done
           done
+          for res in kubernetesoperators.ngrok.com kubernetesoperators.ngrok.k8s.ngrok.com; do
+            ids="$ids $(kubectl get "$res" -n "$NAMESPACE" -o jsonpath='{.items[*].status.id}' 2>/dev/null)"
+          done
           rc=0
           for id in $(printf '%s\n' $ids | sort -u); do
             case "$id" in
               ep_*)  $h api delete "/endpoints/$id" || rc=1 ;;
               ipp_*) $h api delete "/ip_policies/$id" || rc=1 ;;
               rd_*)  $h api delete "/reserved_domains/$id" || rc=1 ;;
+              k8sop_*) $h api delete "/kubernetes_operators/$id" || rc=1 ;;
             esac
           done
           exit $rc

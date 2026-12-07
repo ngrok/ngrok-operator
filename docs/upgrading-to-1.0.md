@@ -15,24 +15,37 @@ See [Release plan](../specs/crd-group-migration.md#required-stops).
 ## Before you upgrade: migrate every legacy object while on 0.25
 
 0.25 reconciles each deprecated `v1alpha1` object together with its
-`ngrok.com/v1` **twin**: the `ngrok.com/v1` object with the same kind,
-namespace and name. While you are on 0.25, re-apply every legacy manifest as
-`ngrok.com/v1` without changing the namespace or name. The twin takes over the
-ngrok resource ID (`status.id`) of the legacy object, so nothing is re-created.
+`ngrok.com/v1` **twin**: the `ngrok.com/v1` object of the matching kind with
+the same namespace and name. The matching kind is the same kind, except that
+an `NgrokTrafficPolicy`'s twin is a `TrafficPolicy`. While you are on 0.25,
+re-apply every legacy manifest as `ngrok.com/v1` without changing the
+namespace or name. The twin takes over the ngrok resource ID (`status.id`) of
+the legacy object, so nothing is re-created.
+
+Some fields change shape in `ngrok.com/v1`, for example `spec.metadata` must
+be a map of strings, so a legacy manifest may need edits before it applies.
+The 0.25 guide has the steps for each kind:
+[NgrokTrafficPolicy](upgrading-to-0.25.md#migrate-ngroktrafficpolicy-to-trafficpolicy),
+[Domain](upgrading-to-0.25.md#domain-moves-to-ngrokcomv1),
+[IPPolicy](upgrading-to-0.25.md#migrate-ippolicy-to-ngrokcomv1),
+[AgentEndpoint](upgrading-to-0.25.md#migrate-agentendpoint-to-ngrokcomv1) and
+[CloudEndpoint](upgrading-to-0.25.md#migrate-cloudendpoint-to-ngrokcomv1).
 
 Migrate in this order for each object:
 
 1. Apply the `ngrok.com/v1` object with the same namespace and name.
 2. Wait until its `status.id` equals the legacy object's `status.id`.
-   AgentEndpoint and NgrokTrafficPolicy have no ID; wait until the v1 object
-   is ready.
+   AgentEndpoint and NgrokTrafficPolicy have no ID; wait until the v1 object's
+   `Ready` condition is `True`.
 3. Only then delete the legacy object, if you want to.
 
-Don't delete the legacy object first. Once it is gone, so is its ID, and the
-v1 object creates a new ngrok resource instead of adopting the old one.
+Don't delete the legacy object first. Once it is gone, so is its ID. A v1
+CloudEndpoint or IPPolicy then creates a new ngrok resource instead of
+adopting the old one. (A v1 Domain still finds its reservation by hostname.)
 
 The rest of this guide assumes every legacy object has a v1 twin that holds
-its ID. This command lists the ones that don't. Run it before upgrading to
+its ID, or is ready for kinds without an ID. This command lists the ones that
+don't. Run it before upgrading to
 1.0, and again before upgrading to 1.1. It prints nothing when you are done,
 and prints `ERROR` lines if it cannot read a kind. Ignore kubectl's `Warning:`
 lines about deprecated kinds, here and in the commands below.
@@ -50,12 +63,16 @@ while read -r legacy v1; do
   jq -rn --arg res "$legacy" \
     --slurpfile l "$tmp/legacy.json" --slurpfile v "$tmp/v1.json" '
     ($v[0].items | map({key: "\(.metadata.namespace)/\(.metadata.name)",
-                        value: (.status.id // "")}) | from_entries) as $twins
+                        value: {id: (.status.id // ""),
+                                ready: any(.status.conditions[]?; .type == "Ready" and .status == "True")}})
+                 | from_entries) as $twins
     | $l[0].items[]
     | "\(.metadata.namespace)/\(.metadata.name)" as $key
     | (.status.id // "") as $id
     | if ($twins | has($key) | not) then "\($res) \($key): no ngrok.com/v1 twin"
-      elif $id != "" and $twins[$key] != $id then "\($res) \($key): v1 twin does not hold ID \($id)"
+      elif $id != "" and $twins[$key].id != $id then "\($res) \($key): v1 twin does not hold ID \($id)"
+      elif ($res | test("^(agentendpoints|ngroktrafficpolicies)\\.")) and ($twins[$key].ready | not)
+        then "\($res) \($key): v1 twin is not Ready"
       else empty end'
 done <<'EOF'
 agentendpoints.ngrok.k8s.ngrok.com agentendpoints.ngrok.com

@@ -53,8 +53,14 @@ spec:
                 sleep 1
               done
               if [ "$got" != "$want" ]; then
-                echo "ERROR: $res.ngrok.com/sweep never adopted $want; it stays in the ngrok account"
+                # The legacy delete below won't remove it, so delete it directly.
+                echo "ERROR: $res.ngrok.com/sweep never adopted $want; deleting it through the ngrok API"
                 rc=1
+                case "$res" in
+                  ippolicies) path=/ip_policies/$want ;;
+                  cloudendpoints) path=/endpoints/$want ;;
+                esac
+                ../../chainsaw-uninstall/_fixtures/ngrok-api-helper.sh api delete "$path" || rc=1
               fi
             fi
             if [ -n "$(kubectl get "$legacyRes" sweep -n "$NAMESPACE" --ignore-not-found -o name)" ]; then
@@ -132,7 +138,10 @@ spec:
               exit 1
             fi
             for i in $(seq 1 60); do
-              got=$(kubectl get "$res.ngrok.com" sweep -n "$NAMESPACE" -o jsonpath='{.status.id}')
+              got=$(kubectl get "$res.ngrok.com" sweep -n "$NAMESPACE" -o jsonpath='{.status.id}') || {
+                echo "ERROR: cannot read $res.ngrok.com/sweep"
+                exit 1
+              }
               [ "$got" = "$want" ] && break
               sleep 1
             done
