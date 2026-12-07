@@ -11,7 +11,7 @@ runs:
     run: |
       DIRENV_VERSION="2.37.1"
       DIRENV_SHA256="1f1b93dd6f38523fde26dfac96151ef9d31a374e3005cd3345fb93555ae0c9b5"
-      curl -sfL "https://github.com/direnv/direnv/releases/download/v${DIRENV_VERSION}/direnv.linux-amd64" -o /tmp/direnv
+      curl -sSfL --retry 5 --retry-all-errors --retry-delay 5 "https://github.com/direnv/direnv/releases/download/v${DIRENV_VERSION}/direnv.linux-amd64" -o /tmp/direnv
       echo "${DIRENV_SHA256}  /tmp/direnv" | sha256sum -c
       chmod +x /tmp/direnv
       mkdir -p "$HOME/.local/bin"
