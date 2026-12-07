@@ -22,6 +22,32 @@ spec:
   bindings:
     - name: ngrokDomainSuffix
       value: (env('CHAINSAW_NGROK_DOMAIN_SUFFIX'))
+  # When any step fails, delete the remote resources this test made. Legacy
+  # objects no longer delete them, and the next run's cleanup only matches
+  # endpoints by URL, not IP policies or domains. The IDs come from the
+  # recorded file and from whatever objects are still there.
+  catch:
+    - script:
+        shell: /bin/bash
+        timeout: 2m
+        content: |
+          h=../_fixtures/ngrok-api-helper.sh
+          ids=$(cut -s -d= -f2 /tmp/upgrade-legacy-ids.env 2>/dev/null)
+          for res in cloudendpoints.ngrok.k8s.ngrok.com ippolicies.ingress.k8s.ngrok.com domains.ingress.k8s.ngrok.com \
+                     cloudendpoints.ngrok.com ippolicies.ngrok.com domains.ngrok.com; do
+            for name in upgrade-legacy-twin upgrade-legacy-solo; do
+              ids="$ids $(kubectl get "$res" "$name" -n "$NAMESPACE" --ignore-not-found -o jsonpath='{.status.id}' 2>/dev/null)"
+            done
+          done
+          rc=0
+          for id in $(printf '%s\n' $ids | sort -u); do
+            case "$id" in
+              ep_*)  $h api delete "/endpoints/$id" || rc=1 ;;
+              ipp_*) $h api delete "/ip_policies/$id" || rc=1 ;;
+              rd_*)  $h api delete "/reserved_domains/$id" || rc=1 ;;
+            esac
+          done
+          exit $rc
   steps:
     # ============================================================
     # PHASE 0: Cleanup any conflicting state from previous runs
@@ -344,25 +370,32 @@ spec:
             shellArgs: ["-o", "pipefail", "-c"]
             timeout: 5m
             content: |
-              source /tmp/upgrade-legacy-ids.env
+              # Keep going after a failure so the rest is still cleaned up, but
+              # report it and keep the ID file for recovery.
+              rc=0
+              source /tmp/upgrade-legacy-ids.env || exit 1
               h=../_fixtures/ngrok-api-helper.sh
               # The v1 twins delete what they hold.
               for kind in cloudendpoints agentendpoints ippolicies domains; do
-                kubectl delete "$kind.ngrok.com" upgrade-legacy-twin -n "$NAMESPACE" --ignore-not-found --timeout=2m
+                kubectl delete "$kind.ngrok.com" upgrade-legacy-twin -n "$NAMESPACE" --ignore-not-found --timeout=2m || rc=1
               done
               # Nothing holds the legacy-only resources any more.
-              $h api delete "/endpoints/$CE_SOLO_ID"
-              $h api delete "/ip_policies/$IPP_SOLO_ID"
-              $h api delete "/reserved_domains/$DOM_SOLO_ID"
+              $h api delete "/endpoints/$CE_SOLO_ID" || rc=1
+              $h api delete "/ip_policies/$IPP_SOLO_ID" || rc=1
+              $h api delete "/reserved_domains/$DOM_SOLO_ID" || rc=1
               # The uninstall drain still lists the legacy kinds until the
               # per-kind removal PRs, so put their CRDs back first.
               for f in ../../../helm/ngrok-crds/templates/ngrok.k8s.ngrok.com_*.yaml \
                        ../../../helm/ngrok-crds/templates/ingress.k8s.ngrok.com_*.yaml; do
-                kubectl apply -f "$f"
+                kubectl apply -f "$f" || rc=1
               done
-              helm uninstall ngrok-operator-uninstall-test --namespace uninstall-test --wait --timeout 2m
-              $h k8sop absent "$KO_ID"
+              helm uninstall ngrok-operator-uninstall-test --namespace uninstall-test --wait --timeout 2m || rc=1
+              $h k8sop absent "$KO_ID" || rc=1
               helm repo remove ngrok-upgrade-test || true
-              kubectl delete namespace uninstall-test --ignore-not-found --wait=false
+              kubectl delete namespace uninstall-test --ignore-not-found --wait=false || rc=1
+              if [ "$rc" -ne 0 ]; then
+                echo "ERROR: cleanup failed; IDs kept in /tmp/upgrade-legacy-ids.env"
+                exit 1
+              fi
               rm -f /tmp/upgrade-legacy-ids.env
               echo "Cleanup complete"

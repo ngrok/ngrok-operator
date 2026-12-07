@@ -39,6 +39,7 @@ import (
 	"github.com/ngrok/ngrok-operator/internal/errors"
 	"github.com/ngrok/ngrok-operator/internal/mocks/nmockapi"
 	trafficpolicypkg "github.com/ngrok/ngrok-operator/internal/trafficpolicy"
+	"github.com/ngrok/ngrok-operator/internal/util"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	v1 "k8s.io/api/core/v1"
@@ -1291,6 +1292,10 @@ var _ = Describe("CloudEndpoint migration", func() {
 	It("keeps the endpoint when v1 is applied and legacy deleted back to back", func(ctx SpecContext) {
 		url := uniqueURL("mig-race")
 		legacy, canonical := newLegacy("mig-race", url), newV1("mig-race", url)
+		// A legacy object from 0.25 still carries the finalizer that holds it
+		// until v1 adopts its ID. This build no longer adds one, so without it
+		// the delete could land before v1 reads the legacy ID.
+		legacy.Finalizers = []string{util.FinalizerName}
 		Expect(k8sClient.Create(ctx, legacy)).To(Succeed())
 		Eventually(idOf(ctx, legacy), timeout, interval).ShouldNot(BeEmpty())
 		id := idOf(ctx, legacy)(Default)
