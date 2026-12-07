@@ -1213,9 +1213,6 @@ func updateStatus(ctx context.Context, c client.Client, svc *corev1.Service, end
 				return clearIngressStatus(svc)
 			}
 
-			// Read whichever kind of Domain the endpoint is served by; during the
-			// migration window a ready legacy Domain wins over a v1 Domain that
-			// has no reservation yet.
 			pair, err := domainpkg.GetPair(ctx, c, dr.ToClientObjectKey(svc.Namespace))
 			if err != nil {
 				return clearIngressStatus(svc)

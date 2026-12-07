@@ -30,7 +30,6 @@ import (
 	"strings"
 	"time"
 
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/annotations"
@@ -209,7 +208,7 @@ var _ = Describe("ServiceController", func() {
 			legacy *ngrokv1alpha1.AgentEndpoint
 			// legacyDomain, when set, is the Domain the legacy AgentEndpoint
 			// reports in its status.
-			legacyDomain *ingressv1alpha1.Domain
+			legacyDomain *ngrokv1.Domain
 		)
 
 		BeforeEach(func() {
@@ -314,10 +313,10 @@ var _ = Describe("ServiceController", func() {
 		When("the service is a TLS endpoint", func() {
 			BeforeEach(func() {
 				modifiers.Add(AddAnnotation(Annotation_URL, "tls://legacy.example.com:443"))
-				legacyDomain = &ingressv1alpha1.Domain{
+				legacyDomain = &ngrokv1.Domain{
 					Name:      "legacy-example-com",
 					Namespace: namespace,
-					Spec:      ingressv1alpha1.DomainSpec{Domain: "legacy.example.com"},
+					Spec:      ngrokv1.DomainSpec{Domain: "legacy.example.com"},
 				}
 			})
 
@@ -394,7 +393,7 @@ var _ = Describe("ServiceController", func() {
 			legacy *ngrokv1alpha1.CloudEndpoint
 			// legacyDomain is the Domain the legacy CloudEndpoint reports in
 			// its status.
-			legacyDomain *ingressv1alpha1.Domain
+			legacyDomain *ngrokv1.Domain
 			// extraLegacy is a second legacy CloudEndpoint without an ID,
 			// created before the controller first handles the service.
 			extraLegacy *ngrokv1alpha1.CloudEndpoint
@@ -404,10 +403,10 @@ var _ = Describe("ServiceController", func() {
 		BeforeEach(func() {
 			withExtra = false
 			extraLegacy = nil
-			legacyDomain = &ingressv1alpha1.Domain{
+			legacyDomain = &ngrokv1.Domain{
 				Name:      "legacy-example-com",
 				Namespace: namespace,
-				Spec:      ingressv1alpha1.DomainSpec{Domain: "legacy.example.com"},
+				Spec:      ngrokv1.DomainSpec{Domain: "legacy.example.com"},
 			}
 			// Start ignored, so the legacy CloudEndpoint exists before the
 			// controller first handles the service.

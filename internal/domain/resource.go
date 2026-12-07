@@ -31,19 +31,8 @@ import (
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 )
 
-// Resource is the kind-agnostic view of a Domain custom resource. Both the
-// canonical ngrok.com/v1 Domain and the deprecated
-// ingress.k8s.ngrok.com/v1alpha1 Domain are served during the migration
-// window, and everything that reconciles or reads a Domain is written once
-// against this view.
-//
-// The two kinds are wire-identical except spec.metadata, so rather than
-// mirror every status field behind an accessor, Status always returns the v1
-// status type. For the legacy kind it is a bridged copy; CommitStatus writes
-// it back onto the object before a status update.
-//
-// LEGACY-domain-kind: this interface outlives the migration. At cleanup only
-// the legacy adapter (resource_legacy.go) goes away.
+// Resource is the view of a Domain custom resource that everything which
+// reconciles or reads a Domain is written against.
 type Resource interface {
 	// Object returns the underlying custom resource, for client calls,
 	// events, finalizers and logging.
@@ -57,8 +46,7 @@ type Resource interface {
 
 	// MetadataAPIString returns spec.metadata encoded as the string the ngrok
 	// API stores. This is the only form reconcilers send to, or compare with,
-	// the API, so each kind keeps exactly the encoding the operator has always
-	// produced for it.
+	// the API.
 	MetadataAPIString() string
 
 	// ResolvesTo returns spec.resolvesTo.
@@ -69,16 +57,6 @@ type Resource interface {
 
 	// Status returns the status to read and mutate in place.
 	Status() *ngrokv1.DomainStatus
-
-	// CommitStatus copies the status returned by Status onto the underlying
-	// object. Call it before writing status.
-	CommitStatus() error
-
-	// IsLegacy reports whether this is the deprecated
-	// ingress.k8s.ngrok.com/v1alpha1 kind.
-	//
-	// LEGACY-domain-kind: delete at cleanup.
-	IsLegacy() bool
 }
 
 // FromV1 returns the Resource view of a canonical Domain. Mutations through
@@ -100,8 +78,6 @@ func (r v1Resource) MetadataAPIString() string {
 func (r v1Resource) ResolvesTo() []ngrokv1.DomainResolvesToEntry { return r.d.Spec.ResolvesTo }
 func (r v1Resource) ReclaimPolicy() ngrokv1.DomainReclaimPolicy  { return r.d.Spec.ReclaimPolicy }
 func (r v1Resource) Status() *ngrokv1.DomainStatus               { return &r.d.Status }
-func (r v1Resource) CommitStatus() error                         { return nil }
-func (r v1Resource) IsLegacy() bool                              { return false }
 
 // IsBacked reports whether the Domain is backed by a reservation: its own
 // (status.id) or the wildcard parent's it is covered by.

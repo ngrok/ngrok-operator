@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"maps"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -14,8 +13,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	commonv1alpha1 "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/controller/labels"
@@ -26,7 +23,6 @@ import (
 func setupScheme() *runtime.Scheme {
 	scheme := runtime.NewScheme()
 	_ = ngrokv1alpha1.AddToScheme(scheme)
-	_ = ingressv1alpha1.AddToScheme(scheme) // LEGACY-domain-kind: delete at cleanup.
 	_ = ngrokv1.AddToScheme(scheme)
 	return scheme
 }
@@ -771,155 +767,3 @@ func TestEnsureDomainExists_WildcardEndpointURL(t *testing.T) {
 	assert.Equal(t, "*.example.com", domains.Items[0].Spec.Domain)
 	assert.Equal(t, "wildcard-example-com", domains.Items[0].Name)
 }
-
-// LEGACY-domain-kind: BEGIN — the tests below cover the migration window.
-
-// operatorLabels are the controller labels newTestManager's operator stamps.
-var operatorLabels = map[string]string{
-	labels.ControllerNamespace: "test-namespace",
-	labels.ControllerName:      "test-controller",
-}
-
-// createReadyLegacyDomain builds a ready legacy Domain created by the operator
-// (it carries the operator's controller labels).
-func createReadyLegacyDomain(name, namespace, domainName string) *ingressv1alpha1.Domain {
-	return &ingressv1alpha1.Domain{
-		Name:      name,
-		Namespace: namespace,
-		Labels:    maps.Clone(operatorLabels),
-		Spec: ingressv1alpha1.DomainSpec{
-			Domain:     domainName,
-			ResolvesTo: []ingressv1alpha1.DomainResolvesToEntry{{Value: "eu"}},
-		},
-		Status: ingressv1alpha1.DomainStatus{
-			ID: "domain-123",
-			Conditions: []metav1.Condition{
-				{Type: "Ready", Status: metav1.ConditionTrue, Reason: "DomainActive", Message: "Domain is active"},
-			},
-		},
-	}
-}
-
-// A legacy Domain at the endpoint's name gets a v1 copy, but until that copy
-// is Ready the endpoint keeps being served by the ready legacy object. Reporting the brand-new v1 instead would flap the endpoint to
-// DomainReady=False on upgrade.
-func TestManager_EnsureDomainExists_LegacyDomainGetsV1CopyAndStaysAuthoritative(t *testing.T) {
-	legacy := createReadyLegacyDomain("example-com", "default", "example.com")
-	manager, c := newTestManager(t, legacy)
-	endpoint := createTestEndpoint("test-endpoint", "default", "https://example.com")
-
-	result, err := manager.EnsureDomainExists(t.Context(), endpoint)
-	require.NoError(t, err)
-	require.NotNil(t, result)
-
-	assert.True(t, result.IsReady)
-	assert.True(t, result.Domain.IsLegacy())
-	assertDomainRef(t, endpoint, "example-com", "default")
-	assertDomainCondition(t, endpoint, metav1.ConditionTrue, "Domain is active")
-
-	var created ngrokv1.Domain
-	require.NoError(t, c.Get(t.Context(), types.NamespacedName{Name: "example-com", Namespace: "default"}, &created))
-	assert.Equal(t, []ngrokv1.DomainResolvesToEntry{{Value: "eu"}}, created.Spec.ResolvesTo, "the v1 copy carries the legacy spec")
-	assert.Equal(t, "test-controller", created.Labels[labels.ControllerName])
-}
-
-func TestManager_EnsureDomainExists_ReadyV1WinsOverLegacy(t *testing.T) {
-	legacy := createReadyLegacyDomain("example-com", "default", "example.com")
-	v1 := createReadyDomain("example-com", "default", "example.com")
-	v1.Status.Conditions[0].Message = "from v1"
-	manager, _ := newTestManager(t, legacy, v1)
-	endpoint := createTestEndpoint("test-endpoint", "default", "https://example.com")
-
-	result, err := manager.EnsureDomainExists(t.Context(), endpoint)
-	require.NoError(t, err)
-	assert.False(t, result.Domain.IsLegacy())
-	assert.Equal(t, "from v1", result.ReadyMessage)
-}
-
-// A v1 Domain with a reservation ID that isn't Ready yet doesn't shadow a
-// working legacy twin, until the reconciler has superseded the legacy one.
-func TestManager_EnsureDomainExists_NotReadyV1(t *testing.T) {
-	v1 := createNotReadyDomain("example-com", "default", "example.com")
-	v1.Status.ID = "domain-123"
-
-	t.Run("legacy not superseded", func(t *testing.T) {
-		manager, _ := newTestManager(t, createReadyLegacyDomain("example-com", "default", "example.com"), v1.DeepCopy())
-		result, err := manager.EnsureDomainExists(t.Context(), createTestEndpoint("test-endpoint", "default", "https://example.com"))
-		require.NoError(t, err)
-		assert.True(t, result.Domain.IsLegacy())
-		assert.True(t, result.IsReady)
-	})
-
-	t.Run("legacy superseded", func(t *testing.T) {
-		legacy := createReadyLegacyDomain("example-com", "default", "example.com")
-		legacy.Status.Conditions[0].Reason = ReasonSupersededByV1
-		manager, _ := newTestManager(t, legacy, v1.DeepCopy())
-		result, err := manager.EnsureDomainExists(t.Context(), createTestEndpoint("test-endpoint", "default", "https://example.com"))
-		require.NoError(t, err)
-		assert.False(t, result.Domain.IsLegacy())
-		assert.False(t, result.IsReady, "the endpoint follows the v1 Domain once it has taken over")
-	})
-}
-
-func TestManager_EnsureDomainExists_MigrationBlockedKeepsLegacy(t *testing.T) {
-	legacy := createReadyLegacyDomain("example-com", "default", "example.com")
-	legacy.Spec.Metadata = commonv1alpha1.MetadataFromLegacyString("free text")
-	manager, c := newTestManager(t, legacy)
-	recorder := events.NewFakeRecorder(10)
-	manager.Recorder = recorder
-	endpoint := createTestEndpoint("test-endpoint", "default", "https://example.com")
-
-	result, err := manager.EnsureDomainExists(t.Context(), endpoint)
-	require.NoError(t, err)
-	assert.True(t, result.IsReady)
-	assert.True(t, result.Domain.IsLegacy())
-
-	err = c.Get(t.Context(), types.NamespacedName{Name: "example-com", Namespace: "default"}, &ngrokv1.Domain{})
-	assert.True(t, errors.IsNotFound(err))
-	require.Len(t, recorder.Events, 1)
-	assert.Contains(t, <-recorder.Events, EventDomainMigrationBlocked)
-}
-
-// A legacy Domain a user created is theirs to re-stamp (it may carry their own
-// description or resolvesTo): no v1 copy, and the endpoint is served from it.
-func TestManager_EnsureDomainExists_UserLegacyDomainIsNotCopied(t *testing.T) {
-	legacy := createReadyLegacyDomain("example-com", "default", "example.com")
-	legacy.Labels = nil
-	manager, c := newTestManager(t, legacy)
-	endpoint := createTestEndpoint("test-endpoint", "default", "https://example.com")
-
-	result, err := manager.EnsureDomainExists(t.Context(), endpoint)
-	require.NoError(t, err)
-	assert.True(t, result.IsReady)
-	assert.True(t, result.Domain.IsLegacy())
-	assertDomainRef(t, endpoint, "example-com", "default")
-
-	err = c.Get(t.Context(), types.NamespacedName{Name: "example-com", Namespace: "default"}, &ngrokv1.Domain{})
-	assert.True(t, errors.IsNotFound(err), "the user re-stamps their own Domain")
-}
-
-// The stale-domain cleanup deletes the v1 Domain only: during the migration
-// the operator never deletes a legacy object (a rollback to 0.24 needs it).
-func TestManager_EnsureDomainExists_KubernetesBinding_DeletesOnlyTheV1Domain(t *testing.T) {
-	manager, c := newTestManager(t,
-		createReadyDomain("example-com", "default", "example.com"),
-		createReadyLegacyDomain("example-com", "default", "example.com"),
-	)
-	endpoint := &ngrokv1alpha1.AgentEndpoint{
-		Name: "test-endpoint", Namespace: "default",
-		Spec: ngrokv1alpha1.AgentEndpointSpec{URL: "http://example.com", Bindings: []string{"kubernetes"}},
-		Status: ngrokv1alpha1.AgentEndpointStatus{
-			DomainRef:  &ngrokv1alpha1.K8sObjectRefOptionalNamespace{Name: "example-com"},
-			Conditions: []metav1.Condition{},
-		},
-	}
-
-	_, err := manager.EnsureDomainExists(t.Context(), endpoint)
-	require.NoError(t, err)
-
-	key := types.NamespacedName{Name: "example-com", Namespace: "default"}
-	assert.True(t, errors.IsNotFound(c.Get(t.Context(), key, &ngrokv1.Domain{})))
-	assert.NoError(t, c.Get(t.Context(), key, &ingressv1alpha1.Domain{}), "the legacy Domain is left in place")
-}
-
-// LEGACY-domain-kind: END

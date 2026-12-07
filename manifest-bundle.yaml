@@ -3778,20 +3778,6 @@ rules:
   - get
   - list
   - watch
-# LEGACY-domain-kind: BEGIN — drop this rule block at cleanup.
-- apiGroups:
-  - ingress.k8s.ngrok.com
-  resources:
-  - domains
-  verbs:
-  - create
-  - delete
-  - get
-  - list
-  - patch
-  - update
-  - watch
-# LEGACY-domain-kind: END
 # AgentEndpoints create ngrok.com/v1 Domains for their hostnames.
 - apiGroups:
   - ngrok.com
@@ -4165,35 +4151,17 @@ rules:
   - list
   - watch
 # --- ingress.k8s.ngrok.com ---
-# LEGACY-domain-kind: BEGIN — drop these three rule blocks at cleanup.
+# Legacy Domains are no longer reconciled. internal/legacy (K8SOP-365) still
+# strips ngrok finalizers from them; this rule goes with it in 1.1.
 - apiGroups:
   - ingress.k8s.ngrok.com
   resources:
   - domains
   verbs:
-  - create
-  - delete
   - get
   - list
   - patch
-  - update
   - watch
-- apiGroups:
-  - ingress.k8s.ngrok.com
-  resources:
-  - domains/finalizers
-  verbs:
-  - patch
-  - update
-- apiGroups:
-  - ingress.k8s.ngrok.com
-  resources:
-  - domains/status
-  verbs:
-  - get
-  - patch
-  - update
-# LEGACY-domain-kind: END
 # LEGACY-ippolicy-kind: BEGIN — drop these three rule blocks at cleanup.
 - apiGroups:
   - ingress.k8s.ngrok.com
@@ -5539,7 +5507,7 @@ metadata:
   name: ngrok-operator-agent
   namespace: ngrok-operator
   annotations:
-    checksum/rbac: d42dc584ad96f196402a59bae6f301f62a6ccb3daa906dc4df6d31698fec0c74
+    checksum/rbac: c4fcd6b8b41b8355f9cae9ef77c4307c7d44129ec62f5059776164764bf8168d
 spec:
   replicas: 1
   selector:
@@ -5553,7 +5521,7 @@ spec:
         prometheus.io/path: /metrics
         prometheus.io/port: '8080'
         prometheus.io/scrape: 'true'
-        checksum/rbac: d42dc584ad96f196402a59bae6f301f62a6ccb3daa906dc4df6d31698fec0c74
+        checksum/rbac: c4fcd6b8b41b8355f9cae9ef77c4307c7d44129ec62f5059776164764bf8168d
         checksum/secret: 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
       labels:
         app.kubernetes.io/name: ngrok-operator
@@ -5645,7 +5613,7 @@ metadata:
   name: ngrok-operator-manager
   namespace: ngrok-operator
   annotations:
-    checksum/controller-role: 5267911f197f58db667e998825334b10007b02ae91932017dcd66fd98907e72a
+    checksum/controller-role: 7978ea09d832e553ededaac756db87d3fb17df2669e6a377dd89e5b437d70be4
     checksum/rbac: 3c010fd2cf6a534cc29d1483b4abeb16710dfc185eded3d7ac57e5c3289e4ea2
 spec:
   replicas: 1
@@ -5660,7 +5628,7 @@ spec:
         prometheus.io/path: /metrics
         prometheus.io/port: '8080'
         prometheus.io/scrape: 'true'
-        checksum/controller-role: 5267911f197f58db667e998825334b10007b02ae91932017dcd66fd98907e72a
+        checksum/controller-role: 7978ea09d832e553ededaac756db87d3fb17df2669e6a377dd89e5b437d70be4
         checksum/rbac: 3c010fd2cf6a534cc29d1483b4abeb16710dfc185eded3d7ac57e5c3289e4ea2
         checksum/secret: 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
       labels:

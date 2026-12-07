@@ -210,35 +210,17 @@ rules:
   - list
   - watch
 # --- ingress.k8s.ngrok.com ---
-# LEGACY-domain-kind: BEGIN — drop these three rule blocks at cleanup.
+# Legacy Domains are no longer reconciled. internal/legacy (K8SOP-365) still
+# strips ngrok finalizers from them; this rule goes with it in 1.1.
 - apiGroups:
   - ingress.k8s.ngrok.com
   resources:
   - domains
   verbs:
-  - create
-  - delete
   - get
   - list
   - patch
-  - update
   - watch
-- apiGroups:
-  - ingress.k8s.ngrok.com
-  resources:
-  - domains/finalizers
-  verbs:
-  - patch
-  - update
-- apiGroups:
-  - ingress.k8s.ngrok.com
-  resources:
-  - domains/status
-  verbs:
-  - get
-  - patch
-  - update
-# LEGACY-domain-kind: END
 # LEGACY-ippolicy-kind: BEGIN — drop these three rule blocks at cleanup.
 - apiGroups:
   - ingress.k8s.ngrok.com

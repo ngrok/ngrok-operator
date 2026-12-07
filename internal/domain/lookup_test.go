@@ -29,178 +29,45 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 )
 
-type v1State int
-
-const (
-	v1None v1State = iota
-	v1Unbacked
-	v1Backed // backed and Ready
-	v1BackedNotReady
-	v1Covered
-	v1Deleting
-)
-
-type legacyState int
-
-const (
-	legacyNone legacyState = iota
-	legacyAlive
-	legacySuperseded
-	legacyDeleting
-)
-
-var readyConditions = []metav1.Condition{{Type: ConditionReady, Status: metav1.ConditionTrue, Reason: ReasonDomainActive}}
-
-func pairFixture(v1 v1State, legacy legacyState) Pair {
-	var p Pair
-	deleting := metav1.Now()
-	switch v1 {
-	case v1None:
-	case v1Unbacked:
-		p.V1 = &ngrokv1.Domain{Spec: ngrokv1.DomainSpec{Domain: "a.example.com"}}
-	case v1Backed:
-		p.V1 = &ngrokv1.Domain{Spec: ngrokv1.DomainSpec{Domain: "a.example.com"}, Status: ngrokv1.DomainStatus{ID: "rd_1", Conditions: readyConditions}}
-	case v1BackedNotReady:
-		p.V1 = &ngrokv1.Domain{Spec: ngrokv1.DomainSpec{Domain: "a.example.com"}, Status: ngrokv1.DomainStatus{ID: "rd_1"}}
-	case v1Covered:
-		p.V1 = &ngrokv1.Domain{
-			Spec: ngrokv1.DomainSpec{Domain: "a.example.com"},
-			Status: ngrokv1.DomainStatus{
-				CoveredByWildcardDomain: &ngrokv1.DomainStatusWildcardDomain{ID: "rd_w", Domain: "*.example.com"},
-				Conditions:              readyConditions,
-			},
-		}
-	case v1Deleting:
-		p.V1 = &ngrokv1.Domain{
-			DeletionTimestamp: &deleting, Finalizers: []string{"x"},
-			Spec:   ngrokv1.DomainSpec{Domain: "a.example.com"},
-			Status: ngrokv1.DomainStatus{ID: "rd_1"},
-		}
-	}
-	switch legacy {
-	case legacyNone:
-	case legacyAlive:
-		p.Legacy = &ingressv1alpha1.Domain{Spec: ingressv1alpha1.DomainSpec{Domain: "a.example.com"}, Status: ingressv1alpha1.DomainStatus{ID: "rd_1"}}
-	case legacySuperseded:
-		p.Legacy = &ingressv1alpha1.Domain{
-			Spec: ingressv1alpha1.DomainSpec{Domain: "a.example.com"},
-			Status: ingressv1alpha1.DomainStatus{ID: "rd_1", Conditions: []metav1.Condition{{
-				Type: ConditionReady, Status: metav1.ConditionTrue, Reason: ReasonSupersededByV1,
-			}}},
-		}
-	case legacyDeleting:
-		p.Legacy = &ingressv1alpha1.Domain{
-			DeletionTimestamp: &deleting, Finalizers: []string{"x"},
-			Spec:   ingressv1alpha1.DomainSpec{Domain: "a.example.com"},
-			Status: ingressv1alpha1.DomainStatus{ID: "rd_1"},
-		}
-	}
-	return p
-}
-
 func TestPairAuthoritative(t *testing.T) {
-	const (
-		none   = ""
-		v1     = "v1"
-		legacy = "legacy"
-	)
-	cases := []struct {
-		v1     v1State
-		legacy legacyState
-		want   string
-	}{
-		{v1None, legacyNone, none},
-		{v1None, legacyAlive, legacy},
-		{v1None, legacyDeleting, legacy},
-		{v1Unbacked, legacyNone, v1},
-		// The case this function exists for: a v1 the operator just created
-		// must not shadow a ready legacy twin.
-		{v1Unbacked, legacyAlive, legacy},
-		{v1Unbacked, legacyDeleting, legacy},
-		{v1Backed, legacyNone, v1},
-		{v1Backed, legacyAlive, v1},
-		{v1Backed, legacyDeleting, v1},
-		{v1Covered, legacyAlive, v1},
-		// A v1 Domain with a reservation ID but not Ready (say its first spec
-		// push failed) must not shadow a working legacy twin...
-		{v1BackedNotReady, legacyAlive, legacy},
-		{v1BackedNotReady, legacyNone, v1},
-		// ...but once the legacy twin is superseded its status is frozen, and
-		// the v1 Domain is the truth, ready or not.
-		{v1BackedNotReady, legacySuperseded, v1},
-		{v1Unbacked, legacySuperseded, v1},
-		{v1Deleting, legacyNone, v1},
-		{v1Deleting, legacyAlive, legacy},
-		{v1Deleting, legacyDeleting, legacy},
-	}
-	for _, tc := range cases {
-		p := pairFixture(tc.v1, tc.legacy)
-		got, err := p.Authoritative()
-		require.NoError(t, err)
+	got, err := Pair{}.Authoritative()
+	require.NoError(t, err)
+	assert.Nil(t, got)
 
-		gotKind := none
-		if got != nil {
-			gotKind = v1
-			if got.IsLegacy() {
-				gotKind = legacy
-			}
-		}
-		assert.Equal(t, tc.want, gotKind, "v1=%d legacy=%d", tc.v1, tc.legacy)
-	}
-}
-
-func TestPairMatched(t *testing.T) {
-	p := pairFixture(v1Backed, legacyAlive)
-	assert.True(t, p.Matched())
-
-	p.Legacy.Spec.Domain = "A.Example.com "
-	assert.True(t, p.Matched(), "hostnames compare normalized")
-
-	p.Legacy.Spec.Domain = "b.example.com"
-	assert.False(t, p.Matched(), "twins with different hostnames hold unrelated reservations")
-
-	assert.False(t, pairFixture(v1Backed, legacyNone).Matched())
-	assert.False(t, pairFixture(v1None, legacyAlive).Matched())
+	d := &ngrokv1.Domain{Spec: ngrokv1.DomainSpec{Domain: "a.example.com"}}
+	got, err = Pair{V1: d}.Authoritative()
+	require.NoError(t, err)
+	require.NotNil(t, got)
+	assert.Same(t, d, got.Object())
 }
 
 func TestByHostname(t *testing.T) {
 	v1s := []ngrokv1.Domain{
-		{Name: "backed", Spec: ngrokv1.DomainSpec{Domain: "backed.example.com"}, Status: ngrokv1.DomainStatus{ID: "rd_v1", Conditions: readyConditions}},
-		{Name: "unbacked", Spec: ngrokv1.DomainSpec{Domain: "unbacked.example.com"}},
-		{Name: "v1-only", Spec: ngrokv1.DomainSpec{Domain: "v1-only.example.com"}},
-	}
-	legacies := []ingressv1alpha1.Domain{
-		{Name: "backed", Spec: ingressv1alpha1.DomainSpec{Domain: "backed.example.com"}, Status: ingressv1alpha1.DomainStatus{ID: "rd_legacy"}},
-		{Name: "unbacked", Spec: ingressv1alpha1.DomainSpec{Domain: "unbacked.example.com"}, Status: ingressv1alpha1.DomainStatus{ID: "rd_legacy"}},
-		{Name: "legacy-only", Spec: ingressv1alpha1.DomainSpec{Domain: "legacy-only.example.com"}},
+		{Name: "a", Namespace: "one", Spec: ngrokv1.DomainSpec{Domain: "a.example.com"}},
+		{Name: "b", Namespace: "one", Spec: ngrokv1.DomainSpec{Domain: "b.example.com"}},
+		{Name: "a", Namespace: "two", Spec: ngrokv1.DomainSpec{Domain: "a.example.com"}},
 	}
 
-	got, err := ByHostname(v1s, legacies)
+	got, err := ByHostname(v1s)
 	require.NoError(t, err)
-	require.Len(t, got, 4)
-
-	assert.False(t, got["backed.example.com"].IsLegacy(), "a backed v1 wins")
-	assert.True(t, got["unbacked.example.com"].IsLegacy(), "an unbacked v1 doesn't shadow legacy")
-	assert.False(t, got["v1-only.example.com"].IsLegacy())
-	assert.True(t, got["legacy-only.example.com"].IsLegacy())
+	require.Len(t, got, 2)
+	assert.Equal(t, "two", got["a.example.com"].Object().GetNamespace(), "the last Domain for a hostname wins")
+	assert.Equal(t, "one", got["b.example.com"].Object().GetNamespace())
 }
 
 func TestGetPair(t *testing.T) {
 	v1 := &ngrokv1.Domain{Name: "a-example-com", Namespace: "default", Spec: ngrokv1.DomainSpec{Domain: "a.example.com"}}
-	legacy := &ingressv1alpha1.Domain{Name: "a-example-com", Namespace: "default", Spec: ingressv1alpha1.DomainSpec{Domain: "a.example.com"}}
-	_, c := newTestManager(t, v1, legacy)
+	_, c := newTestManager(t, v1)
 
 	p, err := GetPair(t.Context(), c, types.NamespacedName{Name: "a-example-com", Namespace: "default"})
 	require.NoError(t, err)
 	assert.NotNil(t, p.V1)
-	assert.NotNil(t, p.Legacy)
+	assert.False(t, p.Empty())
 
 	p, err = GetPair(t.Context(), c, types.NamespacedName{Name: "missing", Namespace: "default"})
 	require.NoError(t, err)

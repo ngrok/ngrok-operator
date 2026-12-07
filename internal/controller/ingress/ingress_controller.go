@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/go-logr/logr"
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/controller"
@@ -44,8 +43,6 @@ func storeFedResources() []client.Object {
 		&netv1.IngressClass{},
 		&corev1.Service{},
 		&ngrokv1.Domain{},
-		// LEGACY-domain-kind: drop the legacy Domain entry at cleanup.
-		&ingressv1alpha1.Domain{},
 		// LEGACY-trafficpolicy-kind: drop the NgrokTrafficPolicy entry at
 		// cleanup; the canonical TrafficPolicy entry below stays.
 		&ngrokv1alpha1.NgrokTrafficPolicy{},

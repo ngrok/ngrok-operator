@@ -2,7 +2,6 @@ package managerdriver
 
 import (
 	"context"
-	"errors"
 
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	domainpkg "github.com/ngrok/ngrok-operator/internal/domain"
@@ -89,17 +88,14 @@ func (d *Driver) applyDomains(ctx context.Context, c client.Client, desiredDomai
 
 	for _, desiredDomain := range desiredDomains {
 		g.Go(func() error {
-			// EnsureV1 returns the Domain, creating it if needed. When a legacy
-			// Domain exists at this name, the new object is a copy of it rather
-			// than defaults: the two share one reservation, and the v1 object
-			// becomes the one that pushes its spec to it.
+			// EnsureV1 returns the Domain, creating it if needed.
 			//
 			// The returned object is patched below without another Get. A
 			// CreateOrPatch here would re-read through the cache, which may not
 			// have seen an object EnsureV1 just created; it would then try to
 			// create it again, fail with AlreadyExists, and end the Sync early.
 			key := client.ObjectKey{Namespace: desiredDomain.Namespace, Name: desiredDomain.Name}
-			domain, created, err := domainpkg.EnsureV1(ctx, c, d.apiReader, key, d.controllerLabels.HasLabels, func(n *ngrokv1.Domain) {
+			domain, created, err := domainpkg.EnsureV1(ctx, c, d.apiReader, key, func(n *ngrokv1.Domain) {
 				// Runs only when creating from defaults, so the default reclaim
 				// policy is never forced onto an existing Domain.
 				n.Spec.Domain = desiredDomain.Spec.Domain
@@ -108,19 +104,6 @@ func (d *Driver) applyDomains(ctx context.Context, c client.Client, desiredDomai
 				}
 				d.controllerLabels.EnsureLabels(n)
 			})
-			// LEGACY-domain-kind: BEGIN
-			if errors.Is(err, domainpkg.ErrLegacyDomainNotOwned) {
-				// A user's legacy Domain: they re-stamp it, and it keeps serving
-				// this hostname until then. Leave it alone.
-				return nil
-			}
-			if errors.Is(err, domainpkg.ErrMigrationBlocked) {
-				// The legacy Domain keeps serving this hostname until it is
-				// re-created as ngrok.com/v1 by hand.
-				d.log.Info("Not migrating legacy Domain to ngrok.com/v1", "reason", err.Error())
-				return nil
-			}
-			// LEGACY-domain-kind: END
 			if err != nil {
 				d.log.Error(err, "error creating domain", "domain", key.Name, "namespace", key.Namespace)
 				// Same reasoning as the IsInvalid case below.

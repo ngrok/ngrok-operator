@@ -866,31 +866,26 @@ resource, see the KubernetesOperator section below.
     legacy rules tagged.
   - **Users** re-stamp the Domains they created, with the `jq` snippet in
     the 0.25 upgrade guide.
-- **R2 — 1.0** (see the spec): the pair reconciler goes; the v1 controller
-  goes back to a single-kind controller. The shared legacy finalizer sweeper
-  strips finalizers from legacy Domains. No late adoption for Domain: a
-  re-stamped v1 Domain re-finds its reservation by hostname. Remove in this
-  release, by
-  `git grep 'LEGACY-domain-kind'`:
-  - `internal/domain/resource_legacy.go`, `domain_migration_test.go`,
-    `pkg/managerdriver/domains_migration_test.go`, and the tagged halves of
-    `lookup.go` (`Pair.Legacy`, `Matched`, `v1TakesOver`, legacy branches of
-    `Authoritative`, `ByHostname`, `HostnameOf`) and `ensure.go` (`EnsureV1`
-    collapses to create-with-defaults).
-  - Pair reconciler: the legacy `Watches`, adoption, the legacy branches of
-    `Reconcile`/`reconcilePair`/`finalizeDelete`, `liveTwinHolding`,
-    `classifyTwinRead`, `holdsReservation`, `canAdopt`, `supersede`, `warnDeprecatedLegacy`,
-    `warnTwinMismatch`, and the migration event constants. Optionally move the
-    one-object reconcile back onto `BaseController.Reconcile`.
-  - The tagged watches, storeFed entries, seed and list cases, store field,
-    drain entry, operator-role rule blocks, `testutils.NewLegacyDomain`, the
-    chainsaw `domain-migration` test.
-  - The legacy Go type `api/ingress/v1alpha1/domain_types.go`, its scheme
-    entries, the SA1019 exclusion and the `PROJECT` entry. The sweeper watches
-    metadata only, so it doesn't need them. controller-gen then stops
-    emitting `ingress.k8s.ngrok.com_domains.yaml`, but the CRD stays installed
-    in 1.0: keep that template as a static file behind
-    `ngrok-crds.legacy.install`.
+- **R2 — 1.0** (see the spec, K8SOP-360): the pair reconciler is gone, and
+  `DomainReconciler` reconciles only the v1 Domain. The shared legacy finalizer
+  sweeper strips finalizers from legacy Domains. No late adoption for Domain:
+  a re-stamped v1 Domain re-finds its reservation by hostname, and a
+  legacy-only Domain is inert, so `ensureDomains` creates a default v1 Domain
+  for the hostname (`EnsureV1` is create-with-defaults). Removed:
+  - `internal/domain/resource_legacy.go` and the legacy halves of `lookup.go`,
+    `ensure.go`, `resource.go` (`IsLegacy`, `CommitStatus`) and
+    `conditions.go`; the twin logic and migration events in
+    `domain_controller.go`; the legacy watches, storeFed entries, seed and list
+    cases, store field and drain entry; the operator-role rule blocks; the
+    migration tests and the chainsaw `domain-migration` test; the SA1019
+    exclusion and the `PROJECT` entry.
+  - The api-manager role keeps `get;list;watch;patch` on legacy `domains` for
+    the sweeper.
+  - Still left: the legacy Go type `api/ingress/v1alpha1/domain_types.go` and
+    the `ingressv1alpha1.AddToScheme` calls go once IPPolicy is done too, in
+    the closing PR. controller-gen then stops emitting
+    `ingress.k8s.ngrok.com_domains.yaml`, but the CRD stays installed in 1.0:
+    keep that template as a static file behind `ngrok-crds.legacy.install`.
 - **R3 — 1.1:** delete the static legacy CRD template and the remaining legacy
   RBAC (the tagged rules in the `domain-{editor,viewer}` roles), together with
   the other kinds.

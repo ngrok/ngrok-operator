@@ -642,7 +642,6 @@ func enableIngressFeatureSet(_ context.Context, opts apiManagerOpts, mgr ctrl.Ma
 
 	if err := (&ngrokcontroller.DomainReconciler{
 		Client:        mgr.GetClient(),
-		APIReader:     mgr.GetAPIReader(),
 		Log:           ctrl.Log.WithName("controllers").WithName("domain"),
 		Scheme:        mgr.GetScheme(),
 		Recorder:      mgr.GetEventRecorder("domain-controller"),

@@ -36,7 +36,6 @@ import (
 
 	"github.com/go-logr/logr"
 	common "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/controller"
@@ -312,11 +311,6 @@ func (r *AgentEndpointReconciler) SetupWithManagerNamed(mgr ctrl.Manager, contro
 		).
 		Watches(
 			&ngrokv1.Domain{},
-			r.enqueueFor(r.findAgentEndpointsForDomain),
-		).
-		// LEGACY-domain-kind: delete this Watches call at cleanup.
-		Watches(
-			&ingressv1alpha1.Domain{},
 			r.enqueueFor(r.findAgentEndpointsForDomain),
 		).
 		Complete(r)

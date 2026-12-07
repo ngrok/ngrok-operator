@@ -46,7 +46,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/cloudendpoint"
@@ -211,11 +210,6 @@ func (r *CloudEndpointReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		).
 		Watches(
 			&ngrokv1.Domain{},
-			r.enqueueFor(r.findCloudEndpointsForDomain),
-		).
-		// LEGACY-domain-kind: delete this Watches call at cleanup.
-		Watches(
-			&ingressv1alpha1.Domain{},
 			r.enqueueFor(r.findCloudEndpointsForDomain),
 		).
 		Complete(r)

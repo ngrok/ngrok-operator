@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	domainpkg "github.com/ngrok/ngrok-operator/internal/domain"
@@ -132,20 +131,6 @@ func NewDomainV1(name string, namespace string, opts ...DomainOpt) *ngrokv1.Doma
 		opt(d)
 	}
 	return d
-}
-
-// NewLegacyDomain returns a deprecated ingress.k8s.ngrok.com/v1alpha1 Domain
-// for hostname name, named the way the operator names the Domains it creates.
-//
-// LEGACY-domain-kind: delete at cleanup.
-func NewLegacyDomain(name string, namespace string) *ingressv1alpha1.Domain {
-	return &ingressv1alpha1.Domain{
-		Name:      ngrokv1.HyphenatedDomainNameFromURL(name),
-		Namespace: namespace,
-		Spec: ingressv1alpha1.DomainSpec{
-			Domain: name,
-		},
-	}
 }
 
 // RandomName generates a random name with the given prefix. The random part is 5 characters long.
