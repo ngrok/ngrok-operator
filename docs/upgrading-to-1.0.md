@@ -135,9 +135,11 @@ What this means for you:
 - **`BoundEndpoint` and `BindingConfiguration` are not affected.** They have no
   `ngrok.com/v1` version and stay until bindings is removed.
 
-A legacy object that is being deleted while its `ngrok.com/v1` twin has not
-yet taken over the ngrok resource ID keeps its finalizer until the twin holds
-the ID. The api-manager logs this each time it checks.
+1.0 relies on every legacy object having been migrated first (see
+[Before you upgrade](#before-you-upgrade-migrate-every-legacy-object-while-on-025)).
+It removes the finalizers from a legacy object that is being deleted straight
+away, without checking its twin. If that object was never migrated, its ID is
+gone once it is deleted, as described above.
 
 ### Upgrade every release in the cluster
 
@@ -179,17 +181,22 @@ release's `watchNamespace`, remove the ngrok finalizers by hand. This removes
 only the two ngrok keys, keeps every other finalizer, and makes no ngrok API
 call.
 
-Like the api-manager, it skips an object that is being deleted while its v1
-twin exists but does not hold the object's ID yet, and prints a `waiting`
-line for it. Releasing that object would lose the ID before the twin adopts
-it. Wait for the twin to show the ID (check its status and the api-manager
-logs), then run the command again.
+Like the api-manager, it assumes the object was migrated, so it does not check
+for a v1 twin. If the object is being deleted and was never migrated, its ID
+is lost.
 
 The `resourceVersion` in the patch makes it fail instead of overwriting a
 change made since the object was listed; run it again if it does.
 
 ```bash
-while read -r res v1; do
+for res in \
+  agentendpoints.ngrok.k8s.ngrok.com \
+  cloudendpoints.ngrok.k8s.ngrok.com \
+  kubernetesoperators.ngrok.k8s.ngrok.com \
+  ngroktrafficpolicies.ngrok.k8s.ngrok.com \
+  domains.ingress.k8s.ngrok.com \
+  ippolicies.ingress.k8s.ngrok.com
+do
   crd=$(kubectl get crd "$res" --ignore-not-found -o name) \
     || { echo "ERROR: cannot read CRD $res"; continue; }
   [ -n "$crd" ] || continue  # legacy CRD not installed
@@ -201,27 +208,11 @@ while read -r res v1; do
     | [ .metadata.namespace,
         .metadata.name,
         .metadata.resourceVersion,
-        (if .metadata.deletionTimestamp and (.status.id // "") != "" then .status.id else "-" end),
         ([.metadata.finalizers[] | select(. != "ngrok.com/finalizer" and . != "k8s.ngrok.com/finalizer")] | tojson)
       ] | @tsv' |
-  while IFS=$'\t' read -r ns name rv id keep; do
-    if [ "$id" != "-" ]; then  # deleting, with a remote ID
-      twin=$(kubectl get "$v1" "$name" -n "$ns" --ignore-not-found -o json) \
-        || { echo "ERROR: cannot read $v1 $ns/$name"; continue; }
-      if [ -n "$twin" ] && [ "$(printf '%s' "$twin" | jq -r '.status.id // ""')" = "" ]; then
-        echo "waiting: $res $ns/$name; its $v1 twin has not adopted $id yet"
-        continue
-      fi
-    fi
+  while IFS=$'\t' read -r ns name rv keep; do
     kubectl patch "$res" "$name" -n "$ns" --type=merge \
       -p "{\"metadata\":{\"resourceVersion\":\"$rv\",\"finalizers\":$keep}}"
   done
-done <<'EOF'
-agentendpoints.ngrok.k8s.ngrok.com agentendpoints.ngrok.com
-cloudendpoints.ngrok.k8s.ngrok.com cloudendpoints.ngrok.com
-kubernetesoperators.ngrok.k8s.ngrok.com kubernetesoperators.ngrok.com
-ngroktrafficpolicies.ngrok.k8s.ngrok.com trafficpolicies.ngrok.com
-domains.ingress.k8s.ngrok.com domains.ngrok.com
-ippolicies.ingress.k8s.ngrok.com ippolicies.ngrok.com
-EOF
+done
 ```

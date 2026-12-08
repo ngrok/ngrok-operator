@@ -106,9 +106,9 @@ func kindEntries() []TableEntry {
 	// Only kinds with an installed CRD can have objects; see suite_test.go.
 	for _, k := range installedKinds() {
 		entries = append(entries,
-			Entry(fmt.Sprintf("%s, %s", k.Legacy.Kind, ngrokFinalizer), k, []string{ngrokFinalizer}),
-			Entry(fmt.Sprintf("%s, %s", k.Legacy.Kind, ngrokLegacyFinalizer), k, []string{ngrokLegacyFinalizer}),
-			Entry(fmt.Sprintf("%s, both keys", k.Legacy.Kind), k, []string{ngrokFinalizer, ngrokLegacyFinalizer}),
+			Entry(fmt.Sprintf("%s, %s", k.Kind, ngrokFinalizer), k, []string{ngrokFinalizer}),
+			Entry(fmt.Sprintf("%s, %s", k.Kind, ngrokLegacyFinalizer), k, []string{ngrokLegacyFinalizer}),
+			Entry(fmt.Sprintf("%s, both keys", k.Kind), k, []string{ngrokFinalizer, ngrokLegacyFinalizer}),
 		)
 	}
 	return entries
@@ -116,12 +116,12 @@ func kindEntries() []TableEntry {
 
 var _ = Describe("FinalizerSweeper", func() {
 	DescribeTable("removes ngrok finalizers from a live legacy object and keeps foreign ones",
-		func(k Kind, ngrokKeys []string) {
-			obj := newObject(k.Legacy, sweptNamespace, uniqueName(k.Legacy.Kind), append([]string{foreignFinalizer}, ngrokKeys...)...)
+		func(k schema.GroupVersionKind, ngrokKeys []string) {
+			obj := newObject(k, sweptNamespace, uniqueName(k.Kind), append([]string{foreignFinalizer}, ngrokKeys...)...)
 			Expect(k8sClient.Create(ctx, obj)).To(Succeed())
 			DeferCleanup(forceDelete, obj)
 
-			Eventually(finalizersOf(k.Legacy, client.ObjectKeyFromObject(obj)), timeout, interval).
+			Eventually(finalizersOf(k, client.ObjectKeyFromObject(obj)), timeout, interval).
 				Should(Equal([]string{foreignFinalizer}))
 		},
 		kindEntries(),
@@ -129,19 +129,19 @@ var _ = Describe("FinalizerSweeper", func() {
 
 	It("removes a finalizer added back after the sweep", func() {
 		k := Kinds[0]
-		obj := newObject(k.Legacy, sweptNamespace, uniqueName(k.Legacy.Kind), ngrokFinalizer)
+		obj := newObject(k, sweptNamespace, uniqueName(k.Kind), ngrokFinalizer)
 		Expect(k8sClient.Create(ctx, obj)).To(Succeed())
 		DeferCleanup(forceDelete, obj)
 		key := client.ObjectKeyFromObject(obj)
 
-		Eventually(finalizersOf(k.Legacy, key), timeout, interval).Should(BeEmpty())
+		Eventually(finalizersOf(k, key), timeout, interval).Should(BeEmpty())
 
 		By("re-adding the finalizer, as a 0.25 pod would")
 		Expect(k8sClient.Get(ctx, key, obj)).To(Succeed())
 		obj.SetFinalizers([]string{ngrokFinalizer})
 		Expect(k8sClient.Update(ctx, obj)).To(Succeed())
 
-		Eventually(finalizersOf(k.Legacy, key), timeout, interval).Should(BeEmpty())
+		Eventually(finalizersOf(k, key), timeout, interval).Should(BeEmpty())
 	})
 
 	It("leaves BoundEndpoint alone", func() {
@@ -169,30 +169,29 @@ var _ = Describe("FinalizerSweeper", func() {
 		})
 		Expect(err).NotTo(HaveOccurred())
 		k := kindByName(notInstalledKind)
-		_, err = mgr.GetRESTMapper().RESTMapping(k.Legacy.GroupKind(), k.Legacy.Version)
-		Expect(meta.IsNoMatchError(err)).To(BeTrue(), "expected the %s CRD to be missing, got %v", k.Legacy.Kind, err)
+		_, err = mgr.GetRESTMapper().RESTMapping(k.GroupKind(), k.Version)
+		Expect(meta.IsNoMatchError(err)).To(BeTrue(), "expected the %s CRD to be missing, got %v", k.Kind, err)
 
 		// Setup goes over every kind in Kinds and must skip the missing one
 		// instead of returning its NoMatch error. The sweep tests above, run
 		// by the suite's manager, show the other kinds are still swept.
 		Expect((&FinalizerSweeper{
-			Client:    mgr.GetClient(),
-			APIReader: mgr.GetAPIReader(),
-			Log:       logf.Log,
+			Client: mgr.GetClient(),
+			Log:    logf.Log,
 		}).SetupWithManager(mgr)).To(Succeed())
 	})
 
-	Context("a deleting legacy object with a remote ID", func() {
+	Context("a deleting legacy object", func() {
 		// These objects live outside the running sweeper's cache, so the
 		// deleting state can be set up before any sweep. The test drives the
 		// sweeper by hand against the API server.
-		sweeper := func(k Kind) *kindSweeper {
-			return &kindSweeper{kind: k, client: k8sClient, apiReader: k8sClient, log: logf.Log}
+		sweeper := func(gvk schema.GroupVersionKind) *kindSweeper {
+			return &kindSweeper{gvk: gvk, client: k8sClient, log: logf.Log}
 		}
 
-		deletingLegacy := func(k Kind, id string) *unstructured.Unstructured {
+		deletingLegacy := func(gvk schema.GroupVersionKind, id string) *unstructured.Unstructured {
 			GinkgoHelper()
-			obj := newObject(k.Legacy, heldNamespace, uniqueName(k.Legacy.Kind), ngrokFinalizer)
+			obj := newObject(gvk, heldNamespace, uniqueName(gvk.Kind), ngrokFinalizer)
 			Expect(k8sClient.Create(ctx, obj)).To(Succeed())
 			DeferCleanup(forceDelete, obj)
 			setStatusID(obj, id)
@@ -200,9 +199,9 @@ var _ = Describe("FinalizerSweeper", func() {
 			return obj
 		}
 
-		reconcile := func(k Kind, obj client.Object) ctrl.Result {
+		reconcile := func(gvk schema.GroupVersionKind, obj client.Object) ctrl.Result {
 			GinkgoHelper()
-			res, err := sweeper(k).Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(obj)})
+			res, err := sweeper(gvk).Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(obj)})
 			Expect(err).NotTo(HaveOccurred())
 			return res
 		}
@@ -213,39 +212,23 @@ var _ = Describe("FinalizerSweeper", func() {
 			}
 		}
 
-		It("waits until the v1 twin holds the ID", func() {
+		It("releases it at once, even with a remote ID", func() {
+			// The 1.0 migration assumption (decide.go): the v1 twin already
+			// holds this ID, so the sweeper does not look for the twin or wait
+			// for it. No twin is created here; the sweeper never reads one.
 			k := kindByName("IPPolicy")
 			legacy := deletingLegacy(k, "ipp_1")
 
-			twin := newObject(k.V1, heldNamespace, legacy.GetName())
-			Expect(k8sClient.Create(ctx, twin)).To(Succeed())
-			DeferCleanup(forceDelete, twin)
-
-			Expect(reconcile(k, legacy).RequeueAfter).To(Equal(twinWaitRetry))
-			Expect(finalizersOf(k.Legacy, client.ObjectKeyFromObject(legacy))(Default)).To(ConsistOf(ngrokFinalizer))
-
-			By("the v1 twin adopting the ID")
-			setStatusID(twin, "ipp_1")
-
 			Expect(reconcile(k, legacy)).To(Equal(ctrl.Result{}))
-			Eventually(gone(k.Legacy, legacy), timeout, interval).Should(BeTrue())
-		})
-
-		It("releases it when there is no v1 twin, leaving the remote resource alone", func() {
-			// The sweeper has no ngrok API client at all, so it cannot touch
-			// the remote resource; this checks the object is not held forever.
-			k := kindByName("CloudEndpoint")
-			legacy := deletingLegacy(k, "ep_1")
-
-			Expect(reconcile(k, legacy)).To(Equal(ctrl.Result{}))
-			Eventually(gone(k.Legacy, legacy), timeout, interval).Should(BeTrue())
+			Eventually(gone(k, legacy), timeout, interval).Should(BeTrue())
 		})
 
 		It("releases a legacy KubernetesOperator without touching the v1 one", func() {
 			k := kindByName("KubernetesOperator")
+			v1 := schema.GroupVersionKind{Group: "ngrok.com", Version: "v1", Kind: "KubernetesOperator"}
 			legacy := deletingLegacy(k, "k8sop_1")
 
-			twin := newObject(k.V1, heldNamespace, legacy.GetName(), ngrokFinalizer)
+			twin := newObject(v1, heldNamespace, legacy.GetName(), ngrokFinalizer)
 			Expect(k8sClient.Create(ctx, twin)).To(Succeed())
 			DeferCleanup(forceDelete, twin)
 			setStatusID(twin, "k8sop_1")
@@ -253,11 +236,11 @@ var _ = Describe("FinalizerSweeper", func() {
 			twinVersion := twin.GetResourceVersion()
 
 			Expect(reconcile(k, legacy)).To(Equal(ctrl.Result{}))
-			Eventually(gone(k.Legacy, legacy), timeout, interval).Should(BeTrue())
+			Eventually(gone(k, legacy), timeout, interval).Should(BeTrue())
 
 			// Drain starts only when the v1 KubernetesOperator is deleted.
 			// Releasing the legacy one must leave the v1 object as it was.
-			after := newUnstructured(k.V1)
+			after := newUnstructured(v1)
 			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(twin), after)).To(Succeed())
 			Expect(after.GetResourceVersion()).To(Equal(twinVersion))
 			Expect(after.GetDeletionTimestamp()).To(BeNil())
@@ -266,13 +249,19 @@ var _ = Describe("FinalizerSweeper", func() {
 	})
 })
 
-func kindByName(kind string) Kind {
+func kindByName(kind string) schema.GroupVersionKind {
 	GinkgoHelper()
-	for _, k := range Kinds {
-		if k.Legacy.Kind == kind {
-			return k
+	for _, gvk := range Kinds {
+		if gvk.Kind == kind {
+			return gvk
 		}
 	}
 	Fail("no legacy kind " + kind)
-	return Kind{}
+	return schema.GroupVersionKind{}
+}
+
+func newUnstructured(gvk schema.GroupVersionKind) *unstructured.Unstructured {
+	obj := &unstructured.Unstructured{}
+	obj.SetGroupVersionKind(gvk)
+	return obj
 }

@@ -10,6 +10,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -47,18 +48,18 @@ const (
 //     missing CRD does not stop the rest from being swept.
 //
 // NgrokTrafficPolicy is the one left out because it is the least special
-// kind: it has no remote ID, so it only takes the plain "remove the keys"
-// path that every other kind's tests also cover.
+// kind: it has no remote ID, and every kind takes the same "remove the keys"
+// path anyway, which the other kinds' tests cover.
 const (
 	notInstalledKind = "NgrokTrafficPolicy"
 	notInstalledCRD  = "ngrok.k8s.ngrok.com_ngroktrafficpolicies.yaml"
 )
 
 // installedKinds is Kinds without the one whose CRD the suite leaves out.
-func installedKinds() []Kind {
-	var kinds []Kind
+func installedKinds() []schema.GroupVersionKind {
+	var kinds []schema.GroupVersionKind
 	for _, k := range Kinds {
-		if k.Legacy.Kind != notInstalledKind {
+		if k.Kind != notInstalledKind {
 			kinds = append(kinds, k)
 		}
 	}
@@ -132,9 +133,8 @@ var _ = BeforeSuite(func() {
 	// Set up exactly as cmd/api-manager.go does. This succeeds only because
 	// the sweeper skips the NgrokTrafficPolicy kind, whose CRD is not installed.
 	Expect((&FinalizerSweeper{
-		Client:    mgr.GetClient(),
-		APIReader: mgr.GetAPIReader(),
-		Log:       logf.Log.WithName("legacy-finalizer-sweeper"),
+		Client: mgr.GetClient(),
+		Log:    logf.Log.WithName("legacy-finalizer-sweeper"),
 	}).SetupWithManager(mgr)).To(Succeed())
 
 	go func() {

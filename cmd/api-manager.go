@@ -433,9 +433,8 @@ func runNormalMode(ctx context.Context, opts apiManagerOpts, k8sClient client.Cl
 	// legacy CRD that isn't installed. It runs during drain too: removing
 	// finalizers only helps a drain finish.
 	if err := (&legacy.FinalizerSweeper{
-		Client:    mgr.GetClient(),
-		APIReader: mgr.GetAPIReader(),
-		Log:       ctrl.Log.WithName("controllers").WithName("LegacyFinalizerSweeper"),
+		Client: mgr.GetClient(),
+		Log:    ctrl.Log.WithName("controllers").WithName("LegacyFinalizerSweeper"),
 	}).SetupWithManager(mgr); err != nil {
 		return fmt.Errorf("unable to create legacy finalizer sweeper: %w", err)
 	}

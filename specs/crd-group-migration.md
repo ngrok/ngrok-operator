@@ -223,13 +223,13 @@ between kinds must be listed under [Exceptions](#exceptions).
   - Removes ngrok finalizers under both prefixes. Leaves other finalizers
     alone. Patches with an optimistic lock, so a finalizer another controller
     adds at the same moment is never lost.
-  - Releases a live object at once. A deleting object of a kind with a remote
-    ID (CloudEndpoint, Domain, IPPolicy, KubernetesOperator) waits while its
-    v1 twin exists without an ID, with no upper bound; with no twin it is
-    released and the remote resource is left in place. Both reads go through
-    the uncached API reader, and a Forbidden twin read counts as a twin.
+  - Releases live and deleting objects alike, without reading the v1 twin.
+    This relies on the 1.0 upgrade requirement that every legacy object was
+    migrated on 0.25, so its v1 twin already holds the remote ID. An object
+    deleted without being migrated loses its ID and leaves its remote
+    resource in place.
   - Skips a GVK that is not installed (NoMatch) instead of failing.
-  - RBAC: get, list, watch and patch on the legacy groups.
+  - RBAC: list, watch and patch on the legacy groups.
   - The 0.25 pair reconcilers stop adding the finalizer to legacy objects in
     the same change, so the two never fight over it. Until the pair
     reconcilers are deleted, deleting a legacy object with no v1 twin leaves
