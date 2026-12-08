@@ -129,10 +129,22 @@ git grep -n '+kubebuilder:rbac' origin/<branch> -- internal/controller   # none 
 git grep -n 'resource-policy' origin/<branch> -- api/ngrok/v1/<kind>_types.go 'helm/ngrok-crds/templates/ngrok.com_<plural>.yaml'  # empty
 ```
 
-Alpha names per kind are `NgrokTrafficPolicy` and the `ngrok.k8s.ngrok.com`
-group (TrafficPolicy), `ingressv1alpha1.Domain` (Domain),
-`ingressv1alpha1.IPPolicy` (IPPolicy), and `ngrokv1alpha1.<Kind>`
-(KubernetesOperator, AgentEndpoint, CloudEndpoint).
+Alpha names per kind are `NgrokTrafficPolic|ngroktrafficpolic`
+(TrafficPolicy), `ingressv1alpha1\.Domain|domains\.ingress\.k8s` (Domain),
+`ingressv1alpha1\.IPPolicy|ippolicies\.ingress\.k8s` (IPPolicy), and
+`ngrokv1alpha1\.<Kind>|<plural>\.ngrok\.k8s` (KubernetesOperator,
+AgentEndpoint, CloudEndpoint). Don't grep the bare group names. Other kinds
+still share them until their own cleanup. Also grep `api/ngrok/v1` doc
+comments for the alpha kind name. They become `kubectl explain` text and the
+`:!api` exclusion hides them.
+
+Check the branch still merges into main, and that user-facing breaks are in
+the 1.0 upgrade guide:
+
+```sh
+git merge-tree --write-tree --name-only origin/main origin/<branch>   # exit 0, or list conflicts
+git show origin/<branch>:docs/upgrading-to-1.0.md | grep -n <Kind>
+```
 
 In a worktree on the branch:
 
