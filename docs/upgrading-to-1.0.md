@@ -216,3 +216,11 @@ do
   done
 done
 ```
+
+## KubernetesOperator
+
+1.0 reconciles only the `ngrok.com/v1` KubernetesOperator, which api-manager
+creates for its release. A leftover `ngrok.k8s.ngrok.com/v1alpha1`
+KubernetesOperator is ignored apart from losing its finalizer, and the
+uninstall hook no longer deletes it before draining. Nothing to do if you
+upgraded through 0.25 (see [Upgrading to 0.25](upgrading-to-0.25.md)).
