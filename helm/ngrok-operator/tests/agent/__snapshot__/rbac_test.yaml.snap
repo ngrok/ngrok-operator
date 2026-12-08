@@ -14,14 +14,6 @@ should match snapshot in default mode:
           - get
           - list
           - watch
-      - apiGroups:
-          - ngrok.k8s.ngrok.com
-        resources:
-          - kubernetesoperators
-        verbs:
-          - get
-          - list
-          - watch
   2: |
     apiVersion: rbac.authorization.k8s.io/v1
     kind: RoleBinding
@@ -178,14 +170,6 @@ should match snapshot in namespaced mode:
     rules:
       - apiGroups:
           - ngrok.com
-        resources:
-          - kubernetesoperators
-        verbs:
-          - get
-          - list
-          - watch
-      - apiGroups:
-          - ngrok.k8s.ngrok.com
         resources:
           - kubernetesoperators
         verbs:

@@ -2069,7 +2069,6 @@ kind: CustomResourceDefinition
 metadata:
   annotations:
     controller-gen.kubebuilder.io/version: v0.23.0
-    helm.sh/resource-policy: keep
   name: kubernetesoperators.ngrok.com
 spec:
   group: ngrok.com
@@ -5329,17 +5328,6 @@ rules:
   - get
   - list
   - watch
-# LEGACY-kubernetesoperator-kind: BEGIN — drop at cleanup; the legacy KubernetesOperator is read as a
-# fallback until the ngrok.com/v1 object registers.
-- apiGroups:
-  - ngrok.k8s.ngrok.com
-  resources:
-  - kubernetesoperators
-  verbs:
-  - get
-  - list
-  - watch
-# LEGACY-kubernetesoperator-kind: END
 
 ---
 # Source: ngrok-operator/templates/api-manager/leader-election-role.yaml
@@ -5443,37 +5431,17 @@ rules:
   - get
   - patch
   - update
-# LEGACY-kubernetesoperator-kind: BEGIN — drop these rule blocks at cleanup. api-manager reads the
-# legacy KubernetesOperator as a fallback and patches it to strip its
-# finalizer; the status and finalizers rules let a rolled-back release keep
-# working without an RBAC change.
+# LEGACY-kubernetesoperator-kind: drop with the legacy CRD in 1.1. The
+# finalizer sweeper (internal/legacy) strips the operator's finalizer from the
+# legacy KubernetesOperator. Its Get reads the cache, so no get.
 - apiGroups:
   - ngrok.k8s.ngrok.com
   resources:
   - kubernetesoperators
   verbs:
-  - create
-  - get
   - list
   - patch
-  - update
   - watch
-- apiGroups:
-  - ngrok.k8s.ngrok.com
-  resources:
-  - kubernetesoperators/finalizers
-  verbs:
-  - patch
-  - update
-- apiGroups:
-  - ngrok.k8s.ngrok.com
-  resources:
-  - kubernetesoperators/status
-  verbs:
-  - get
-  - patch
-  - update
-# LEGACY-kubernetesoperator-kind: END
 
 ---
 # Source: ngrok-operator/templates/agent/release-namespace-role.yaml
@@ -5801,18 +5769,6 @@ rules:
       - list
       - watch
       - delete
-  # LEGACY-kubernetesoperator-kind: BEGIN — drop at cleanup.
-  - apiGroups:
-      - ngrok.k8s.ngrok.com
-    resources:
-      - kubernetesoperators
-    verbs:
-      - get
-      - list
-      - watch
-      - patch
-      - delete
-  # LEGACY-kubernetesoperator-kind: END
 
 ---
 # Source: ngrok-operator/templates/cleanup-hook/rbac.yaml
@@ -5882,46 +5838,9 @@ spec:
               set -e
               RELEASE="ngrok-operator"
               NAMESPACE="ngrok-operator"
-              # Both KubernetesOperator kinds use the plural
-              # "kubernetesoperators", so every name below is fully qualified.
-
-              # LEGACY-kubernetesoperator-kind: BEGIN — drop in R2.
-              # 1. Remove the legacy KubernetesOperator. While it exists, the
-              #    operator treats deleting the v1 object as a rollback and
-              #    skips the drain. The operator releases the legacy finalizer
-              #    once the v1 object holds the ngrok ID. If it does not within
-              #    the timeout (operator down, or the ID never adopted), clear
-              #    the finalizer so the uninstall can finish; the legacy ngrok
-              #    registration may then be left behind.
-              echo "Removing the legacy KubernetesOperator..."
-              if ! kubectl delete kubernetesoperators.ngrok.k8s.ngrok.com "$RELEASE" -n "$NAMESPACE" \
-                --ignore-not-found --wait=true --timeout=60s; then
-                echo "The operator did not release the legacy KubernetesOperator; clearing its finalizer"
-                kubectl patch kubernetesoperators.ngrok.k8s.ngrok.com "$RELEASE" -n "$NAMESPACE" \
-                  --type=merge -p '{"metadata":{"finalizers":null}}' || true
-              fi
-              # Deleting the KubernetesOperator below would skip the drain if
-              # the legacy one were still here or could not be checked, so fail
-              # and let the Job retry. A legacy kind that is no longer served
-              # counts as absent, as it does for the operator.
-              ERR=$(mktemp)
-              if ! LEGACY=$(kubectl get kubernetesoperators.ngrok.k8s.ngrok.com "$RELEASE" -n "$NAMESPACE" \
-                --ignore-not-found -o name 2>"$ERR"); then
-                if grep -q "doesn't have a resource type" "$ERR"; then
-                  LEGACY=""
-                else
-                  cat "$ERR" >&2
-                  echo "Could not check for the legacy KubernetesOperator; not deleting the KubernetesOperator"
-                  exit 1
-                fi
-              fi
-              if [ -n "$LEGACY" ]; then
-                echo "The legacy KubernetesOperator is still present; not deleting the KubernetesOperator"
-                exit 1
-              fi
-              # LEGACY-kubernetesoperator-kind: END
-
-              # 2. Delete the KubernetesOperator. Its finalizer runs the drain.
+              # The legacy KubernetesOperator CRD shares the plural
+              # "kubernetesoperators" until 1.1, so name the group.
+              # Delete the KubernetesOperator. Its finalizer runs the drain.
               echo "Deleting KubernetesOperator '$RELEASE' to trigger drain..."
               kubectl delete kubernetesoperators.ngrok.com "$RELEASE" -n "$NAMESPACE" \
                 --wait=true --timeout=300s || true

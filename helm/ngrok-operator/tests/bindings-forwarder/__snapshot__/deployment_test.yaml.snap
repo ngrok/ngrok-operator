@@ -4,7 +4,7 @@ Should match snapshot:
     kind: Deployment
     metadata:
       annotations:
-        checksum/rbac: 383b825daf1b66d5a6ff24ef10bda9b3a84c497a43b73e18b910a1817fff7112
+        checksum/rbac: 77380c03a1e5d83917b5b36e09ffbe6b7f4ae9949525bc028cf81b2590eafe40
       labels:
         app.kubernetes.io/component: bindings-forwarder
         app.kubernetes.io/instance: RELEASE-NAME
@@ -25,7 +25,7 @@ Should match snapshot:
       template:
         metadata:
           annotations:
-            checksum/rbac: 383b825daf1b66d5a6ff24ef10bda9b3a84c497a43b73e18b910a1817fff7112
+            checksum/rbac: 77380c03a1e5d83917b5b36e09ffbe6b7f4ae9949525bc028cf81b2590eafe40
             prometheus.io/path: /metrics
             prometheus.io/port: "8080"
             prometheus.io/scrape: "true"
