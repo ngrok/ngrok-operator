@@ -16,10 +16,16 @@ A drop-alpha PR should restore the kind's 0.24 controller, renamed to the v1
 kind, and keep what landed since. See the `drop-alpha-kind` skill. Two diffs
 answer two questions.
 
-| Diff | Question | Tool |
+| Diff | Question | Report tab |
 |---|---|---|
-| branch vs main | Is the change correct and complete? | GitHub, `git diff origin/main...HEAD` |
-| branch vs 0.24 | Did it really go back to the 0.24 shape? What is left, and why? | `tools/v1review baseline` |
+| branch vs 0.24 | Did it really go back to the 0.24 shape? What is left, and why? | **vs 0.24** |
+| branch vs main | Is the change correct and complete? | **vs main** (the GitHub diff, labelled) |
+
+The HTML report has both tabs. In **vs main** every changed line is labelled
+as removing the kind's migration code, restoring 0.24, a rename, gofmt, or
+flagged ("need a look"). Expected hunks are folded, so the flagged lines are
+the review surface. Files are grouped (kind-owned, shared, deleted, API,
+Helm, docs, tests, generated).
 
 GitHub can't do the second one. Files moved folders (Domain and IPPolicy
 moved from `internal/controller/ingress` to `internal/controller/ngrok`, and
@@ -40,6 +46,7 @@ go run ./tools/v1review baseline -config tools/v1review/kinds/<kind>.yaml \
   -base $BASE -head origin/<branch> -o local/<kind>-review.md
 go run ./tools/v1review baseline -config tools/v1review/kinds/<kind>.yaml \
   -base origin/main -head origin/main -o local/<kind>-main.md
+git merge-tree --write-tree --name-only origin/main origin/<branch>   # conflicts make both tabs misleading, rebase first
 open local/<kind>-review.html
 ```
 
@@ -101,22 +108,29 @@ lines, which would mean it touched another kind's twin code.
 
 ## 3. Review the diff against main
 
+Read the flagged lines in the **vs main** tab, group by group. To list them
+from the terminal:
+
 ```sh
-git diff --stat origin/main...origin/<branch>
+python3 - local/<kind>-review.html <<'PY'
+import re, html, sys
+m = open(sys.argv[1]).read().split('id="pane-main"')[1]
+for f in re.finditer(r'id="m-[^"]*"[^>]*><summary><span class="path code">([^<]*)</span>(.*?)</details>', m, re.S):
+    rows = re.findall(r'<tr class="r (add|del)"[^>]*><td class="ln">(\d*)</td><td class="ln">(\d*)</td>.*?<td class="code">(.*?)</td></tr>', f.group(2))
+    if rows:
+        print("==", f.group(1))
+        for k, o, n, c in rows:
+            print(" ", "-" if k == "del" else "+", o or n, html.unescape(c)[:160])
+PY
 ```
 
-Group the files. Use the same labels when you post review notes.
-
-1. kind-owned files restored from 0.24 (controller, conditions, kind package)
-2. shared files swept for `LEGACY-<kind>-kind` (driver, store, translators, cmd)
-3. deleted migration files (`*_legacy.go`, twin and migration tests)
-4. API and CRD (`api/ngrok/v1/<kind>_types.go`, `helm/ngrok-crds/templates`)
-5. generated (deepcopy, manifest-bundle, helm snapshots)
-6. docs (`docs/upgrading-to-1.0.md`) and tests
-
-Group 1 was reviewed through the baseline report, so skim it here. Spend time
-on group 2. Each removed marker block should be exactly the alpha half, with
-nothing the v1 path still needs.
+Kind-owned files were reviewed through the vs 0.24 tab, so skim them here.
+Spend time on shared code and Helm. Each removed marker block should be
+exactly the alpha half, with nothing the v1 path still needs. A removed watch
+or seed on the alpha kind shows as "removes" a pre-migration commit (0.24 code
+on the old kind). Check the v1 watch next to it stays. For each user-facing
+behaviour change, read the caller to see what actually happens (an error that
+is logged and skipped can fail open).
 
 ## 4. Checks
 
@@ -182,7 +196,10 @@ files:
           Why this line differs and whether it should stay.
 ```
 
-Notes support paragraphs, `- ` lists, `` `code` `` and `#123` (linked to the PR).
+Add a `main:` section with the same shape (`synopsis`, `files`) for the vs
+main tab. Its line numbers are those of the diff against main. Notes support
+paragraphs, `- ` lists, `**bold**`, `` `code` `` and `#123`
+(linked to the PR).
 
 ```sh
 go run ./tools/v1review baseline -config tools/v1review/kinds/<kind>.yaml \
@@ -190,7 +207,10 @@ go run ./tools/v1review baseline -config tools/v1review/kinds/<kind>.yaml \
 open local/<kind>-review.html
 ```
 
-Annotate sparingly. Write a summary for each code file with R or P lines.
+Annotate sparingly. In vs 0.24, write a summary for each code file with R or
+P lines. In vs main, write the synopsis as a reading guide (where to look,
+what is expected but flagged) and note only lines with a decision behind
+them.
 Add line notes only where the diff is hard to read on its own: a behaviour
 change from 0.24, a keeper ported into a new shape, a leftover you recommend
 keeping. A note that no longer matches its line shows at the top of the file,

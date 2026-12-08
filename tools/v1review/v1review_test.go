@@ -275,8 +275,8 @@ func TestRenderText(t *testing.T) {
 	}{
 		{
 			name: "paragraphs, code and PR links",
-			in:   "Restores `sync` from #923.\n\nSecond.",
-			want: `<p>Restores <code>sync</code> from <a href="https://github.com/o/r/pull/923">#923</a>.</p><p>Second.</p>`,
+			in:   "Restores `sync` from #923.\n\n**Second**.",
+			want: `<p>Restores <code>sync</code> from <a href="https://github.com/o/r/pull/923">#923</a>.</p><p><b>Second</b>.</p>`,
 		},
 		{
 			name: "list items wrap onto the next line",
@@ -312,5 +312,29 @@ func TestPlaceLineNotes(t *testing.T) {
 	}
 	if len(unplaced) != 1 || unplaced[0].Note != "d" {
 		t.Errorf("unplaced = %v, want the note whose match failed", unplaced)
+	}
+}
+
+func TestClassifyFileMarkerBlock(t *testing.T) {
+	cfg := &config{MarkerTag: "LEGACY-x-kind"}
+	r := &report{migration: map[string]string{}, subjects: map[string]string{}}
+	d := fileDiff{oldPath: "a.go", newPath: "a.go", removed: []diffLine{
+		{1, "\t// LEGACY-x-kind: BEGIN"},
+		{2, "\tlegacySetup()"},
+		{3, "\t// LEGACY-x-kind: END"},
+		{5, "\tunrelated()"},
+	}}
+	blameAt := func(string) (map[int]string, error) { return map[int]string{}, nil }
+	fr, err := r.classifyFile(&git{}, cfg, &baselineCorpus{files: map[string]map[string]bool{}, all: map[string]bool{}}, blameAt, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []lineClass
+	for _, l := range fr.lines {
+		got = append(got, l.class)
+	}
+	want := []lineClass{classMigration, classMigration, classMigration, classFlagged}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("classes = %v, want %v", got, want)
 	}
 }

@@ -105,6 +105,7 @@ type baselineReport struct {
 	classify   func(sha string) bucket
 	repoURL    string
 	notes      *notes
+	main       *mainView           // the PR's diff against its base, for the HTML report
 	lineNotes  map[string][]string // notes of the file being written, by lineKey
 	subjects   map[string]string
 	files      []*fileResult

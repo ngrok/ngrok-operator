@@ -122,69 +122,90 @@ func buildReport(g *git, cfg *config, base, head string) (*report, error) {
 	}
 
 	for _, d := range diffs {
-		fr := &fileReport{path: d.path(), generated: cfg.isGenerated(d.path())}
+		fr, err := r.classifyFile(g, cfg, corpus, blameAt, d)
+		if err != nil {
+			return nil, err
+		}
 		r.files = append(r.files, fr)
-		if fr.generated {
-			continue
-		}
-		reformatted := pairReformatted(d)
-		renamed := pairRenamed(d, cfg, reformatted)
-		var blame map[int]string
-		if d.oldPath != "" && len(d.removed) > 0 {
-			if blame, err = blameAt(d.oldPath); err != nil {
-				return nil, err
-			}
-		}
-		for i, l := range d.removed {
-			cl := classifiedLine{diffLine: l, removed: true}
-			switch {
-			case isTrivial(l.text):
-				cl.class = classTrivial
-			case reformatted.removed[i]:
-				cl.class = classReformatted
-			case renamed.removed[i]:
-				cl.class = classRenamed
-			case cfg.MarkerTag != "" && strings.Contains(l.text, cfg.MarkerTag):
-				cl.class = classMigration
-			case r.migration[blame[l.n]] != "":
-				cl.class = classMigration
-			case cfg.matchesRewrite(l.text):
-				cl.class = classLegacyRef
-			default:
-				cl.class = classFlagged
-				cl.sha = blame[l.n]
-				if _, ok := r.subjects[cl.sha]; !ok && cl.sha != "" {
-					r.subjects[cl.sha] = g.subject(cl.sha)
-				}
-			}
-			fr.lines = append(fr.lines, cl)
-		}
-		same := corpus.files[cfg.baselinePath(d.newPath)]
-		for i, l := range d.added {
-			cl := classifiedLine{diffLine: l}
-			key := normalize(l.text)
-			switch {
-			case isTrivial(l.text):
-				cl.class = classTrivial
-			case reformatted.added[i]:
-				cl.class = classReformatted
-			case renamed.added[i]:
-				cl.class = classRenamed
-			case same[key]:
-				cl.class = classRestored
-			case corpus.all[key]:
-				cl.class = classMoved
-			default:
-				cl.class = classFlagged
-			}
-			fr.lines = append(fr.lines, cl)
-		}
 	}
 
 	if r.owned, err = ownedDiffs(g, cfg, head); err != nil {
 		return nil, err
 	}
 	return r, nil
+}
+
+// classifyFile sorts every removed and added line of one file's diff into
+// a lineClass. Removed lines also get the commit that wrote them.
+func (r *report) classifyFile(g *git, cfg *config, corpus *baselineCorpus, blameAt func(string) (map[int]string, error), d fileDiff) (*fileReport, error) {
+	fr := &fileReport{path: d.path(), generated: cfg.isGenerated(d.path())}
+	if fr.generated {
+		return fr, nil
+	}
+	reformatted := pairReformatted(d)
+	renamed := pairRenamed(d, cfg, reformatted)
+	var blame map[int]string
+	if d.oldPath != "" && len(d.removed) > 0 {
+		var err error
+		if blame, err = blameAt(d.oldPath); err != nil {
+			return nil, err
+		}
+	}
+	// Lines between a removed "<tag>: BEGIN" and "<tag>: END" are the marked
+	// block itself, whoever last touched them.
+	inBlock := false
+	for i, l := range d.removed {
+		cl := classifiedLine{diffLine: l, removed: true, sha: blame[l.n]}
+		marker := cfg.MarkerTag != "" && strings.Contains(l.text, cfg.MarkerTag)
+		if marker && strings.Contains(l.text, "BEGIN") {
+			inBlock = true
+		}
+		block := inBlock
+		if marker && strings.Contains(l.text, "END") {
+			inBlock = false
+		}
+		switch {
+		case isTrivial(l.text):
+			cl.class = classTrivial
+		case reformatted.removed[i]:
+			cl.class = classReformatted
+		case renamed.removed[i]:
+			cl.class = classRenamed
+		case marker, block:
+			cl.class = classMigration
+		case r.migration[blame[l.n]] != "":
+			cl.class = classMigration
+		case cfg.matchesRewrite(l.text):
+			cl.class = classLegacyRef
+		default:
+			cl.class = classFlagged
+		}
+		if _, ok := r.subjects[cl.sha]; !ok && cl.sha != "" {
+			r.subjects[cl.sha] = g.subject(cl.sha)
+		}
+		fr.lines = append(fr.lines, cl)
+	}
+	same := corpus.files[cfg.baselinePath(d.newPath)]
+	for i, l := range d.added {
+		cl := classifiedLine{diffLine: l}
+		key := normalize(l.text)
+		switch {
+		case isTrivial(l.text):
+			cl.class = classTrivial
+		case reformatted.added[i]:
+			cl.class = classReformatted
+		case renamed.added[i]:
+			cl.class = classRenamed
+		case same[key]:
+			cl.class = classRestored
+		case corpus.all[key]:
+			cl.class = classMoved
+		default:
+			cl.class = classFlagged
+		}
+		fr.lines = append(fr.lines, cl)
+	}
+	return fr, nil
 }
 
 type reformattedLines struct {

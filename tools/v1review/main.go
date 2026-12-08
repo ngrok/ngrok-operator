@@ -96,6 +96,13 @@ func runBaseline(args []string) error {
 		}
 	}
 	if strings.HasSuffix(*out, ".html") {
+		mb, err := g.run(nil, "merge-base", *prBase, *head)
+		if err != nil {
+			return err
+		}
+		if r.main, err = buildMainView(g, cfg, strings.TrimSpace(string(mb)), *head); err != nil {
+			return err
+		}
 		return writeOut(*out, r.writeHTML)
 	}
 	return writeOut(*out, r.write)

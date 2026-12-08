@@ -90,12 +90,18 @@ tbody.folded{display:none} tbody.folded.show{display:table-row-group}
 button{font:inherit;font-size:12px;padding:3px 10px;border:1px solid var(--border);border-radius:6px;background:var(--panel);color:var(--fg);cursor:pointer}
 .group{margin-top:20px;font-weight:600;color:var(--muted);text-transform:uppercase;font-size:12px;letter-spacing:.04em}
 .subj{font-size:12px;margin:4px 0}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin:12px 0 4px}
+.tabs .tab{border:1px solid var(--border);border-bottom:none;border-radius:6px 6px 0 0;background:var(--bg);color:var(--muted);font-size:14px;padding:6px 16px;margin-bottom:-1px}
+.tabs .tab.on{color:var(--fg);font-weight:600;background:var(--bg);border-bottom:1px solid var(--bg)}
 </style></head><body>
 `
 
 const htmlScript = `<script>
 document.addEventListener('click',function(e){var t=e.target.closest('tr.fold');if(!t)return;var b=t.parentNode.nextElementSibling;if(b)b.classList.toggle('show');});
-function setAll(sel,open){document.querySelectorAll(sel).forEach(function(d){d.open=open;});}
+function setAll(sel,open){document.querySelectorAll('.pane:not([hidden]) '+sel).forEach(function(d){d.open=open;});}
+function show(t){document.querySelectorAll('.pane').forEach(function(p){p.hidden=p.id!=='pane-'+t;});document.querySelectorAll('.tabs .tab').forEach(function(b){b.classList.toggle('on',b.dataset.tab===t);});try{history.replaceState(null,'','#'+t);}catch(e){}}
+document.querySelectorAll('.tabs .tab').forEach(function(b){b.addEventListener('click',function(){show(b.dataset.tab);});});
+var h=location.hash.slice(1);if(h==='main'||h.indexOf('m-')===0){show('main');if(h!=='main'){var el=document.getElementById(h);if(el){el.open=true;el.scrollIntoView();}}}
 </script></body></html>`
 
 func (r *baselineReport) writeHTML(out io.Writer) error {
@@ -109,8 +115,12 @@ func (r *baselineReport) writeHTML(out io.Writer) error {
 		return sha
 	}
 
-	p(htmlHead, e(r.cfg.Kind+" vs 0.24"))
-	p("<h1>%s: branch vs 0.24</h1>\n", e(r.cfg.Kind))
+	p(htmlHead, e(r.cfg.Kind+" review"))
+	p("<h1>%s: <code>%s</code></h1>\n", e(r.cfg.Kind), e(r.head))
+	if r.main != nil {
+		p(`<div class="tabs"><button class="tab on" data-tab="base">vs 0.24</button><button class="tab" data-tab="main">vs main</button></div>` + "\n")
+	}
+	p("<div class=\"pane\" id=\"pane-base\">\n")
 	p(`<div class="muted"><code>%s</code> (<code>%s</code>) compared with 0.24 (<code>%s</code>) after the kind's rename rules. Side by side: <code>git difftool -d %s %s</code>.</div>`+"\n",
 		e(r.head), short(r.headSHA), e(r.cfg.Baseline), short(r.aSHA), short(r.bSHA))
 	p(`<p class="legend">Rows read like any diff: <b style="color:var(--del)">−</b> red = only in 0.24 (gone on the branch), <b style="color:var(--add)">+</b> green = only on the branch. The left edge and the chip say which commit made the line differ: <span class="r">migration leftover</span> (%s) · <span class="p">this PR</span> · <span class="o">other work since 0.24</span> (folded). Chips link to the PR. Hover a line for the commit subject.</p>`+"\n",
@@ -210,6 +220,12 @@ func (r *baselineReport) writeHTML(out io.Writer) error {
 		for _, f := range tests {
 			r.writeHTMLFile(p, f, true)
 		}
+	}
+	p("</div>\n")
+	if r.main != nil {
+		p("<div class=\"pane\" id=\"pane-main\" hidden>\n")
+		r.writeMainTab(p)
+		p("</div>\n")
 	}
 	p("%s", htmlScript)
 	return w.Flush()

@@ -16,6 +16,14 @@ import (
 type notes struct {
 	Synopsis string               `json:"synopsis"`
 	Files    map[string]fileNotes `json:"files"`
+	// Main holds the notes for the "vs main" tab, in the same shape. Line
+	// numbers there are those of the PR's diff against its base.
+	Main notesSection `json:"main"`
+}
+
+type notesSection struct {
+	Synopsis string               `json:"synopsis"`
+	Files    map[string]fileNotes `json:"files"`
 }
 
 type fileNotes struct {
@@ -51,6 +59,13 @@ func (n *notes) file(path string) fileNotes {
 		return fileNotes{}
 	}
 	return n.Files[path]
+}
+
+func (n *notes) mainFile(path string) fileNotes {
+	if n == nil {
+		return fileNotes{}
+	}
+	return n.Main.Files[path]
 }
 
 // placeLineNotes matches each note to a line of the file's hunks. It
@@ -91,6 +106,7 @@ func lineKey(l bline) string {
 
 var (
 	inlineCode = regexp.MustCompile("`([^`]+)`")
+	boldText   = regexp.MustCompile(`\*\*([^*]+)\*\*`)
 	prRef      = regexp.MustCompile(`(^|[\s(])#(\d+)\b`)
 )
 
@@ -101,6 +117,7 @@ func renderText(s, repoURL string) string {
 	inline := func(t string) string {
 		t = html.EscapeString(t)
 		t = inlineCode.ReplaceAllString(t, "<code>$1</code>")
+		t = boldText.ReplaceAllString(t, "<b>$1</b>")
 		if repoURL != "" {
 			t = prRef.ReplaceAllString(t, `$1<a href="`+repoURL+`/pull/$2">#$2</a>`)
 		}
