@@ -35,6 +35,11 @@ git merge-tree --write-tree --name-only origin/main <ref>   # exit 0, or it list
 git log --oneline <ref>..origin/main | wc -l                 # how far behind
 ```
 
+A branch stacked on commits that later merged squashed (the sweeper, #965)
+always shows conflicts here. Check the PR's own commits instead:
+`git rebase --onto origin/main <parent of first PR commit>` in a scratch
+worktree.
+
 If the branch conflicts with main or sits well behind it, ask for a rebase
 (or do it, on the user's own branch) before generating reports. A stale base
 makes keepers look lost and puts reverts of main's newer work in the diff.
@@ -69,6 +74,7 @@ Also check two things the report takes on trust:
 
 - **The config.** `git diff origin/main <ref> -- tools/v1review/kinds/<kind>.yaml`.
   Each change needs a reason; a weaker config makes the report look better.
+  Skip this and the restore check for branches made without the tool.
 - **The restore commit.** Rerun it and diff:
   ```sh
   git worktree add --detach /tmp/restore-check <restore commit>^
@@ -136,8 +142,10 @@ P hunk in code, decide which it is.
   back renamed.
 
 **C. Keepers (O).** Read `keepers`. A commit with `onHead < onBase` lost lines
-on the branch; check each `missing` line. Marker comments and code the policy
-removes are expected losses. Anything else is a lost keeper.
+on the branch; check each `missing` line. Expected losses: marker comments,
+code the policy removes, twin-only hunks, and lines a port rewrote (an
+accessor call that became a field). Anything else is a lost keeper. On a
+stacked base, commits of the parent branch show up here too.
 
 **D. 0.24 code removed.** "Only in 0.24" declarations and big `−` runs
 attributed to this PR need a reason (replaced by a keeper, moved). So does
@@ -191,7 +199,7 @@ and write down what the user gets: a status condition, an event, a skipped
 path, a dropped filter. Flag anything that fails open. A rejected HTTPRoute
 ExtensionRef filter is logged and skipped, and the route serves without the
 policy. Write N/A for kinds nothing references by kind (KubernetesOperator,
-AgentEndpoint, IPPolicy).
+AgentEndpoint, IPPolicy, Domain).
 
 **Upgrade guide.** Read the whole legacy section of
 `docs/upgrading-to-1.0.md`, not just the new entry. Check its claims against
@@ -237,7 +245,9 @@ main:
   files: {}
 ```
 
-`new` is always the branch file's line number, in both tabs. `old` is the 0.24
+A finding about a line the PR didn't change (a marker it should have removed)
+goes in the file's `summary`; line notes attach only to changed lines and
+their context. `new` is always the branch file's line number, in both tabs. `old` is the 0.24
 line in vs 0.24 and the base line in vs main. Take them from the JSON. Notes
 support paragraphs, `- ` lists, `**bold**`, `` `code` `` and `#123` (linked).
 
