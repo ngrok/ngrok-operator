@@ -8,12 +8,15 @@ alphaNames: 'ingressv1alpha1\.Domain|domains\.ingress\.k8s|ingress\.k8s\.ngrok\.
 apiTypes: [api/ngrok/v1/domain_types.go]
 legacyGroup: ingress.k8s.ngrok.com
 # #923 moved the controller to the ngrok package and the conditions into
-# internal/domain. The conditions go back beside the controller, as in 0.24.
+# internal/domain. The conditions stay there: internal/domain/manager.go reads
+# the Ready condition (in 0.24 it imported the ingress controller package for
+# it), and the ngrok controllers import internal/domain, so putting them back
+# beside the controller would be an import cycle.
 renames:
   internal/controller/ingress/domain_controller.go: internal/controller/ngrok/domain_controller.go
   internal/controller/ingress/domain_controller_test.go: internal/controller/ngrok/domain_controller_test.go
-  internal/controller/ingress/domain_conditions.go: internal/controller/ngrok/domain_conditions.go
-  internal/controller/ingress/domain_conditions_test.go: internal/controller/ngrok/domain_conditions_test.go
+  internal/controller/ingress/domain_conditions.go: internal/domain/conditions.go
+  internal/controller/ingress/domain_conditions_test.go: internal/domain/conditions_test.go
 rewrites:
   # #886 moved to ngrok-api-go v9. Mechanical, so not worth a diff line.
   - from: 'ngrok-api-go/v7'

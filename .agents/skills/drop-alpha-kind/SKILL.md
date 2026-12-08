@@ -109,9 +109,12 @@ depends on api-manager's legacy cache entry: keep it, keyed by a
 either never sees the object (with a watch namespace) or lists cluster-wide
 and fails to sync. Its sweeper RBAC rule lives in the release-namespace Role.
 
-**Domain.** Conditions go back beside the controller
-(`internal/controller/ngrok/domain_conditions.go`, in the controller's
-package as in 0.24). `internal/domain` keeps `manager.go`. The Domain envtest
+**Domain.** Conditions stay in `internal/domain/conditions.go`, where #923 put
+them: `internal/domain/manager.go` reads the Ready condition, and the ngrok
+controllers import `internal/domain`, so moving them beside the controller is
+an import cycle. Export the names the controller calls (`ConditionReady`,
+`UpdateConditions`, `IsReady`, as on main). `internal/domain` loses its
+wrappers and keeps `manager.go` and the conditions. The Domain envtest
 now runs in the ngrok suite, which needs a namespace-scoped manager for the
 Domain reconciler (CloudEndpoint specs create Domains by hand). Keepers: #878,
 #886, #887 (wildcard, including `updateStatusForWildcardCoverage`), #889,
@@ -120,8 +123,10 @@ away, a failed spec push records the reservation as the API returned it, and a
 deleting `.internal` Domain stops after dropping its finalizer. Put them inside
 the 0.24 `create`/`update`/`Reconcile` (no `pushSpec`). The mock's
 `Description`/`Metadata` echo in `nmockapi/domain_client.go` is a #923 fix
-too. Main dropped 0.24's `TestBuildResolvesTo*`; they come back with the
-conditions test.
+too. Main dropped 0.24's `TestBuildResolvesTo*`; they test controller functions,
+so they come back in a controller-package test file. Don't add accessors to
+the v1 type (`GetResolvesTo`, `GetMetadataAPIString`) to make 0.24 text
+compile; the config rewrites those calls to the fields.
 
 **IPPolicy.** Conditions go back beside the controller and `internal/ippolicy`
 goes. Bundled in #915: status is written when the remote create or update
