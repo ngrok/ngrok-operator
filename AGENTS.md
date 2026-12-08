@@ -94,6 +94,7 @@ make undeploy               # Remove from cluster
 
 - Always register new APIs with `AddToScheme` in manager setup
 - Update RBAC markers (`// +kubebuilder:rbac:...`) when adding permissions
+- Do NOT add RBAC markers (`// +kubebuilder:rbac:...`). RBAC permissions for each running component and service account are managed in helm RBAC files (templates/<component>/role.yaml)
 - Use status subresource (`r.Status().Update()`) for status-only updates
 - Manage finalizers on resource deletion to clean up external resources
 - Requeue on transient ngrok API errors (return `ctrl.Result{Requeue: true}`)
