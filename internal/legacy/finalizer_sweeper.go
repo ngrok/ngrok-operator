@@ -91,18 +91,12 @@ type FinalizerSweeper struct {
 	// uncached, so a stale cache cannot release an object too early.
 	APIReader client.Reader
 	Log       logr.Logger
-	// Kinds defaults to the package-level Kinds.
-	Kinds []Kind
 }
 
 // SetupWithManager registers one controller per legacy kind. A kind whose CRD
 // is not installed is skipped, so the manager starts without the legacy CRDs.
 func (s *FinalizerSweeper) SetupWithManager(mgr ctrl.Manager) error {
-	kinds := s.Kinds
-	if kinds == nil {
-		kinds = Kinds
-	}
-	for _, k := range kinds {
+	for _, k := range Kinds {
 		if _, err := mgr.GetRESTMapper().RESTMapping(k.Legacy.GroupKind(), k.Legacy.Version); err != nil {
 			if meta.IsNoMatchError(err) {
 				s.Log.Info("legacy CRD not installed, not sweeping its finalizers", "gvk", k.Legacy.String())

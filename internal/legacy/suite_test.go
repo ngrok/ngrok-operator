@@ -2,13 +2,14 @@ package legacy
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/ngrok/ngrok-operator/internal/testutils"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -32,10 +33,57 @@ const (
 	heldNamespace = "held"
 )
 
-// notInstalled is a kind with no CRD, to check the sweeper skips it.
-var notInstalled = Kind{
-	Legacy: schema.GroupVersionKind{Group: "widgets.k8s.ngrok.com", Version: "v1alpha1", Kind: "Widget"},
-	V1:     schema.GroupVersionKind{Group: "ngrok.com", Version: "v1", Kind: "Widget"},
+// The suite installs every CRD except one legacy kind's, NgrokTrafficPolicy.
+//
+// In production a legacy CRD can be missing: installCRDs=false installs that
+// never applied it, or the opt-in legacy CRD removal in 1.0. SetupWithManager
+// must then skip that kind instead of failing, or api-manager would not start.
+// Leaving one real legacy CRD out lets the suite run SetupWithManager exactly
+// as api-manager does, over the real Kinds, with no test-only hook:
+//
+//   - BeforeSuite's SetupWithManager succeeding is itself the check that a
+//     missing CRD is skipped. Without the skip it returns a NoMatch error.
+//   - The other kinds' sweep tests, run by that same manager, show that one
+//     missing CRD does not stop the rest from being swept.
+//
+// NgrokTrafficPolicy is the one left out because it is the least special
+// kind: it has no remote ID, so it only takes the plain "remove the keys"
+// path that every other kind's tests also cover.
+const (
+	notInstalledKind = "NgrokTrafficPolicy"
+	notInstalledCRD  = "ngrok.k8s.ngrok.com_ngroktrafficpolicies.yaml"
+)
+
+// installedKinds is Kinds without the one whose CRD the suite leaves out.
+func installedKinds() []Kind {
+	var kinds []Kind
+	for _, k := range Kinds {
+		if k.Legacy.Kind != notInstalledKind {
+			kinds = append(kinds, k)
+		}
+	}
+	return kinds
+}
+
+// crdFilesExcept lists the CRD manifests in dir, leaving out skip.
+func crdFilesExcept(dir, skip string) []string {
+	GinkgoHelper()
+	entries, err := os.ReadDir(dir)
+	Expect(err).NotTo(HaveOccurred())
+	var files []string
+	found := false
+	for _, e := range entries {
+		switch {
+		case e.Name() == skip:
+			found = true
+		case filepath.Ext(e.Name()) == ".yaml":
+			files = append(files, filepath.Join(dir, e.Name()))
+		}
+	}
+	// If the file is renamed, the suite would install every CRD and the
+	// not-installed check would pass for the wrong reason.
+	Expect(found).To(BeTrue(), "CRD file %s not found in %s", skip, dir)
+	return files
 }
 
 var (
@@ -56,8 +104,10 @@ var _ = BeforeSuite(func() {
 	ctx, cancel = context.WithCancel(context.Background())
 
 	testEnv = &envtest.Environment{
-		CRDDirectoryPaths:     []string{testutils.OperatorCRDPath("..", "..")},
-		ErrorIfCRDPathMissing: true,
+		CRDInstallOptions: envtest.CRDInstallOptions{
+			Paths:              crdFilesExcept(testutils.OperatorCRDPath("..", ".."), notInstalledCRD),
+			ErrorIfPathMissing: true,
+		},
 	}
 	var err error
 	cfg, err = testEnv.Start()
@@ -79,11 +129,12 @@ var _ = BeforeSuite(func() {
 	})
 	Expect(err).NotTo(HaveOccurred())
 
+	// Set up exactly as cmd/api-manager.go does. This succeeds only because
+	// the sweeper skips the NgrokTrafficPolicy kind, whose CRD is not installed.
 	Expect((&FinalizerSweeper{
 		Client:    mgr.GetClient(),
 		APIReader: mgr.GetAPIReader(),
 		Log:       logf.Log.WithName("legacy-finalizer-sweeper"),
-		Kinds:     append(append([]Kind{}, Kinds...), notInstalled),
 	}).SetupWithManager(mgr)).To(Succeed())
 
 	go func() {
