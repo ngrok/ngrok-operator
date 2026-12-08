@@ -1,0 +1,28 @@
+# K8SOP-360: remove Domain (ingress.k8s.ngrok.com/v1alpha1) support.
+kind: Domain
+baseline: 2f557153 # 0.24 cut on main (#871)
+migrationCommits:
+  - 111fc1fb # Move Domain to ngrok.com/v1 (#923)
+markerTag: LEGACY-domain-kind
+renames:
+  internal/controller/ingress/domain_controller.go: internal/controller/ngrok/domain_controller.go
+  internal/controller/ingress/domain_controller_test.go: internal/controller/ngrok/domain_controller_test.go
+  internal/controller/ingress/domain_conditions.go: internal/domain/conditions.go
+  internal/controller/ingress/domain_conditions_test.go: internal/domain/conditions_test.go
+rewrites:
+  # #886 moved to ngrok-api-go v9. Mechanical, so not worth a diff line.
+  - from: 'ngrok-api-go/v7'
+    to: 'ngrok-api-go/v9'
+  - from: 'ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"'
+    to: 'ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"'
+  - from: '^(\s*)"github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"'
+    to: '${1}ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"'
+  - from: '\bingressv1alpha1\.'
+    to: 'ngrokv1.'
+  # The 0.24 Domain controller imported the ingress group bare as v1alpha1.
+  - from: '\bv1alpha1\.(Domain\w*)'
+    to: 'ngrokv1.${1}'
+  - from: 'groups=ingress\.k8s\.ngrok\.com,resources=domains'
+    to: 'groups=ngrok.com,resources=domains'
+generated:
+  - "**/zz_generated.deepcopy.go"

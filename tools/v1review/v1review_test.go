@@ -1,0 +1,268 @@
+package main
+
+import (
+	"reflect"
+	"regexp"
+	"testing"
+)
+
+func TestParseDiff(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want []fileDiff
+	}{
+		{
+			name: "modified file",
+			in: `diff --git a/x.go b/x.go
+index 1..2 100644
+--- a/x.go
++++ b/x.go
+@@ -3,2 +3 @@ func f() {
+-	a := 1
+-	b := 2
++	c := 3
+@@ -10,0 +10,1 @@
++	d := 4
+`,
+			want: []fileDiff{{
+				oldPath: "x.go", newPath: "x.go",
+				removed: []diffLine{{3, "\ta := 1"}, {4, "\tb := 2"}},
+				added:   []diffLine{{3, "\tc := 3"}, {10, "\td := 4"}},
+			}},
+		},
+		{
+			name: "deleted file, then a renamed file whose removed line looks like a header",
+			in: `diff --git a/gone.yaml b/gone.yaml
+deleted file mode 100644
+--- a/gone.yaml
++++ /dev/null
+@@ -1 +0,0 @@
+-kind: X
+diff --git a/old.md b/new.md
+similarity index 90%
+rename from old.md
+rename to new.md
+--- a/old.md
++++ b/new.md
+@@ -2 +2 @@
+--- not a header
++++ not a header either
+`,
+			want: []fileDiff{
+				{oldPath: "gone.yaml", removed: []diffLine{{1, "kind: X"}}},
+				{
+					oldPath: "old.md", newPath: "new.md",
+					removed: []diffLine{{2, "-- not a header"}},
+					added:   []diffLine{{2, "++ not a header either"}},
+				},
+			},
+		},
+		{
+			name: "pure rename has no hunks",
+			in: `diff --git a/a.go b/b.go
+similarity index 100%
+rename from a.go
+rename to b.go
+`,
+			want: []fileDiff{{oldPath: "a.go", newPath: "b.go"}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := parseDiff([]byte(tt.in)); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("parseDiff() =\n%#v\nwant\n%#v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestPairReformatted(t *testing.T) {
+	tests := []struct {
+		name        string
+		d           fileDiff
+		wantRemoved map[int]bool
+		wantAdded   map[int]bool
+	}{
+		{
+			name: "realigned struct fields pair up",
+			d: fileDiff{
+				removed: []diffLine{{1, "\tA  int"}, {2, "\tBB int"}},
+				added:   []diffLine{{1, "\tA   int"}, {2, "\tBB  int"}, {3, "\tCCC int"}},
+			},
+			wantRemoved: map[int]bool{0: true, 1: true},
+			wantAdded:   map[int]bool{0: true, 1: true},
+		},
+		{
+			name: "identical text is a move, not a reformat",
+			d: fileDiff{
+				removed: []diffLine{{1, "\tx()"}},
+				added:   []diffLine{{9, "\tx()"}},
+			},
+			wantRemoved: map[int]bool{},
+			wantAdded:   map[int]bool{},
+		},
+		{
+			name: "each added line pairs at most once",
+			d: fileDiff{
+				removed: []diffLine{{1, "\tx( )"}, {2, "\tx( )"}},
+				added:   []diffLine{{1, "\tx(  )"}},
+			},
+			wantRemoved: map[int]bool{0: true},
+			wantAdded:   map[int]bool{0: true},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := pairReformatted(tt.d)
+			if !reflect.DeepEqual(got.removed, tt.wantRemoved) || !reflect.DeepEqual(got.added, tt.wantAdded) {
+				t.Errorf("pairReformatted() = %v / %v, want %v / %v", got.removed, got.added, tt.wantRemoved, tt.wantAdded)
+			}
+		})
+	}
+}
+
+func TestGlobRegexp(t *testing.T) {
+	tests := []struct {
+		glob, path string
+		want       bool
+	}{
+		{"manifest-bundle.yaml", "manifest-bundle.yaml", true},
+		{"manifest-bundle.yaml", "x/manifest-bundle.yaml", false},
+		{"helm/*/tests/*.snap", "helm/op/tests/a.snap", true},
+		{"helm/*/tests/*.snap", "helm/op/tests/sub/a.snap", false},
+		{"helm/**/__snapshot__/*.snap", "helm/op/tests/agent/__snapshot__/a.snap", true},
+		{"**/zz_generated.deepcopy.go", "api/ngrok/v1/zz_generated.deepcopy.go", true},
+	}
+	for _, tt := range tests {
+		if got := globRegexp(tt.glob).MatchString(tt.path); got != tt.want {
+			t.Errorf("globRegexp(%q).Match(%q) = %v, want %v", tt.glob, tt.path, got, tt.want)
+		}
+	}
+}
+
+func TestParseBlame(t *testing.T) {
+	sha1 := "1111111111111111111111111111111111111111"
+	sha2 := "2222222222222222222222222222222222222222"
+	in := sha1 + " 1 1 2\nauthor x\nfilename f\n\tline one\n" +
+		sha1 + " 2 2\n\tline two\n" +
+		sha2 + " 5 3 1\nauthor y\nfilename f\n\tline three\n"
+	want := map[int]string{1: sha1, 2: sha1, 3: sha2}
+	if got := parseBlame([]byte(in)); !reflect.DeepEqual(got, want) {
+		t.Errorf("parseBlame() = %v, want %v", got, want)
+	}
+}
+
+func TestParseHunks(t *testing.T) {
+	in := `diff --git a/x b/x
+--- a/x
++++ b/x
+@@ -3,3 +3,3 @@ func f() {
+ a
+-b
++c
+ d
+`
+	got := parseHunks([]byte(in))
+	want := []bhunk{{
+		header: "@@ -3,3 +3,3 @@ func f() {",
+		lines: []bline{
+			{kind: ' ', text: "a", oldN: 3, newN: 3},
+			{kind: '-', text: "b", oldN: 4},
+			{kind: '+', text: "c", newN: 4},
+			{kind: ' ', text: "d", oldN: 5, newN: 5},
+		},
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("parseHunks() =\n%#v\nwant\n%#v", got, want)
+	}
+}
+
+func TestGoDecls(t *testing.T) {
+	src := `package p
+
+type R struct{}
+
+const (
+	A = 1
+	_ = 2
+)
+
+func (r *R) Sync() {}
+
+func (r R) Name() string { return "" }
+
+func Free() {}
+`
+	got := goDecls(src)
+	want := map[string]int{
+		"type R":         3,
+		"const A":        6,
+		"func (*R).Sync": 10,
+		"func (R).Name":  12,
+		"func Free":      14,
+	}
+	if len(got) != len(want) {
+		t.Fatalf("goDecls() = %v, want names %v", got, want)
+	}
+	for name, line := range want {
+		if got[name].line != line {
+			t.Errorf("goDecls()[%q].line = %d, want %d", name, got[name].line, line)
+		}
+	}
+	if goDecls("not go")["x"].line != 0 || len(goDecls("not go")) != 0 {
+		t.Errorf("goDecls on invalid source should be empty")
+	}
+}
+
+func TestRestoreText(t *testing.T) {
+	cfg := &config{Rewrites: []rewrite{
+		{From: `(ingress|ngrok)v1alpha1 "github.com/ngrok/ngrok-operator/api/(ingress|ngrok)/v1alpha1"`, To: `ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"`},
+		{From: `\b(ingress|ngrok)v1alpha1\.`, To: `ngrokv1.`},
+	}}
+	for i := range cfg.Rewrites {
+		cfg.Rewrites[i].re = regexp.MustCompile(cfg.Rewrites[i].From)
+	}
+	tests := []struct {
+		name string
+		src  string
+		pkg  string
+		want string
+	}{
+		{
+			name: "rewrites, sets the package, drops imports the rewrites made identical",
+			src: `package ingress
+
+import (
+	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
+	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
+)
+
+var _ = ingressv1alpha1.Domain{}
+var _ = ngrokv1alpha1.AgentEndpoint{}
+`,
+			pkg: "ngrok",
+			want: `package ngrok
+
+import (
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
+)
+
+var _ = ngrokv1.Domain{}
+var _ = ngrokv1.AgentEndpoint{}
+`,
+		},
+		{
+			name: "keeps the package when none is given",
+			src:  "package ingress\n",
+			want: "package ingress\n",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := restoreText(cfg, tt.src, tt.pkg); got != tt.want {
+				t.Errorf("restoreText() =\n%s\nwant\n%s", got, tt.want)
+			}
+		})
+	}
+}

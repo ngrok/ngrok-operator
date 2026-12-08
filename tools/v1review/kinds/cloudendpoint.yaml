@@ -1,0 +1,25 @@
+# K8SOP-364: remove CloudEndpoint (ngrok.k8s.ngrok.com/v1alpha1) support.
+kind: CloudEndpoint
+baseline: 2f557153 # 0.24 cut on main (#871)
+migrationCommits:
+  - 60a9193b # Move CloudEndpoint to ngrok.com/v1 (#930)
+markerTag: LEGACY-cloudendpoint-kind
+# #920 (remove CloudEndpoint traffic-policy passivity shims) landed before the
+# move and is kept. internal/cloudendpoint/{diff,resource,syncer}.go are new in #930.
+renames:
+  internal/controller/ngrok/cloudendpoint_conditions.go: internal/cloudendpoint/conditions.go
+  internal/controller/ngrok/cloudendpoint_conditions_test.go: internal/cloudendpoint/conditions_test.go
+rewrites:
+  # #886 moved to ngrok-api-go v9. Mechanical, so not worth a diff line.
+  - from: 'ngrok-api-go/v7'
+    to: 'ngrok-api-go/v9'
+  - from: '(ingress|ngrok)v1alpha1 "github.com/ngrok/ngrok-operator/api/(ingress|ngrok)/v1alpha1"'
+    to: 'ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"'
+  - from: '\b(ingress|ngrok)v1alpha1\.'
+    to: 'ngrokv1.'
+  - from: 'NgrokTrafficPolicy'
+    to: 'TrafficPolicy'
+owned:
+  - internal/controller/ngrok/cloudendpoint_controller.go
+generated:
+  - "**/zz_generated.deepcopy.go"

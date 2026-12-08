@@ -1,0 +1,22 @@
+# K8SOP-363: remove AgentEndpoint (ngrok.k8s.ngrok.com/v1alpha1) support.
+kind: AgentEndpoint
+baseline: 2f557153 # 0.24 cut on main (#871)
+migrationCommits:
+  - f1e45c8b # Move AgentEndpoint to ngrok.com/v1 (#929)
+markerTag: LEGACY-agentendpoint-kind
+# Same paths as 0.24. The *_migration, *_replicas and *_twin tests are new in #929.
+rewrites:
+  # #886 moved to ngrok-api-go v9. Mechanical, so not worth a diff line.
+  - from: 'ngrok-api-go/v7'
+    to: 'ngrok-api-go/v9'
+  - from: '(ingress|ngrok)v1alpha1 "github.com/ngrok/ngrok-operator/api/(ingress|ngrok)/v1alpha1"'
+    to: 'ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"'
+  - from: '\b(ingress|ngrok)v1alpha1\.'
+    to: 'ngrokv1.'
+  - from: 'NgrokTrafficPolicy'
+    to: 'TrafficPolicy'
+owned:
+  - internal/controller/agent/agent_endpoint_controller.go
+  - internal/controller/agent/agent_endpoint_conditions.go
+generated:
+  - "**/zz_generated.deepcopy.go"

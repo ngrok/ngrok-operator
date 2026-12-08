@@ -1,0 +1,23 @@
+# K8SOP-359: remove KubernetesOperator (ngrok.k8s.ngrok.com/v1alpha1) support.
+kind: KubernetesOperator
+baseline: 2f557153 # 0.24 cut on main (#871)
+migrationCommits:
+  - bc59c1ca # Move KubernetesOperator to ngrok.com/v1 (K8SOP-318) (#921)
+markerTag: LEGACY-kubernetesoperator-kind
+# Same paths as 0.24. kubernetesoperator_legacy.go and
+# internal/kubernetesoperator/lookup.go are new in #921.
+rewrites:
+  # #886 moved to ngrok-api-go v9. Mechanical, so not worth a diff line.
+  - from: 'ngrok-api-go/v7'
+    to: 'ngrok-api-go/v9'
+  - from: '(ingress|ngrok)v1alpha1 "github.com/ngrok/ngrok-operator/api/(ingress|ngrok)/v1alpha1"'
+    to: 'ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"'
+  - from: '\b(ingress|ngrok)v1alpha1\.'
+    to: 'ngrokv1.'
+  - from: 'NgrokTrafficPolicy'
+    to: 'TrafficPolicy'
+owned:
+  - internal/controller/ngrok/kubernetesoperator_controller.go
+  - internal/controller/ngrok/kubernetesoperator_conditions.go
+generated:
+  - "**/zz_generated.deepcopy.go"

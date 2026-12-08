@@ -1,0 +1,43 @@
+# K8SOP-362: remove NgrokTrafficPolicy (ngrok.k8s.ngrok.com/v1alpha1) support.
+kind: TrafficPolicy
+# 0.24 cut on main ("Cut 0.24 release: promote rc.2 to final (#871)").
+baseline: 2f557153
+migrationCommits:
+  - 5b2b4601 # Create TrafficPolicy CRD and add Deprecation tags to NgrokTrafficPolicy (#875)
+markerTag: LEGACY-trafficpolicy-kind
+renames:
+  internal/controller/ngrok/ngroktrafficpolicy_controller.go: internal/controller/ngrok/trafficpolicy_controller.go
+  internal/controller/ngrok/ngroktrafficpolicy_conditions.go: internal/controller/ngrok/trafficpolicy_conditions.go
+  internal/controller/ngrok/ngroktrafficpolicy_conditions_test.go: internal/controller/ngrok/trafficpolicy_conditions_test.go
+rewrites:
+  # #886 moved to ngrok-api-go v9. Mechanical, so not worth a diff line.
+  - from: 'ngrok-api-go/v7'
+    to: 'ngrok-api-go/v9'
+  - from: 'ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"'
+    to: 'ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"'
+  - from: 'ngrokv1alpha1\.NgrokTrafficPolicy'
+    to: 'ngrokv1.TrafficPolicy'
+  - from: 'groups=ngrok\.k8s\.ngrok\.com,resources=ngroktrafficpolicies'
+    to: 'groups=ngrok.com,resources=trafficpolicies'
+  # Inside identifiers too: GetNgrokTrafficPolicyV1, NewTestNgrokTrafficPolicy.
+  - from: 'NgrokTrafficPolicy'
+    to: 'TrafficPolicy'
+  - from: 'ngroktrafficpolicy'
+    to: 'trafficpolicy'
+  # Manifests and refs. Scoped to apiVersion and group fields; other kinds in
+  # this group are not part of this change.
+  - from: 'apiVersion: ngrok\.k8s\.ngrok\.com/v1alpha1'
+    to: 'apiVersion: ngrok.com/v1'
+  - from: '((?i:group): "?)ngrok\.k8s\.ngrok\.com'
+    to: '${1}ngrok.com'
+owned:
+  - internal/controller/ngrok/trafficpolicy_controller.go
+  - internal/controller/ngrok/trafficpolicy_conditions.go
+  - internal/controller/ngrok/trafficpolicy_conditions_test.go
+  - internal/trafficpolicy/indexer.go
+  - internal/trafficpolicy/manager.go
+generated:
+  - manifest-bundle.yaml
+  - config/rbac/role.yaml
+  - helm/ngrok-operator/tests/**/__snapshot__/*.snap
+  - "**/zz_generated.deepcopy.go"
