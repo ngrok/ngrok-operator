@@ -31,28 +31,45 @@ GitHub can't do the second one. Files moved folders (Domain and IPPolicy
 moved from `internal/controller/ingress` to `internal/controller/ngrok`, and
 conditions moved into `internal/<kind>`), and the kind renamed its types.
 
-## 1. Run the report
-
-Find the PR's base. Commits after `-base` count as "this PR". For a branch
-stacked on another branch (the sweeper, say), use the parent of the PR's first
-commit.
+## 0. Before anything else
 
 ```sh
 git fetch origin
+git merge-tree --write-tree --name-only origin/main origin/<branch>   # exit 0, or it lists conflicts
+```
+
+If the branch conflicts with main or sits well behind it, ask for a rebase
+(or do it, on the user's own branch) before generating reports. A stale base
+makes both tabs misleading. Main's newer work shows up as keepers "lost" on
+the branch, and the vs main diff includes reverts of it.
+
+Then start the slow checks so they run while you read. In a worktree on the
+branch, run `make test` in the background (several minutes). If the branch
+is pushed with a PR, CI runs the same suite (`gh pr checks <n> --watch`,
+`gh run view <id> --log-failed`).
+
+## 1. Run the report
+
+Find the PR's base. Commits after `-base` count as "this PR". For a branch
+stacked on another branch, use the parent of the PR's first commit.
+
+```sh
 BASE=origin/main   # or <first PR commit>^ when stacked
 go run ./tools/v1review baseline -config tools/v1review/kinds/<kind>.yaml \
-  -base $BASE -head origin/<branch> -o local/<kind>-review.html
+  -base $BASE -head origin/<branch> -o local/<kind>-review.html -json local/<kind>-review.json
 go run ./tools/v1review baseline -config tools/v1review/kinds/<kind>.yaml \
-  -base $BASE -head origin/<branch> -o local/<kind>-review.md
-go run ./tools/v1review baseline -config tools/v1review/kinds/<kind>.yaml \
-  -base origin/main -head origin/main -o local/<kind>-main.md
-git merge-tree --write-tree --name-only origin/main origin/<branch>   # conflicts make both tabs misleading, rebase first
+  -base origin/main -head origin/main -json local/<kind>-main.json
 open local/<kind>-review.html
 ```
 
-The HTML is for the user. It has collapsible files with tests collapsed,
-colour per bucket and the commit on each line. Read the Markdown yourself. The
-`main` report is the "before" picture for comparing keepers.
+The HTML is for the user. Read the JSON yourself. It holds, for vs 0.24, the
+per-bucket counts, the "by commit" table, each file's R, P and unattributed
+lines with their line numbers and commits, and the declarations only on one
+side. For vs main it holds every flagged line per file with its category and
+a `needsLook` count (docs and generated files are 0, they are read rather
+than counted). It also lists `legacyNamesInV1API`, the lines in
+`api/ngrok/v1` that still name the alpha kind. The `main` JSON is the
+"before" picture for comparing keepers.
 
 Buckets, per changed line:
 
@@ -69,8 +86,8 @@ Buckets, per changed line:
 Present findings in this order, and label every item with its group and the
 commit (PR number) it comes from.
 
-**A. Leftover dual-kind code (R).** Start from "Declarations the migration
-commit added that are still on the branch" and the R count per file. For each
+**A. Leftover dual-kind code (R).** Start from the `R` entries in each file's
+`onlyOnBranch` and the R count per file. For each
 item, decide:
 - *scaffolding to remove*: twin/pair types, `Resource`/`Pair`/`FromV1`
   wrappers and any other internal struct or interface around the v1 type
@@ -93,8 +110,8 @@ P hunk in code, decide which it is.
   and `updateStatusForWildcardCoverage`, both #923-style helpers rewritten
   under a new commit.
 
-**C. Keepers (O).** Compare the "By commit" O rows of the review report with
-the `main` report. A keeper commit that has lines on main but none (or far
+**C. Keepers (O).** Compare the O rows of `commits` in the review JSON with
+the `main` JSON. A keeper commit that has lines on main but none (or far
 fewer) on the branch may have been lost when the file was restored. Check each
 drop with `git show <sha>` and confirm the behaviour still exists. Keepers
 known per kind are in the `drop-alpha-kind` skill's inventory step.
@@ -108,29 +125,17 @@ lines, which would mean it touched another kind's twin code.
 
 ## 3. Review the diff against main
 
-Read the flagged lines in the **vs main** tab, group by group. To list them
-from the terminal:
+Go through `vsMain.files` with `needsLook > 0`, then skim the docs. Kind-owned
+files were reviewed through vs 0.24, so skim them here. Spend time on shared
+code and Helm.
 
-```sh
-python3 - local/<kind>-review.html <<'PY'
-import re, html, sys
-m = open(sys.argv[1]).read().split('id="pane-main"')[1]
-for f in re.finditer(r'id="m-[^"]*"[^>]*><summary><span class="path code">([^<]*)</span>(.*?)</details>', m, re.S):
-    rows = re.findall(r'<tr class="r (add|del)"[^>]*><td class="ln">(\d*)</td><td class="ln">(\d*)</td>.*?<td class="code">(.*?)</td></tr>', f.group(2))
-    if rows:
-        print("==", f.group(1))
-        for k, o, n, c in rows:
-            print(" ", "-" if k == "del" else "+", o or n, html.unescape(c)[:160])
-PY
-```
-
-Kind-owned files were reviewed through the vs 0.24 tab, so skim them here.
-Spend time on shared code and Helm. Each removed marker block should be
-exactly the alpha half, with nothing the v1 path still needs. A removed watch
-or seed on the alpha kind shows as "removes" a pre-migration commit (0.24 code
-on the old kind). Check the v1 watch next to it stays. For each user-facing
-behaviour change, read the caller to see what actually happens (an error that
-is logged and skipped can fail open).
+- Each removed marker block should be exactly the alpha half, with nothing
+  the v1 path still needs.
+- A removed watch, seed or scheme entry for the alpha kind should have its v1
+  counterpart next to it.
+- Helm roles must keep get, list, watch and patch on the legacy kind in the
+  api-manager role, where the finalizer sweeper runs. Agent and
+  bindings-forwarder rules can go.
 
 ## 4. Checks
 
@@ -152,21 +157,30 @@ still share them until their own cleanup. Also grep `api/ngrok/v1` doc
 comments for the alpha kind name. They become `kubectl explain` text and the
 `:!api` exclusion hides them.
 
-Check the branch still merges into main, and that user-facing breaks are in
-the 1.0 upgrade guide:
+`legacyNamesInV1API` in the JSON covers the `api/ngrok/v1` doc comments.
+Each hit is either fixed or deliberate (migration history).
+
+**Trace every user-facing rejection.** For each place the PR now rejects the
+alpha kind or group (ref validation, translators, webhooks), read the caller
+and write down what the user gets: a status condition, an event, a skipped
+path, a dropped filter. Flag anything that fails open, meaning the resource
+keeps serving with less policy than the user asked for. The TrafficPolicy
+cleanup found one this way. A rejected HTTPRoute ExtensionRef filter is logged
+and skipped, and the route serves without the policy.
+
+Check the 1.0 upgrade guide has a short entry for the kind:
 
 ```sh
-git merge-tree --write-tree --name-only origin/main origin/<branch>   # exit 0, or list conflicts
 git show origin/<branch>:docs/upgrading-to-1.0.md | grep -n <Kind>
 ```
 
-In a worktree on the branch:
+In a worktree on the branch (`make test` should already be running from
+step 0):
 
 ```sh
 make generate manifests manifest-bundle helm-update-snapshots && git status --short   # clean
 make lint
 make go-fix && git status --short   # clean
-make test
 ```
 
 Ask before running e2e (`make e2e-tests` needs a kind cluster and an ngrok
@@ -197,13 +211,15 @@ files:
 ```
 
 Add a `main:` section with the same shape (`synopsis`, `files`) for the vs
-main tab. Its line numbers are those of the diff against main. Notes support
+main tab. Its line numbers are those of the diff against main. Take line
+numbers from the JSON (`old` for a removed line, `new` for an added one). Notes support
 paragraphs, `- ` lists, `**bold**`, `` `code` `` and `#123`
 (linked to the PR).
 
 ```sh
 go run ./tools/v1review baseline -config tools/v1review/kinds/<kind>.yaml \
-  -base $BASE -head origin/<branch> -notes local/<kind>-notes.yaml -o local/<kind>-review.html
+  -base $BASE -head origin/<branch> -notes local/<kind>-notes.yaml \
+  -o local/<kind>-review.html -json local/<kind>-review.json
 open local/<kind>-review.html
 ```
 

@@ -185,6 +185,7 @@ func (r *report) classifyFile(g *git, cfg *config, corpus *baselineCorpus, blame
 		}
 		fr.lines = append(fr.lines, cl)
 	}
+	legacyRuns(fr.lines[:len(d.removed)])
 	same := corpus.files[cfg.baselinePath(d.newPath)]
 	for i, l := range d.added {
 		cl := classifiedLine{diffLine: l}
@@ -206,6 +207,43 @@ func (r *report) classifyFile(g *git, cfg *config, corpus *baselineCorpus, blame
 		fr.lines = append(fr.lines, cl)
 	}
 	return fr, nil
+}
+
+// maxLegacyRun bounds the removed runs legacyRuns relabels, so one alpha
+// reference cannot vouch for a large deletion.
+const maxLegacyRun = 12
+
+// legacyRuns relabels flagged lines in a short run of consecutive removed
+// lines that also removes an alpha reference. A removed watch, seed or
+// scheme entry for the alpha kind spans several lines, and only one of them
+// names the kind, e.g.
+//
+//	Watches(
+//		&ngrokv1alpha1.NgrokTrafficPolicy{},
+//		handler.EnqueueRequestsFromMapFunc(r.findServicesForTrafficPolicy),
+//	).
+func legacyRuns(removed []classifiedLine) {
+	for start := 0; start < len(removed); {
+		end := start + 1
+		for end < len(removed) && removed[end].n == removed[end-1].n+1 {
+			end++
+		}
+		run := removed[start:end]
+		hasRef := false
+		for _, l := range run {
+			if l.class == classLegacyRef {
+				hasRef = true
+			}
+		}
+		if hasRef && len(run) <= maxLegacyRun {
+			for i := range run {
+				if run[i].class == classFlagged {
+					run[i].class = classLegacyRef
+				}
+			}
+		}
+		start = end
+	}
 }
 
 type reformattedLines struct {

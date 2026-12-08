@@ -24,6 +24,19 @@ type mainFile struct {
 
 func (f *mainFile) flagged() int { return f.counts[classFlagged] }
 
+// prose reports whether the file is docs, whose lines are always new text
+// and are read rather than counted.
+func (f *mainFile) prose() bool { return f.category == "Docs and specs" }
+
+// needsLook is the number of flagged lines that count toward the review:
+// code, config and tests, not docs or generated files.
+func (f *mainFile) needsLook() int {
+	if f.prose() || f.generated {
+		return 0
+	}
+	return f.flagged()
+}
+
 // mainView is the PR's diff against its base (the "vs main" tab).
 type mainView struct {
 	base  string
@@ -213,8 +226,8 @@ func buildMainView(g *git, cfg *config, base, head string) (*mainView, error) {
 		if ci != cj {
 			return ci < cj
 		}
-		if files[i].flagged() != files[j].flagged() {
-			return files[i].flagged() > files[j].flagged()
+		if files[i].needsLook() != files[j].needsLook() {
+			return files[i].needsLook() > files[j].needsLook()
 		}
 		return files[i].path < files[j].path
 	})
@@ -275,16 +288,20 @@ func (r *baselineReport) writeMainTab(p func(string, ...any)) {
 	}
 
 	var tot [classFlagged + 1]int
-	added, gone := 0, 0
+	added, gone, look, prose := 0, 0, 0, 0
 	for _, f := range m.files {
 		for c, n := range f.counts {
 			tot[c] += n
 		}
 		added += f.added
 		gone += f.gone
+		look += f.needsLook()
+		if f.prose() {
+			prose += f.flagged()
+		}
 	}
-	p("<p><b>%d lines need a look</b>. Of %d removed and %d added lines across %d files: %d remove migration code, %d alpha refs, %d restore 0.24 (%d more from other 0.24 files), %d renames, %d gofmt.</p>\n",
-		tot[classFlagged], gone, added, len(m.files), tot[classMigration], tot[classLegacyRef], tot[classRestored], tot[classMoved], tot[classRenamed], tot[classReformatted])
+	p("<p><b>%d code lines need a look</b>, plus %d changed doc lines to read. Of %d removed and %d added lines across %d files: %d remove migration code, %d alpha refs, %d restore 0.24 (%d more from other 0.24 files), %d renames, %d gofmt.</p>\n",
+		look, prose, gone, added, len(m.files), tot[classMigration], tot[classLegacyRef], tot[classRestored], tot[classMoved], tot[classRenamed], tot[classReformatted])
 
 	bySHA := map[string]int{}
 	for _, f := range m.files {
@@ -340,14 +357,14 @@ func (r *baselineReport) writeMainTab(p func(string, ...any)) {
 	}
 	p("</table>\n")
 
-	p("<h2>Files</h2>\n<table class=\"files\"><tr><th>file</th><th>group</th><th>need a look</th><th>removed</th><th>added</th></tr>\n")
+	p("<h2>Files</h2>\n<table class=\"files\"><tr><th>file</th><th>group</th><th>code lines to check</th><th>removed</th><th>added</th></tr>\n")
 	for _, f := range m.files {
 		p("<tr><td><a href=\"#m-%s\"><code>%s</code></a></td><td>%s</td><td class=\"n\">%s</td><td class=\"n\">%d</td><td class=\"n\">%d</td></tr>\n",
-			anchorID(f.path), e(f.path), e(f.category), countCellP(f.flagged()), f.gone, f.added)
+			anchorID(f.path), e(f.path), e(f.category), countCellP(f.needsLook()), f.gone, f.added)
 	}
 	p("</table>\n")
 
-	p(`<div class="toolbar"><button onclick="setAll('details.file',true)">Expand all</button><button onclick="setAll('details.file',false)">Collapse all</button><button onclick="setAll('details.test',false)">Collapse tests and generated</button><button onclick="setAll('details.test',true)">Expand tests and generated</button></div>` + "\n")
+	p(`<div class="toolbar"><button onclick="setAll('details.file',true)">Expand all</button><button onclick="setAll('details.file',false)">Collapse all</button><button onclick="setAll('details.test',false)">Collapse tests, docs and generated</button><button onclick="setAll('details.test',true)">Expand tests, docs and generated</button></div>` + "\n")
 	group := ""
 	for _, f := range m.files {
 		if f.category != group {
@@ -368,8 +385,8 @@ func countCellP(n int) string {
 func (r *baselineReport) writeMainFile(p func(string, ...any), f *mainFile) {
 	e := html.EscapeString
 	fn := r.notes.mainFile(f.path)
-	test := f.category == "Tests and fixtures" || f.category == "Generated"
-	open := !test && f.flagged() > 0 || len(fn.Lines) > 0
+	test := f.category == "Tests and fixtures" || f.generated || f.prose()
+	open := !test && f.needsLook() > 0 || len(fn.Lines) > 0
 	cls := "file"
 	if test {
 		cls += " test"
@@ -384,8 +401,10 @@ func (r *baselineReport) writeMainFile(p func(string, ...any), f *mainFile) {
 	if fn.Summary != "" || len(fn.Lines) > 0 {
 		p(`<span class="chip" style="background:var(--note);border:1px solid var(--note-border)">%d notes</span>`, len(fn.Lines)+min(1, len(fn.Summary)))
 	}
-	if n := f.flagged(); n > 0 {
+	if n := f.needsLook(); n > 0 {
 		p(`<span class="chip r">%d need a look</span>`, n)
+	} else if f.prose() && f.flagged() > 0 {
+		p(`<span class="chip o">%d lines to read</span>`, f.flagged())
 	}
 	p(`<span class="muted">−%d +%d</span>`, f.gone, f.added)
 	p("</summary><div class=\"body\">\n")

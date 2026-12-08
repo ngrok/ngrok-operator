@@ -48,6 +48,19 @@ made the line differ, coloured by bucket and linked to its PR. Files are
 collapsible with tests collapsed, and folded runs expand on click. Any other
 path writes Markdown.
 
+The HTML report has two tabs. **vs 0.24** is described below. **vs main** is
+the PR's diff against its merge base, the one GitHub shows, with each line
+labelled as removing the kind's migration code (including whole
+`LEGACY ... BEGIN`/`END` blocks and short removed runs around an alpha
+reference), restoring 0.24, a rename, gofmt, or needing a look. Docs and
+generated files are listed but don't count toward "need a look".
+
+`-json <file>` writes the same findings for agents, in the same run. It holds
+the lines to review with their line numbers and commits, the declaration
+diffs, the per-commit table, the vs main flagged lines, and
+`legacyNamesInV1API` (lines in `api/ngrok/v1` that still name the alpha
+kind, which the diffs skip).
+
 `-notes <file>.yaml` adds a reviewer's synopsis at the top, a summary per
 file and comments under single lines. The review skill writes this file
 after reading the report. See the skill for the format.

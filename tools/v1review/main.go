@@ -22,6 +22,7 @@
 // Usage:
 //
 //	go run ./tools/v1review baseline -config tools/v1review/kinds/domain.yaml -head origin/<branch> -o local/domain-baseline.html [-push]
+//	go run ./tools/v1review baseline -config tools/v1review/kinds/domain.yaml -head origin/<branch> -o local/domain.html -json local/domain.json -notes local/domain-notes.yaml
 //	go run ./tools/v1review restore -config tools/v1review/kinds/ippolicy.yaml [-n]
 //	go run ./tools/v1review filter -config tools/v1review/kinds/trafficpolicy.yaml -base origin/main -head HEAD -o local/tp-review.md
 //
@@ -74,6 +75,7 @@ func runBaseline(args []string) error {
 		push       = fs.Bool("push", false, "push the synthetic review branch to origin and link the GitHub compare view")
 		showOther  = fs.Bool("show-other", false, "also print hunks whose differences all come from other post-0.24 commits")
 		notesPath  = fs.String("notes", "", "reviewer notes (synopsis, file summaries, line comments) to show in the report")
+		jsonPath   = fs.String("json", "", "also write the lines to review, for agents, as JSON to this path")
 	)
 	_ = fs.Parse(args)
 	if *configPath == "" {
@@ -95,7 +97,8 @@ func runBaseline(args []string) error {
 			return err
 		}
 	}
-	if strings.HasSuffix(*out, ".html") {
+	html := strings.HasSuffix(*out, ".html")
+	if html || *jsonPath != "" {
 		mb, err := g.run(nil, "merge-base", *prBase, *head)
 		if err != nil {
 			return err
@@ -103,6 +106,16 @@ func runBaseline(args []string) error {
 		if r.main, err = buildMainView(g, cfg, strings.TrimSpace(string(mb)), *head); err != nil {
 			return err
 		}
+	}
+	if *jsonPath != "" {
+		if err := writeOut(*jsonPath, r.writeJSON); err != nil {
+			return err
+		}
+		if *out == "" {
+			return nil
+		}
+	}
+	if html {
 		return writeOut(*out, r.writeHTML)
 	}
 	return writeOut(*out, r.write)

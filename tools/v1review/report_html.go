@@ -138,6 +138,13 @@ func (r *baselineReport) writeHTML(out io.Writer) error {
 	p("<p><b>%d migration-leftover lines</b>, %d from this PR, %d from other work since 0.24, %d from other kinds' migrations, %d moved within a file, across %d files.</p>\n",
 		tot[bucketResidue], tot[bucketPR], tot[bucketOther], tot[bucketSibling], tot[bucketMoved], len(r.files))
 
+	if len(r.legacy) > 0 {
+		p("<h2>Legacy names left in <code>api/ngrok/v1</code></h2>\n<p class=\"muted\">The diffs skip <code>api/</code>, and these lines become CRD descriptions that <code>kubectl explain</code> shows. Fix each one or confirm it is meant, such as migration history.</p><div class=\"decls\">\n")
+		for _, h := range r.legacy {
+			p("<div><code>%s:%d</code> <span class=\"chip r code\">%s</span></div>\n", e(h.Path), h.Line, e(h.Text))
+		}
+		p("</div>\n")
+	}
 	p("<h2>Where the differences come from</h2>\n")
 	p(`<p class="muted">Every changed line (moved lines aside) grouped by the commit that last touched it. Leftover and this-PR rows need review. Other-work rows are features and fixes since 0.24 that the branch should keep. Other-kind rows are another kind's dual-kind code that its own cleanup removes.</p>` + "\n")
 	p("<table class=\"files\"><tr><th>group</th><th>commit</th><th>lines</th><th>in code</th><th>files</th></tr>\n")

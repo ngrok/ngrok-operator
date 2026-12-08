@@ -48,8 +48,10 @@ interface") is migration scaffolding and counts as a migration commit.
 ## Rules
 
 - Work in a git worktree. Never switch branches in the main checkout.
-- Branch off `origin/main`. Branch off the sweeper branch (K8SOP-365) only when
-  the change needs it, for example to add a note to `docs/upgrading-to-1.0.md`.
+- Branch off a fresh `origin/main`, and rebase onto it again before every
+  report and before pushing. A stale base makes the review attribute main's
+  newer work to the wrong place (a keeper looks lost when the branch is only
+  behind).
 - Use the plain API types. Controllers and kind packages take and return
   `*ngrokv1.<Kind>` directly. Remove the internal structs and interfaces that
   wrap them (`Resource`, `Pair`, `FromV1`, the kind-agnostic syncer/diff
@@ -64,6 +66,18 @@ interface") is migration scaffolding and counts as a migration commit.
   "CRD removal (1.1)" items). TrafficPolicy keeps its alpha Go types and
   crd-access roles until 1.1. KubernetesOperator deletes its alpha Go types at
   1.0. The legacy CRDs themselves stay in the chart until 1.1 for every kind.
+- Don't extract helpers. Keepers go inside the 0.24 functions they belong to
+  (`create`, `update`, `delete`, `updateStatus`). Add a function only when a
+  keeper truly needs one and 0.24 has no place for it, and say why in the
+  commit. A helper the migration introduced (`pushSpec`,
+  `updateStatusForWildcardCoverage` on the Domain branch) must not come back
+  under a new name.
+- Keep the sweeper's RBAC. `internal/legacy` runs in api-manager and needs
+  get, list, watch and patch on every legacy kind until 1.1. When removing a
+  kind's legacy rules, keep (or add) that rule in the api-manager role. Rules
+  in the agent and bindings-forwarder roles can go, since those don't run the
+  sweeper. For Domain and KubernetesOperator this can mean moving a rule from
+  those roles to api-manager rather than deleting it.
 - Ask the user before dropping anything that looks like a fix, even if it
   blames to a migration commit.
 
@@ -75,6 +89,7 @@ Make one commit per step so the review can follow each one.
 
 ```sh
 git fetch origin
+git rebase origin/main      # on an existing branch
 go run ./tools/v1review baseline -config tools/v1review/kinds/<kind>.yaml \
   -base origin/main -head origin/main -o local/<kind>-main.md
 go run ./tools/v1review restore -n -config tools/v1review/kinds/<kind>.yaml
@@ -151,7 +166,10 @@ Otherwise make one commit that lists the keepers.
   restore the 0.24 single-kind wiring with v1 types.
 - Reject alpha refs. Wherever a spec can name a kind or group (TrafficPolicy
   refs, for example), the alpha name must fail validation or be ignored with a
-  condition. It must not resolve.
+  condition. It must not resolve. Read the caller to see what the user gets.
+  A rejection that is logged and skipped can fail open (HTTPRoute ExtensionRef
+  filters keep serving the route without the policy). Tell the user when it
+  does.
 
 ### 4. CRD and RBAC cleanup
 
@@ -160,29 +178,44 @@ Otherwise make one commit that lists the keepers.
   ```
   // +kubebuilder:metadata:annotations="helm.sh/resource-policy=keep"
   ```
-  The tool skips `api/`, so this one is easy to miss.
+  The tool's diffs skip `api/`, so this one is easy to miss. The report's
+  "Legacy names left in api/ngrok/v1" list catches it, along with field docs
+  that still name the alpha kind and become `kubectl explain` text.
   Then run `make manifests` so `helm/ngrok-crds/templates/ngrok.com_<plural>.yaml`
   drops `helm.sh/resource-policy: keep`. Add a line for the kind to
   `helm/ngrok-crds/CHANGELOG.md` only if the release skill will not pick it up.
 - Strip every `// +kubebuilder:rbac` marker from the kind's controller files.
   0.24 had none and nothing generates RBAC from them. RBAC is hand-managed in
   the Helm chart (`specs/rbac/`). Check the chart already grants what the v1
-  controller needs (`git grep -n '<plural>' helm/ngrok-operator/templates`).
+  controller needs (`git grep -n '<plural>' helm/ngrok-operator/templates`),
+  and that the sweeper rule above survives.
 
-### 5. Generate, lint, test
+### 5. Upgrade guide
+
+Add a short entry to `docs/upgrading-to-1.0.md` in the same PR (its
+maintainer comment asks for that). Usually one or two sentences are enough:
+1.0 no longer reconciles the alpha kind, so migrate on 0.25 first, with a
+link to the kind's section of the 0.25 guide. Say more only for a behaviour
+change users must act on, such as rejected references. The guide is reviewed
+as a whole before the tag is cut, so don't polish it here.
+
+### 6. Generate, lint, test
 
 ```sh
 make generate manifests manifest-bundle helm-update-snapshots
 make lint
 make go-fix        # must leave a clean diff
-make test
+make test          # several minutes: start it in the background, keep working
 ```
+
+Alternatively push the branch and let CI run the suite
+(`gh pr checks --watch`, then `gh run view <id> --log-failed` for failures).
 
 Use envtest suites for controller behaviour. The restored 0.24 tests are the
 baseline. Add tests for keepers only where 0.24 lacked them. Don't test
 reconcilers against a fake client.
 
-### 6. Review
+### 7. Review
 
 Hand off to the `review-drop-alpha-kind` skill. The target state is no R lines
 in code files except keepers the user agreed to. Every P line should be either
@@ -204,5 +237,11 @@ without a reason.
   and "only in 0.24" declaration lists show this directly.
 - No `+kubebuilder:rbac` markers remain in the kind's controller files, and no
   keep annotation remains on its CRD.
+- The api-manager role still grants get, list, watch and patch on the legacy
+  kind for the sweeper.
+- `docs/upgrading-to-1.0.md` has the kind's entry.
+- No function exists on the branch that neither 0.24 nor a keeper explains
+  (the review's "only on the branch" list, P items).
+- The branch is rebased on current `origin/main`.
 - `make lint`, `make go-fix` (clean) and `make test` pass.
 - The review report was shown to the user with every R and P group explained.

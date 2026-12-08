@@ -105,7 +105,8 @@ type baselineReport struct {
 	classify   func(sha string) bucket
 	repoURL    string
 	notes      *notes
-	main       *mainView           // the PR's diff against its base, for the HTML report
+	main       *mainView // the PR's diff against its base, for the HTML report
+	legacy     []legacyHit
 	lineNotes  map[string][]string // notes of the file being written, by lineKey
 	subjects   map[string]string
 	files      []*fileResult
@@ -182,6 +183,9 @@ func buildBaselineReport(g *git, cfg *config, prBase, head string, push bool) (*
 
 	r.classify = classify
 	r.repoURL = githubURL(g)
+	if r.legacy, err = legacyNames(g, cfg, r.headSHA); err != nil {
+		return nil, err
+	}
 
 	pairs, err := relevantPairs(g, cfg, r.baseSHA, prBase, r.headSHA)
 	if err != nil {
@@ -711,6 +715,14 @@ func (r *baselineReport) write(out io.Writer) error {
 		p(", %d ?", tot[bucketUnknown])
 	}
 	p(".\n\n")
+
+	if len(r.legacy) > 0 {
+		p("### Legacy names left in api/ngrok/v1\n\nThese become CRD descriptions. Fix each one or confirm it is meant (migration history, say).\n\n")
+		for _, h := range r.legacy {
+			p("- `%s:%d` %s\n", h.Path, h.Line, h.Text)
+		}
+		p("\n")
+	}
 
 	p("### By commit\n\n| bucket | commit | lines | in code | files |\n|---|---|---:|---:|---:|\n")
 	for _, cg := range r.commitGroups() {

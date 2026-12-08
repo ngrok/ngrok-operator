@@ -338,3 +338,53 @@ func TestClassifyFileMarkerBlock(t *testing.T) {
 		t.Errorf("classes = %v, want %v", got, want)
 	}
 }
+
+func TestLegacyRuns(t *testing.T) {
+	line := func(n int, c lineClass) classifiedLine {
+		return classifiedLine{n: n, removed: true, class: c}
+	}
+	tests := []struct {
+		name string
+		in   []classifiedLine
+		want []lineClass
+	}{
+		{
+			name: "a removed watch block around an alpha reference",
+			in:   []classifiedLine{line(10, classFlagged), line(11, classLegacyRef), line(12, classFlagged), line(13, classFlagged), line(20, classFlagged)},
+			want: []lineClass{classLegacyRef, classLegacyRef, classLegacyRef, classLegacyRef, classFlagged},
+		},
+		{
+			name: "a run longer than the cap stays flagged",
+			in: func() []classifiedLine {
+				var ls []classifiedLine
+				for n := 1; n <= maxLegacyRun+1; n++ {
+					c := classFlagged
+					if n == 1 {
+						c = classLegacyRef
+					}
+					ls = append(ls, line(n, c))
+				}
+				return ls
+			}(),
+			want: func() []lineClass {
+				cs := []lineClass{classLegacyRef}
+				for n := 2; n <= maxLegacyRun+1; n++ {
+					cs = append(cs, classFlagged)
+				}
+				return cs
+			}(),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			legacyRuns(tt.in)
+			var got []lineClass
+			for _, l := range tt.in {
+				got = append(got, l.class)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("classes = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
