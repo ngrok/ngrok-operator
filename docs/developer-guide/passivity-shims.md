@@ -206,7 +206,8 @@ Current sentinel tags:
   `ngrok.k8s.ngrok.com/v1alpha1 NgrokTrafficPolicy` →
   `ngrok.com/v1 TrafficPolicy`. Covers both the kind change and the group
   move, since we fold them into a single dual-CRD migration rather than
-  paying two dual-read cycles.
+  paying two dual-read cycles. Controller code removed in 1.0 (K8SOP-362).
+  The API type, CRD and crd-access roles go in 1.1.
 - `LEGACY-kubernetesoperator-kind` — CRD **kind and group** move for an
   operator-written kind: `ngrok.k8s.ngrok.com/v1alpha1 KubernetesOperator` →
   `ngrok.com/v1 KubernetesOperator`. Unlike `LEGACY-trafficpolicy-kind`, users
@@ -600,57 +601,28 @@ concept during the migration window and let the controller resolve either.
     aggregation templates are tagged for whole-file deletion; the
     `trafficpolicy-editor.yaml` / `trafficpolicy-viewer.yaml` siblings
     replace them.
-- **R-cleanup:** `git grep 'LEGACY-trafficpolicy-kind'` and sweep:
-  - Delete `api/ngrok/v1alpha1/ngroktrafficpolicy_types.go` (regen
-    `zz_generated.deepcopy.go` drops the `NgrokTrafficPolicy*` method
-    set), the two entries in `groupversion_info.go::addKnownTypes`.
-  - `internal/controller/ngrok/trafficpolicy_controller.go`: delete the
-    `NgrokTrafficPolicyReconciler` alias and the `ngrokv1alpha1` import;
-    the generic `PolicyReconciler` and the canonical alias stay untouched.
-    Delete the matching setup block in `cmd/api-manager.go`.
-  - `internal/trafficpolicy/resource.go`: drop the `NgrokTrafficPolicy`
-    compile-time assertion. The interface and constraint stay.
-  - `internal/controller/ngrok/trafficpolicy_conditions_test.go`: drop the
-    legacy entry from `trafficPolicyKinds` and the legacy
-    `reconcile.Reconciler` assertion. The tables keep working with one kind.
-  - `internal/store/cachestores.go`: drop the `NgrokTrafficPolicyV1`
-    field, its initializer, and the `*ngrokv1alpha1.NgrokTrafficPolicy`
-    dispatch cases in Get/Add/Delete.
-  - `internal/store/store.go`: drop `GetNgrokTrafficPolicyV1`, drop the
-    `LegacyKind` field on `TrafficPolicyLookup`, and collapse
-    `ResolveTrafficPolicy` to a bare `GetTrafficPolicyV1` call.
-  - `internal/trafficpolicy/manager.go`: delete the fallback block in
-    `resolveRef`, `warnDeprecatedAPIGroup`, `EventDeprecatedAPIGroup`,
-    and inline `marshalTrafficPolicy` back into the canonical branch.
-  - `pkg/managerdriver`: drop the `NgrokTrafficPolicy` case in
-    `handleExtensionRef` and the LegacyKind log branch; drop the
-    `NgrokTrafficPolicy` case in `listObjectsForType` and the Seed
-    entry; narrow the kind/group acceptance in
-    `translate_ingresses.go` and `translate_gatewayapi.go`; collapse
-    the `owningKind` LegacyKind branch.
-  - Endpoint controllers: delete the legacy `Watches` calls; narrow the
-    mapper type switches to `*ngrokv1.TrafficPolicy` only.
-  - Helm: delete
-    `helm/ngrok-crds/templates/ngrok.k8s.ngrok.com_ngroktrafficpolicies.yaml`,
-    the two `ngroktrafficpolicy-{editor,viewer}.yaml` templates, and the
-    tagged rule blocks in `api-manager/role.yaml` and `agent/role.yaml`.
-    Drop the two `ngroktrafficpolicy-*` entries and the deprecated-kind case
-    from `tests/rbac/crd-access_test.yaml`, then
-    `make helm-update-snapshots` and regenerate `manifest-bundle.yaml`.
-    Note the CRD manifest is controller-gen output, so it carries no
-    sentinel of its own — deleting `ngroktrafficpolicy_types.go` is what
-    stops it being emitted.
-  - Tests: delete `internal/testutils::NewTestNgrokTrafficPolicy` and the
-    legacy-kind fixtures
-    `pkg/managerdriver/testdata/translator/ingress-trafficpolicy-mixed-kind.yaml`
-    and `gwapi-trafficpolicy-annotation.yaml`; narrow
-    `TranslatorTestCase.Input.TrafficPolicies` back to
-    `[]*ngrokv1.TrafficPolicy` and drop the type switch in
-    `loadTranslatorTestCase`; drop the legacy specs in
-    `driver_test.go`'s "dual-kind extensionRef resolution" context.
-  - `.golangci.yml`: delete the `SA1019 ... NgrokTrafficPolicy is
-    deprecated` exclusion rule.
-  - `PROJECT`: delete the legacy scaffold entry.
+- **Controller cleanup (1.0, K8SOP-362):** removed every
+  `NgrokTrafficPolicy` read path outside `api/`. The kind-owned files
+  (`trafficpolicy_controller.go`, `trafficpolicy_conditions.go`,
+  `internal/trafficpolicy/{indexer,manager}.go`) were restored from the 0.24
+  cut and renamed to `ngrok.com/v1`, so the generic `PolicyReconciler`, the
+  `TrafficPolicyResource` interface (`resource.go`) and `LookupPolicy` are
+  gone. The store keeps only `GetTrafficPolicyV1`, without
+  `ResolveTrafficPolicy` or `TrafficPolicyLookup`. Ingress backend `resource`
+  refs and HTTPRoute `ExtensionRef` filters accept only kind `TrafficPolicy`
+  in group `ngrok.com`. The old kind and group are rejected with an error
+  that names the new ones, not aliased. The legacy rule blocks in the agent
+  and api-manager roles, the `SA1019` lint exclusion and the `PROJECT` entry
+  are deleted. `EventDeprecatedAPIGroup` stays in `internal/trafficpolicy`
+  because the Domain, AgentEndpoint and CloudEndpoint twin reconcilers still
+  emit it.
+- **CRD removal (1.1, K8SOP-354):** delete
+  `api/ngrok/v1alpha1/ngroktrafficpolicy_types.go` and its
+  `groupversion_info.go` entries, the generated
+  `ngrok.k8s.ngrok.com_ngroktrafficpolicies.yaml` CRD, the
+  `ngroktrafficpolicy-{editor,viewer}.yaml` crd-access templates and their
+  entries in `tests/rbac/crd-access_test.yaml`. These are the remaining
+  `LEGACY-trafficpolicy-kind` hits after 1.0.
 
 #### Why we don't shortcut the TrafficPolicy kind + group migration
 

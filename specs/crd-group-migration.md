@@ -59,7 +59,7 @@ release that serves both kinds while users re-stamp manifests.
 
 | Kind | Legacy group | Created by | Remote state | Notes |
 |------|--------------|------------|--------------|-------|
-| TrafficPolicy (was NgrokTrafficPolicy) | `ngrok.k8s.ngrok.com` | User | None | Done (#875). Different plural, so no twin key collision. |
+| TrafficPolicy (was NgrokTrafficPolicy) | `ngrok.k8s.ngrok.com` | User | None | Done (#875). Controllers are v1-only in 1.0 (K8SOP-362). Different plural, so no twin key collision. |
 | KubernetesOperator | `ngrok.k8s.ngrok.com` | Operator | KO registration | Operator-only. No user action. |
 | IPPolicy | `ingress.k8s.ngrok.com` | User | IP policy + rules | Traffic policies reference the `ipp_...` ID directly. The ID must survive through 1.0; never auto-create a replacement. |
 | Domain | `ingress.k8s.ngrok.com` | User and operator (`ensureDomains`) | Reserved domain | Re-reserving finds the existing domain, so duplicates are harmless. |
@@ -211,6 +211,13 @@ between kinds must be listed under [Exceptions](#exceptions).
   upgrading, so 1.0 never reads a legacy object's ID. A v1 object created on
   1.0 gets a new ngrok resource (a Domain finds its reservation by hostname).
   The drainer drops its legacy entries for the same reason.
+- **Legacy kind names in references are rejected.** Ingress backend
+  `resource` refs and HTTPRoute `ExtensionRef` filters that name kind
+  `NgrokTrafficPolicy` or group `ngrok.k8s.ngrok.com` fail with an error that
+  names kind `TrafficPolicy` in group `ngrok.com`. They are not aliased to the
+  v1 kind, because nothing outside the sweeper reads the legacy groups in 1.0.
+  The 0.25 and 1.0 upgrade guides tell users to update these references
+  before upgrading.
 - **Legacy finalizer sweeper** (`internal/legacy`, K8SOP-365). One
   kind-agnostic controller per legacy GVK in api-manager:
   - Watches each legacy GVK as `PartialObjectMetadata` (metadata only), so no
