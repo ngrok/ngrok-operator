@@ -125,12 +125,12 @@ What this means for you:
 - **Deleting a legacy object never deletes its ngrok resource.** With a v1
   twin, the twin keeps managing it. Without one, the ngrok resource is left in
   your account, unmanaged.
-- **Migrate a missed object the same way as on 0.25:** apply the v1 twin,
-  wait for it to hold the legacy ID, then delete the legacy object. If you
-  already deleted the legacy object, re-creating it as `ngrok.com/v1` works for
-  a Domain, which finds its reservation by hostname. For a CloudEndpoint or an
-  IPPolicy it creates a new ngrok resource; delete the old one in the ngrok
+- **A missed object can't be migrated on 1.0.** 1.0 never reads a legacy
+  object's ID, so a v1 object created on 1.0 gets a new ngrok resource. That
+  works for a Domain, which finds its reservation by hostname. For a
+  CloudEndpoint or an IPPolicy, delete the old resource in the ngrok
   dashboard or with the ngrok API, and update anything that referenced its ID.
+  To keep the ID, roll back to 0.25 and migrate there.
 - **Other finalizers are left alone.** Only the two ngrok keys are removed.
 - **`BoundEndpoint` and `BindingConfiguration` are not affected.** They have no
   `ngrok.com/v1` version and stay until bindings is removed.

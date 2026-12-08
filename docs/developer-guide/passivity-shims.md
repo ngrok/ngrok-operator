@@ -488,6 +488,24 @@ this two-release pattern: relax CEL to accept coexistence, dual-read,
 emit `DeprecatedField` events, normalize in-memory only, sentinel-tag
 every legacy-only code path.
 
+## 1.0 decisions for the CRD moves
+
+The per-kind sections below were written before the 1.0 cleanup started.
+Where their R2 items disagree, these decisions (2026-12) win, and each kind's
+cleanup PR corrects its own section:
+
+- No late ID adoption. Users migrate on 0.25 before upgrading.
+- The alpha Go types, scheme registration, `PROJECT` entries and legacy CRDs
+  stay until 1.1 for every kind.
+- The drainer drops its legacy entries at 1.0.
+- The api-manager role keeps `list`, `watch` and `patch` on each legacy kind
+  for the finalizer sweeper. KubernetesOperator also keeps api-manager's
+  legacy cache entry, which the sweeper needs to see the release namespace.
+- Leftover legacy objects, operator-generated ones included, go inert and
+  disappear with their CRDs in 1.1.
+
+The `drop-alpha-kind` skill (`.agents/skills/`) has the full list.
+
 ## Per-shim catalog: TrafficPolicy CRD kind + group rename
 
 This is the pattern for renaming a CRD **kind** or moving it between API
