@@ -8,9 +8,7 @@ import (
 
 	"github.com/go-logr/logr"
 	"github.com/ngrok/ngrok-api-go/v9"
-	commonv1alpha1 "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/controller"
 	"github.com/ngrok/ngrok-operator/internal/mocks/nmockapi"
 	"github.com/stretchr/testify/assert"
@@ -37,7 +35,7 @@ func TestCalculateFeaturesEnabled(t *testing.T) {
 			in: &ngrokv1.KubernetesOperator{
 				Spec: ngrokv1.KubernetesOperatorSpec{},
 			},
-			expected: nil,
+			expected: []string{},
 		},
 		{
 			name: "all features enabled",
@@ -142,13 +140,14 @@ func TestUpdateStatus_Conditions(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			scheme := runtime.NewScheme()
-			require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
 			require.NoError(t, ngrokv1.AddToScheme(scheme))
 
 			ko := &ngrokv1.KubernetesOperator{
-				Name:       "ko",
-				Namespace:  "test-ns",
-				Generation: 2,
+				ObjectMeta: metav1.ObjectMeta{
+					Name:       "ko",
+					Namespace:  "test-ns",
+					Generation: 2,
+				},
 			}
 
 			fakeClient := fake.NewClientBuilder().
@@ -193,7 +192,7 @@ func TestUpdateStatus_Conditions(t *testing.T) {
 
 			if tt.ngrokKo != nil {
 				assert.Equal(t, tt.ngrokKo.ID, ko.Status.ID)
-				assert.Equal(t, tt.ngrokKo.EnabledFeatures, ko.Status.EnabledFeatures)
+				assert.Equal(t, tt.ngrokKo.EnabledFeatures, []string(ko.Status.EnabledFeatures))
 			}
 		})
 	}
@@ -201,13 +200,14 @@ func TestUpdateStatus_Conditions(t *testing.T) {
 
 func TestUpdate_ExistingOperatorConfigurationFailureRemainsRegistered(t *testing.T) {
 	scheme := runtime.NewScheme()
-	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1.AddToScheme(scheme))
 
 	ko := &ngrokv1.KubernetesOperator{
-		Name:       "ko",
-		Namespace:  "test-ns",
-		Generation: 2,
+		ObjectMeta: metav1.ObjectMeta{
+			Name:       "ko",
+			Namespace:  "test-ns",
+			Generation: 2,
+		},
 		Spec: ngrokv1.KubernetesOperatorSpec{
 			EnabledFeatures: []string{ngrokv1.KubernetesOperatorFeatureBindings},
 		},
@@ -249,9 +249,11 @@ func TestUpdate_ExistingOperatorConfigurationFailureRemainsRegistered(t *testing
 func TestKubernetesOperatorReconcilePredicate(t *testing.T) {
 	now := metav1.Now()
 	base := &ngrokv1.KubernetesOperator{
-		Name:       "ko",
-		Namespace:  "test-ns",
-		Generation: 1,
+		ObjectMeta: metav1.ObjectMeta{
+			Name:       "ko",
+			Namespace:  "test-ns",
+			Generation: 1,
+		},
 	}
 
 	tests := []struct {
@@ -390,13 +392,14 @@ func TestBindingCertRenewalState(t *testing.T) {
 func TestInvalidateTLSSecretCSR(t *testing.T) {
 	scheme := runtime.NewScheme()
 	assert.NoError(t, v1.AddToScheme(scheme))
-	assert.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
 	assert.NoError(t, ngrokv1.AddToScheme(scheme))
 
 	secret := &v1.Secret{
-		Name:      "tls-secret",
-		Namespace: "test-ns",
-		Type:      v1.SecretTypeTLS,
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "tls-secret",
+			Namespace: "test-ns",
+		},
+		Type: v1.SecretTypeTLS,
 		Data: map[string][]byte{
 			"tls.key": []byte("key"),
 			"tls.crt": []byte("cert"),
@@ -409,8 +412,10 @@ func TestInvalidateTLSSecretCSR(t *testing.T) {
 	}
 
 	ko := &ngrokv1.KubernetesOperator{
-		Name:      "ko",
-		Namespace: "test-ns",
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "ko",
+			Namespace: "test-ns",
+		},
 		Spec: ngrokv1.KubernetesOperatorSpec{
 			Binding: &ngrokv1.KubernetesOperatorBinding{
 				TlsSecretName: "tls-secret",
@@ -434,13 +439,14 @@ func TestReconcileBindingCertRenewalRequeueAfter(t *testing.T) {
 
 	scheme := runtime.NewScheme()
 	assert.NoError(t, v1.AddToScheme(scheme))
-	assert.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
 	assert.NoError(t, ngrokv1.AddToScheme(scheme))
 
 	secret := &v1.Secret{
-		Name:      "tls-secret",
-		Namespace: "test-ns",
-		Type:      v1.SecretTypeTLS,
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "tls-secret",
+			Namespace: "test-ns",
+		},
+		Type: v1.SecretTypeTLS,
 		Data: map[string][]byte{
 			"tls.key": []byte("key"),
 			"tls.crt": []byte("cert"),
@@ -466,8 +472,10 @@ func TestReconcileBindingCertRenewalRequeueAfter(t *testing.T) {
 	}
 
 	ko := &ngrokv1.KubernetesOperator{
-		Name:      "ko",
-		Namespace: "test-ns",
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "ko",
+			Namespace: "test-ns",
+		},
 		Spec: ngrokv1.KubernetesOperatorSpec{
 			EnabledFeatures: []string{ngrokv1.KubernetesOperatorFeatureBindings},
 			Binding: &ngrokv1.KubernetesOperatorBinding{
@@ -491,13 +499,14 @@ func TestReconcileBindingCertRenewalInvalidatesCSR(t *testing.T) {
 
 	scheme := runtime.NewScheme()
 	assert.NoError(t, v1.AddToScheme(scheme))
-	assert.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
 	assert.NoError(t, ngrokv1.AddToScheme(scheme))
 
 	secret := &v1.Secret{
-		Name:      "tls-secret",
-		Namespace: "test-ns",
-		Type:      v1.SecretTypeTLS,
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "tls-secret",
+			Namespace: "test-ns",
+		},
+		Type: v1.SecretTypeTLS,
 		Data: map[string][]byte{
 			"tls.key": []byte("key"),
 			"tls.crt": []byte("cert"),
@@ -524,8 +533,10 @@ func TestReconcileBindingCertRenewalInvalidatesCSR(t *testing.T) {
 	}
 
 	ko := &ngrokv1.KubernetesOperator{
-		Name:      "ko",
-		Namespace: "test-ns",
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "ko",
+			Namespace: "test-ns",
+		},
 		Spec: ngrokv1.KubernetesOperatorSpec{
 			EnabledFeatures: []string{ngrokv1.KubernetesOperatorFeatureBindings},
 			Binding: &ngrokv1.KubernetesOperatorBinding{
@@ -544,11 +555,4 @@ func TestReconcileBindingCertRenewalInvalidatesCSR(t *testing.T) {
 	updated := &v1.Secret{}
 	assert.NoError(t, fakeClient.Get(context.Background(), client.ObjectKey{Namespace: "test-ns", Name: "tls-secret"}, updated))
 	assert.NotContains(t, updated.Data, "tls.csr")
-}
-
-func TestMergeMetadataAddsNamespaceUID(t *testing.T) {
-	apiMetadata := commonv1alpha1.MetadataAPIString(commonv1alpha1.MetadataFromMap(map[string]string{"owned-by": "ngrok-operator"}))
-	merged, err := mergeMetadata(apiMetadata, "ns-uid")
-	require.NoError(t, err)
-	assert.JSONEq(t, `{"owned-by":"ngrok-operator","namespace.uid":"ns-uid"}`, merged)
 }

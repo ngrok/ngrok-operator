@@ -41,24 +41,21 @@ import (
 	v1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
-	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
-	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
 	"github.com/go-logr/logr"
 	"github.com/ngrok/ngrok-api-go/v9"
 	commonv1alpha1 "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/controller"
 	"github.com/ngrok/ngrok-operator/internal/drain"
 	"github.com/ngrok/ngrok-operator/internal/ngrokapi"
-	"github.com/ngrok/ngrok-operator/internal/util"
 )
 
 var featureMap = map[string]string{
@@ -80,10 +77,6 @@ type KubernetesOperatorReconciler struct {
 	client.Client
 	Scheme     *runtime.Scheme
 	controller *controller.BaseController[*ngrokv1.KubernetesOperator]
-
-	// APIReader reads uncached, so decisions that gate a drain never act on a
-	// stale cache.
-	APIReader client.Reader
 
 	Log            logr.Logger
 	Recorder       events.EventRecorder
@@ -133,16 +126,12 @@ func (r *KubernetesOperatorReconciler) SetupWithManager(mgr ctrl.Manager) error 
 	})
 
 	return ctrl.NewControllerManagedBy(mgr).
-		For(&ngrokv1.KubernetesOperator{}, builder.WithPredicates(
-			ownKOPredicate,
-			kubernetesOperatorReconcilePredicate(),
-		)).
-		// LEGACY-kubernetesoperator-kind: drop this Watches at cleanup. Legacy
-		// events, its deletion included, enqueue the same namespace/name key
-		// as the v1 object, so one reconcile handles both halves of the pair.
-		Watches(&ngrokv1alpha1.KubernetesOperator{},
-			handler.EnqueueRequestsFromMapFunc(legacyKubernetesOperatorToRequest),
-			builder.WithPredicates(ownKOPredicate),
+		For(&ngrokv1.KubernetesOperator{}).
+		WithEventFilter(
+			predicate.And(
+				ownKOPredicate,
+				kubernetesOperatorReconcilePredicate(),
+			),
 		).
 		Complete(r)
 }
@@ -170,19 +159,6 @@ func (r *KubernetesOperatorReconciler) Reconcile(ctx context.Context, req ctrl.R
 		return res, client.IgnoreNotFound(err)
 	}
 
-	// LEGACY-kubernetesoperator-kind: BEGIN — drop at cleanup. Runs after the
-	// v1 object has adopted its ID, and never while it is being deleted.
-	if ko.DeletionTimestamp.IsZero() {
-		legacyRes, err := r.reconcileLegacy(ctx, ko)
-		if err != nil {
-			return ctrl.Result{}, err
-		}
-		if legacyRes.RequeueAfter > 0 {
-			return legacyRes, nil
-		}
-	}
-	// LEGACY-kubernetesoperator-kind: END
-
 	renewalRes, err := r.reconcileBindingCertRenewal(ctx, ko, time.Now())
 	if err != nil {
 		return ctrl.Result{}, err
@@ -197,18 +173,9 @@ func (r *KubernetesOperatorReconciler) Reconcile(ctx context.Context, req ctrl.R
 
 func (r *KubernetesOperatorReconciler) create(ctx context.Context, ko *ngrokv1.KubernetesOperator) (err error) {
 	var k8sOp *ngrok.KubernetesOperator
-	// LEGACY-kubernetesoperator-kind: BEGIN — drop at cleanup, leaving only
-	// findExisting.
-	k8sOp, err = r.legacyTwinRegistration(ctx, ko)
+	k8sOp, err = r.findExisting(ctx, ko)
 	if err != nil {
 		return r.updateStatus(ctx, ko, nil, err)
-	}
-	// LEGACY-kubernetesoperator-kind: END
-	if k8sOp == nil {
-		k8sOp, err = r.findExisting(ctx, ko)
-		if err != nil {
-			return r.updateStatus(ctx, ko, nil, err)
-		}
 	}
 
 	// Already exists, so update the status to match the existing KubernetesOperator
@@ -249,7 +216,7 @@ func (r *KubernetesOperatorReconciler) create(ctx context.Context, ko *ngrokv1.K
 		}
 
 		createParams.Binding = &ngrok.KubernetesOperatorBindingCreate{
-			EndpointSelectors: util.NilIfEmpty(ko.Spec.Binding.EndpointSelectors),
+			EndpointSelectors: ko.Spec.Binding.EndpointSelectors,
 			CSR:               string(tlsSecret.Data["tls.csr"]),
 		}
 	}
@@ -281,19 +248,6 @@ func (r *KubernetesOperatorReconciler) update(ctx context.Context, ko *ngrokv1.K
 
 func (r *KubernetesOperatorReconciler) delete(ctx context.Context, ko *ngrokv1.KubernetesOperator) error {
 	log := ctrl.LoggerFrom(ctx)
-
-	// LEGACY-kubernetesoperator-kind: BEGIN — drop at cleanup.
-	skipDrain, err := r.shouldSkipDrain(ctx, ko)
-	if err != nil {
-		return err
-	}
-	if skipDrain {
-		log.Info("legacy KubernetesOperator still present, skipping drain and ngrok API deletion")
-		r.Recorder.Eventf(ko, nil, v1.EventTypeWarning, ReasonLegacyTwinSkippedDrain, "Delete",
-			"The legacy ngrok.k8s.ngrok.com/v1alpha1 KubernetesOperator still exists; skipped the drain and left the ngrok KubernetesOperator and managed resources in place")
-		return nil
-	}
-	// LEGACY-kubernetesoperator-kind: END
 
 	// Step 1: Initiate drain if it is neither in progress nor already complete.
 	if !meta.IsStatusConditionTrue(ko.Status.Conditions, ngrokv1.KubernetesOperatorConditionDraining) &&
@@ -362,7 +316,8 @@ func (r *KubernetesOperatorReconciler) updateStatus(ctx context.Context, ko *ngr
 	if err != nil {
 		errMessage = err.Error()
 
-		if ngrokErr, ok := errors.AsType[*ngrok.Error](err); ok {
+		var ngrokErr *ngrok.Error
+		if errors.As(err, &ngrokErr) {
 			if ngrokErr.Msg != "" {
 				errMessage = ngrokErr.Msg
 			}
@@ -448,7 +403,7 @@ func (r *KubernetesOperatorReconciler) _update(ctx context.Context, ko *ngrokv1.
 		}
 
 		updateParams.Binding = &ngrok.KubernetesOperatorBindingUpdate{
-			EndpointSelectors: util.NilIfEmpty(ko.Spec.Binding.EndpointSelectors),
+			EndpointSelectors: ko.Spec.Binding.EndpointSelectors,
 			CSR:               new(string(tlsSecret.Data["tls.csr"])),
 		}
 	}
@@ -524,7 +479,7 @@ func (r *KubernetesOperatorReconciler) findExisting(ctx context.Context, ko *ngr
 }
 
 func calculateFeaturesEnabled(ko *ngrokv1.KubernetesOperator) []string {
-	var features []string
+	features := []string{}
 
 	for _, f := range ko.Spec.EnabledFeatures {
 		if v, ok := featureMap[f]; ok {
@@ -575,9 +530,11 @@ func (r *KubernetesOperatorReconciler) findOrCreateTLSSecret(ctx context.Context
 	}
 
 	secret = &v1.Secret{
-		Name:      ko.Spec.Binding.TlsSecretName,
-		Namespace: r.K8sOpNamespace,
-		Type:      v1.SecretTypeTLS,
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      ko.Spec.Binding.TlsSecretName,
+			Namespace: r.K8sOpNamespace,
+		},
+		Type: v1.SecretTypeTLS,
 	}
 
 	_, err = controllerutil.CreateOrUpdate(ctx, r.Client, secret, func() error {
@@ -679,15 +636,14 @@ func (r *KubernetesOperatorReconciler) bindingCertRenewalWindow() time.Duration 
 // This is done to see if we can adopt an existing KubernetesOperator in the ngrok API going forward.
 // If there are any errors, the original metadata is returned.
 func (r *KubernetesOperatorReconciler) tryMergeMetadata(ctx context.Context, ko *ngrokv1.KubernetesOperator) string {
-	apiMetadata := commonv1alpha1.MetadataAPIString(commonv1alpha1.MetadataFromMap(ko.Spec.Metadata))
 	namespaceUID, err := getNamespaceUID(ctx, r.Client, ko.GetNamespace())
 	if err != nil {
-		return apiMetadata
+		return commonv1alpha1.MetadataAPIString(ko.Spec.Metadata)
 	}
 
-	metadata, err := mergeMetadata(apiMetadata, namespaceUID)
+	metadata, err := mergeMetadata(commonv1alpha1.MetadataAPIString(ko.Spec.Metadata), namespaceUID)
 	if err != nil {
-		return apiMetadata
+		return commonv1alpha1.MetadataAPIString(ko.Spec.Metadata)
 	}
 
 	return metadata

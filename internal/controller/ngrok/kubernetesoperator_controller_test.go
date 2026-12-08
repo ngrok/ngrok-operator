@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/ngrok/ngrok-api-go/v9"
+	commonv1alpha1 "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/mocks/nmockapi"
 	"github.com/ngrok/ngrok-operator/internal/testutils"
 	"github.com/ngrok/ngrok-operator/internal/util"
@@ -16,7 +16,6 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
@@ -37,26 +36,20 @@ var _ = Describe("KubernetesOperator Controller", Ordered, func() {
 
 	// forceDeleteKO removes the finalizer and deletes the KubernetesOperator to
 	// avoid triggering the drain workflow during test cleanup.
-	//
-	// The reconciler may still be writing to the KO when cleanup runs (some
-	// specs leave it terminating), so the finalizer removal re-reads and
-	// retries on conflict, and treats the KO disappearing as done.
 	forceDeleteKO := func(ctx context.Context) {
-		key := client.ObjectKey{Namespace: controllerNamespace, Name: k8sOpName}
 		ko := &ngrokv1.KubernetesOperator{}
-		err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
-			if err := k8sClient.Get(ctx, key, ko); err != nil {
-				return err
-			}
-			if !util.RemoveFinalizer(ko) {
-				return nil
-			}
-			return k8sClient.Update(ctx, ko)
-		})
+		err := k8sClient.Get(ctx, client.ObjectKey{
+			Namespace: controllerNamespace,
+			Name:      k8sOpName,
+		}, ko)
 		if apierrors.IsNotFound(err) {
 			return
 		}
 		Expect(err).NotTo(HaveOccurred())
+
+		if util.RemoveFinalizer(ko) {
+			Expect(k8sClient.Update(ctx, ko)).To(Succeed())
+		}
 		Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, ko))).To(Succeed())
 
 		// Wait for it to actually be gone
@@ -78,11 +71,13 @@ var _ = Describe("KubernetesOperator Controller", Ordered, func() {
 
 	It("should register successfully with ingress feature enabled", func(ctx SpecContext) {
 		ko := &ngrokv1.KubernetesOperator{
-			Name:      k8sOpName,
-			Namespace: controllerNamespace,
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      k8sOpName,
+				Namespace: controllerNamespace,
+			},
 			Spec: ngrokv1.KubernetesOperatorSpec{
 				Description:     "test operator",
-				Metadata:        map[string]string{"owned-by": "test"},
+				Metadata:        commonv1alpha1.MetadataFromLegacyString(`{"owned-by":"test"}`),
 				EnabledFeatures: []string{ngrokv1.KubernetesOperatorFeatureIngress},
 				Region:          "global",
 			},
@@ -92,7 +87,8 @@ var _ = Describe("KubernetesOperator Controller", Ordered, func() {
 		Expect(k8sClient.Create(ctx, ko)).To(Succeed())
 
 		By("Expecting the finalizer to be added")
-		kginkgo.ExpectFinalizerToBeAdded(ctx, ko, util.FinalizerName, testutils.WithTimeout(timeout))
+		// R1: AddFinalizer writes the legacy key. Flip to util.FinalizerName in R2.
+		kginkgo.ExpectFinalizerToBeAdded(ctx, ko, util.LegacyFinalizerName, testutils.WithTimeout(timeout))
 
 		By("Expecting registration to succeed")
 		kginkgo.EventuallyWithObject(ctx, ko.DeepCopy(), func(g Gomega, fetched client.Object) {
@@ -144,11 +140,13 @@ var _ = Describe("KubernetesOperator Controller", Ordered, func() {
 
 	It("should report and recover from an invalid bindings configuration", func(ctx SpecContext) {
 		ko := &ngrokv1.KubernetesOperator{
-			Name:      k8sOpName,
-			Namespace: controllerNamespace,
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      k8sOpName,
+				Namespace: controllerNamespace,
+			},
 			Spec: ngrokv1.KubernetesOperatorSpec{
 				Description:     "test operator with nil binding",
-				Metadata:        map[string]string{"owned-by": "test"},
+				Metadata:        commonv1alpha1.MetadataFromLegacyString(`{"owned-by":"test"}`),
 				EnabledFeatures: []string{ngrokv1.KubernetesOperatorFeatureBindings},
 				Binding:         nil,
 				Region:          "global",
@@ -159,7 +157,7 @@ var _ = Describe("KubernetesOperator Controller", Ordered, func() {
 		Expect(k8sClient.Create(ctx, ko)).To(Succeed())
 
 		By("Expecting the finalizer to be added")
-		kginkgo.ExpectFinalizerToBeAdded(ctx, ko, util.FinalizerName, testutils.WithTimeout(timeout))
+		kginkgo.ExpectFinalizerToBeAdded(ctx, ko, util.LegacyFinalizerName, testutils.WithTimeout(timeout))
 
 		By("Expecting the public failure condition contract")
 		kginkgo.EventuallyWithObject(ctx, ko.DeepCopy(), func(g Gomega, fetched client.Object) {
@@ -208,241 +206,19 @@ var _ = Describe("KubernetesOperator Controller", Ordered, func() {
 		}, testutils.WithTimeout(timeout))
 	})
 
-	Context("legacy ngrok.k8s.ngrok.com/v1alpha1 KubernetesOperator", func() {
-		legacyKey := client.ObjectKey{Namespace: controllerNamespace, Name: k8sOpName}
-
-		// createLegacyKO creates the legacy object an older operator would have
-		// left behind, carrying the operator finalizer.
-		createLegacyKO := func(ctx context.Context, finalizers ...string) *ngrokv1alpha1.KubernetesOperator {
-			legacy := &ngrokv1alpha1.KubernetesOperator{
-				Name:       k8sOpName,
-				Namespace:  controllerNamespace,
-				Finalizers: finalizers,
-				Spec: ngrokv1alpha1.KubernetesOperatorSpec{
-					Description: "legacy operator",
-					Region:      "global",
-				},
-			}
-			Expect(k8sClient.Create(ctx, legacy)).To(Succeed())
-			DeferCleanup(func() {
-				current := &ngrokv1alpha1.KubernetesOperator{}
-				if err := k8sClient.Get(context.Background(), legacyKey, current); err != nil {
-					return
-				}
-				if len(current.Finalizers) > 0 {
-					current.Finalizers = nil
-					_ = k8sClient.Update(context.Background(), current)
-				}
-				_ = client.IgnoreNotFound(k8sClient.Delete(context.Background(), current))
-			})
-			return legacy
-		}
-
-		// seedRemoteKO registers a KubernetesOperator in the mock ngrok API that
-		// findExisting will adopt, as if the legacy operator had registered it.
-		seedRemoteKO := func(ctx context.Context) string {
-			ns := &v1.Namespace{}
-			Expect(k8sClient.Get(ctx, client.ObjectKey{Name: controllerNamespace}, ns)).To(Succeed())
-			remote, err := mockClientset.KubernetesOperators().Create(ctx, &ngrok.KubernetesOperatorCreate{
-				Description: "legacy operator",
-				Metadata:    `{"owned-by":"ngrok-operator","namespace.uid":"` + string(ns.UID) + `"}`,
-			})
-			Expect(err).NotTo(HaveOccurred())
-			remote.Deployment = ngrok.KubernetesOperatorDeployment{Name: "ngrok-operator", Namespace: controllerNamespace}
-			return remote.ID
-		}
-
-		canonicalKO := func() *ngrokv1.KubernetesOperator {
-			return &ngrokv1.KubernetesOperator{
-				Name: k8sOpName, Namespace: controllerNamespace,
-				Spec: ngrokv1.KubernetesOperatorSpec{
-					Description:     "canonical operator",
-					EnabledFeatures: []string{ngrokv1.KubernetesOperatorFeatureIngress},
-					Region:          "global",
-					Deployment:      &ngrokv1.KubernetesOperatorDeployment{Name: "ngrok-operator", Namespace: controllerNamespace},
-				},
-			}
-		}
-
-		expectRemoteKOCount := func(ctx context.Context, n int) {
-			count := 0
-			iter := mockClientset.KubernetesOperators().List(&ngrok.Paging{})
-			for iter.Next(ctx) {
-				count++
-			}
-			Expect(iter.Err()).NotTo(HaveOccurred())
-			Expect(count).To(Equal(n))
-		}
-
-		expectLegacySuperseded := func(ctx context.Context) {
-			Eventually(func(g Gomega) {
-				legacy := &ngrokv1alpha1.KubernetesOperator{}
-				g.Expect(k8sClient.Get(ctx, legacyKey, legacy)).To(Succeed())
-				g.Expect(legacy.Finalizers).To(ContainElement(util.FinalizerName))
-				ready := meta.FindStatusCondition(legacy.Status.Conditions, ngrokv1alpha1.KubernetesOperatorConditionReady)
-				g.Expect(ready).NotTo(BeNil())
-				g.Expect(ready.Reason).To(Equal(ReasonSupersededByV1))
-			}).WithTimeout(timeout).WithPolling(interval).Should(Succeed())
-		}
-
-		It("adopts the legacy ID and leaves the legacy KO passive with its finalizer", func(ctx SpecContext) {
-			remoteID := seedRemoteKO(ctx)
-			createLegacyKO(ctx, util.FinalizerName)
-
-			Expect(k8sClient.Create(ctx, canonicalKO())).To(Succeed())
-
-			By("adopting the legacy operator's ngrok KubernetesOperator")
-			kginkgo.EventuallyWithObject(ctx, canonicalKO(), func(g Gomega, fetched client.Object) {
-				g.Expect(fetched.(*ngrokv1.KubernetesOperator).Status.ID).To(Equal(remoteID))
-			}, testutils.WithTimeout(timeout))
-
-			By("marking the legacy object superseded, keeping its finalizer")
-			expectLegacySuperseded(ctx)
-			expectRemoteKOCount(ctx, 1)
-
-			By("releasing the finalizer when the legacy object is deleted, without an ngrok call")
-			legacy := &ngrokv1alpha1.KubernetesOperator{}
-			Expect(k8sClient.Get(ctx, legacyKey, legacy)).To(Succeed())
-			Expect(k8sClient.Delete(ctx, legacy)).To(Succeed())
-			Eventually(func(g Gomega) {
-				err := k8sClient.Get(ctx, legacyKey, &ngrokv1alpha1.KubernetesOperator{})
-				g.Expect(apierrors.IsNotFound(err)).To(BeTrue())
-			}).WithTimeout(timeout).WithPolling(interval).Should(Succeed())
-			_, err := mockClientset.KubernetesOperators().Get(ctx, remoteID)
-			Expect(err).NotTo(HaveOccurred())
-			kginkgo.EventuallyWithObject(ctx, canonicalKO(), func(g Gomega, fetched client.Object) {
-				ko := fetched.(*ngrokv1.KubernetesOperator)
-				g.Expect(ko.Status.ID).To(Equal(remoteID))
-				g.Expect(meta.FindStatusCondition(ko.Status.Conditions, ngrokv1.KubernetesOperatorConditionDraining)).To(BeNil())
-			}, testutils.WithTimeout(timeout))
-		})
-
-		It("releases a legacy KO that is already terminating once the v1 KO holds the ID", func(ctx SpecContext) {
-			remoteID := seedRemoteKO(ctx)
-			legacy := createLegacyKO(ctx, util.FinalizerName)
-			Expect(k8sClient.Delete(ctx, legacy)).To(Succeed())
-
-			Expect(k8sClient.Create(ctx, canonicalKO())).To(Succeed())
-
-			Eventually(func(g Gomega) {
-				err := k8sClient.Get(ctx, legacyKey, &ngrokv1alpha1.KubernetesOperator{})
-				g.Expect(apierrors.IsNotFound(err)).To(BeTrue())
-			}).WithTimeout(timeout).WithPolling(interval).Should(Succeed())
-			_, err := mockClientset.KubernetesOperators().Get(ctx, remoteID)
-			Expect(err).NotTo(HaveOccurred())
-		})
-
-		// legacyLabeledRemoteKO registers a KubernetesOperator that findExisting
-		// never matches (another namespace UID), and records its ID on a legacy
-		// KO, so only legacy-ID adoption can pick it.
-		legacyLabeledRemoteKO := func(ctx context.Context) string {
-			remote, err := mockClientset.KubernetesOperators().Create(ctx, &ngrok.KubernetesOperatorCreate{
-				Description: "legacy operator",
-				Metadata:    `{"owned-by":"ngrok-operator","namespace.uid":"another-namespace"}`,
-			})
-			Expect(err).NotTo(HaveOccurred())
-			remote.Deployment = ngrok.KubernetesOperatorDeployment{Name: "ngrok-operator", Namespace: controllerNamespace}
-			return remote.ID
-		}
-
-		setLegacyID := func(ctx context.Context, legacy *ngrokv1alpha1.KubernetesOperator, id string) {
-			legacy.Status.ID = id
-			Expect(k8sClient.Status().Update(ctx, legacy)).To(Succeed())
-		}
-
-		expectCanonicalID := func(ctx context.Context, id string) {
-			kginkgo.EventuallyWithObject(ctx, canonicalKO(), func(g Gomega, fetched client.Object) {
-				g.Expect(fetched.(*ngrokv1.KubernetesOperator).Status.ID).To(Equal(id))
-			}, testutils.WithTimeout(timeout))
-		}
-
-		It("adopts the legacy KO's ID before matching another registration", func(ctx SpecContext) {
-			seedRemoteKO(ctx)
-			legacyID := legacyLabeledRemoteKO(ctx)
-			setLegacyID(ctx, createLegacyKO(ctx, util.FinalizerName), legacyID)
-
-			Expect(k8sClient.Create(ctx, canonicalKO())).To(Succeed())
-
-			expectCanonicalID(ctx, legacyID)
-			expectLegacySuperseded(ctx)
-			expectRemoteKOCount(ctx, 2)
-		})
-
-		It("falls back to matching when the legacy KO's ID is gone from the ngrok API", func(ctx SpecContext) {
-			matchedID := seedRemoteKO(ctx)
-			setLegacyID(ctx, createLegacyKO(ctx, util.FinalizerName), "ko_deleted")
-
-			Expect(k8sClient.Create(ctx, canonicalKO())).To(Succeed())
-
-			expectCanonicalID(ctx, matchedID)
-			expectRemoteKOCount(ctx, 1)
-		})
-
-		It("skips the drain and keeps the ngrok KO when the v1 KO is deleted while the legacy KO exists", func(ctx SpecContext) {
-			remoteID := seedRemoteKO(ctx)
-			createLegacyKO(ctx, util.FinalizerName)
-
-			Expect(k8sClient.Create(ctx, canonicalKO())).To(Succeed())
-			expectCanonicalID(ctx, remoteID)
-
-			canonical := canonicalKO()
-			Expect(k8sClient.Delete(ctx, canonical)).To(Succeed())
-			Eventually(func(g Gomega) {
-				err := k8sClient.Get(ctx, legacyKey, &ngrokv1.KubernetesOperator{})
-				g.Expect(apierrors.IsNotFound(err)).To(BeTrue())
-			}).WithTimeout(timeout).WithPolling(interval).Should(Succeed())
-
-			_, err := mockClientset.KubernetesOperators().Get(ctx, remoteID)
-			Expect(err).NotTo(HaveOccurred(), "the ngrok KubernetesOperator must not be deleted")
-			legacy := &ngrokv1alpha1.KubernetesOperator{}
-			Expect(k8sClient.Get(ctx, legacyKey, legacy)).To(Succeed())
-			Expect(legacy.Finalizers).To(ContainElement(util.FinalizerName))
-		})
-
-		It("leaves the legacy KO alone while the canonical KO is terminating", func(ctx SpecContext) {
-			const holdFinalizer = "test.ngrok.com/hold"
-			seedRemoteKO(ctx)
-
-			canonical := canonicalKO()
-			canonical.Finalizers = []string{holdFinalizer}
-			Expect(k8sClient.Create(ctx, canonical)).To(Succeed())
-			kginkgo.EventuallyWithObject(ctx, canonicalKO(), func(g Gomega, fetched client.Object) {
-				g.Expect(fetched.(*ngrokv1.KubernetesOperator).Status.ID).NotTo(BeEmpty())
-			}, testutils.WithTimeout(timeout))
-			// Take the canonical KO out of the drain path: strip the operator
-			// finalizer so deletion only waits on the test hold finalizer.
-			current := &ngrokv1.KubernetesOperator{}
-			Expect(k8sClient.Get(ctx, legacyKey, current)).To(Succeed())
-			util.RemoveFinalizer(current)
-			Expect(k8sClient.Update(ctx, current)).To(Succeed())
-			Expect(k8sClient.Delete(ctx, current)).To(Succeed())
-
-			createLegacyKO(ctx, util.FinalizerName)
-
-			Consistently(func(g Gomega) {
-				legacy := &ngrokv1alpha1.KubernetesOperator{}
-				g.Expect(k8sClient.Get(ctx, legacyKey, legacy)).To(Succeed())
-				g.Expect(legacy.Finalizers).To(ContainElement(util.FinalizerName))
-			}).WithTimeout(3 * time.Second).WithPolling(interval).Should(Succeed())
-
-			// Release the hold before AfterEach waits for the canonical KO to go.
-			Expect(k8sClient.Get(ctx, legacyKey, current)).To(Succeed())
-			controllerutil.RemoveFinalizer(current, holdFinalizer)
-			Expect(k8sClient.Update(ctx, current)).To(Succeed())
-		})
-	})
-
 	// Keep this last: drain state intentionally latches for the lifetime of the
 	// manager process because a real operator exits after its KO is deleted.
 	It("should publish drain conditions and clean up through a real deletion event", func(ctx SpecContext) {
 		const holdFinalizer = "test.ngrok.com/hold"
 
 		ko := &ngrokv1.KubernetesOperator{
-			Name:      k8sOpName,
-			Namespace: controllerNamespace,
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      k8sOpName,
+				Namespace: controllerNamespace,
+			},
 			Spec: ngrokv1.KubernetesOperatorSpec{
 				Description:     "drain lifecycle envtest",
-				Metadata:        map[string]string{"owned-by": "test"},
+				Metadata:        commonv1alpha1.MetadataFromLegacyString(`{"owned-by":"test"}`),
 				EnabledFeatures: []string{ngrokv1.KubernetesOperatorFeatureIngress},
 				Region:          "global",
 				Drain: &ngrokv1.DrainConfig{
@@ -451,9 +227,11 @@ var _ = Describe("KubernetesOperator Controller", Ordered, func() {
 			},
 		}
 		service := &v1.Service{
-			Name:       "drain-lifecycle",
-			Namespace:  controllerNamespace,
-			Finalizers: []string{util.LegacyFinalizerName},
+			ObjectMeta: metav1.ObjectMeta{
+				Name:       "drain-lifecycle",
+				Namespace:  controllerNamespace,
+				Finalizers: []string{util.LegacyFinalizerName},
+			},
 			Spec: v1.ServiceSpec{
 				Ports: []v1.ServicePort{{Port: 80}},
 			},
