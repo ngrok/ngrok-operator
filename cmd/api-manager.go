@@ -37,6 +37,8 @@ import (
 
 	"github.com/spf13/cobra"
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
@@ -415,7 +417,6 @@ func runNormalMode(ctx context.Context, opts apiManagerOpts, k8sClient client.Cl
 	// Always register the ngrok KubernetesOperator controller. It is independent of the feature set.
 	if err := (&ngrokcontroller.KubernetesOperatorReconciler{
 		Client:            mgr.GetClient(),
-		APIReader:         mgr.GetAPIReader(),
 		Log:               ctrl.Log.WithName("controllers").WithName("KubernetesOperator"),
 		Scheme:            mgr.GetScheme(),
 		Recorder:          mgr.GetEventRecorder("kubernetes-operator-controller"),
@@ -478,6 +479,15 @@ func loadManager(k8sConfig *rest.Config, opts apiManagerOpts) (manager.Manager, 
 	return mgr, nil
 }
 
+// legacyKubernetesOperatorMetadata keys the cache entry for the legacy
+// KubernetesOperator by GVK, so cmd doesn't import the v1alpha1 package.
+// LEGACY-kubernetesoperator-kind: drop with the legacy CRD in 1.1.
+func legacyKubernetesOperatorMetadata() *metav1.PartialObjectMetadata {
+	obj := &metav1.PartialObjectMetadata{}
+	obj.SetGroupVersionKind(schema.GroupVersionKind{Group: "ngrok.k8s.ngrok.com", Version: "v1alpha1", Kind: "KubernetesOperator"})
+	return obj
+}
+
 func managerCacheOptions(opts apiManagerOpts) cache.Options {
 	// The KubernetesOperator CR is a singleton owned by the operator and always
 	// lives in the release namespace, regardless of `watchNamespace`. Pin its
@@ -490,14 +500,16 @@ func managerCacheOptions(opts apiManagerOpts) cache.Options {
 					opts.namespace: {},
 				},
 			},
-			// LEGACY-kubernetesoperator-kind: BEGIN — the legacy KO is read as a
-			// fallback until the v1 object registers; drop in R2.
-			&ngrokv1alpha1.KubernetesOperator{}: {
+			// LEGACY-kubernetesoperator-kind: drop with the legacy CRD in 1.1.
+			// The finalizer sweeper (internal/legacy) watches the legacy KO's
+			// metadata. Pin it to the release namespace too, or the sweeper
+			// misses it under a watch namespace, and otherwise lists it
+			// cluster-wide, which the release-namespace Role does not allow.
+			legacyKubernetesOperatorMetadata(): {
 				Namespaces: map[string]cache.Config{
 					opts.namespace: {},
 				},
 			},
-			// LEGACY-kubernetesoperator-kind: END
 		},
 	}
 	if opts.ingressWatchNamespace != "" {

@@ -5,10 +5,10 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 )
 
 // byObjectNamespaces returns the namespaces pinned for the first ByObject key
@@ -79,7 +79,8 @@ func TestManagerCacheOptions(t *testing.T) {
 			ko, ok := byObjectNamespaces[*ngrokv1.KubernetesOperator](got)
 			assert.True(t, ok)
 			assert.Equal(t, []string{"op"}, ko)
-			legacyKO, ok := byObjectNamespaces[*ngrokv1alpha1.KubernetesOperator](got)
+			// The finalizer sweeper's legacy KubernetesOperator entry.
+			legacyKO, ok := byObjectNamespaces[*metav1.PartialObjectMetadata](got)
 			assert.True(t, ok)
 			assert.Equal(t, []string{"op"}, legacyKO)
 		})

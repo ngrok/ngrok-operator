@@ -164,14 +164,6 @@ func runAgentController(_ context.Context, opts agentManagerOpts) error {
 						opts.namespace: {},
 					},
 				},
-				// LEGACY-kubernetesoperator-kind: BEGIN — the legacy KO is read as a
-				// fallback until the v1 object registers; drop at cleanup.
-				&ngrokv1alpha1.KubernetesOperator{}: {
-					Namespaces: map[string]cache.Config{
-						opts.namespace: {},
-					},
-				},
-				// LEGACY-kubernetesoperator-kind: END
 			},
 		}}
 	if opts.watchNamespace != "" {
