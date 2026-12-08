@@ -37,8 +37,7 @@ var (
 
 // DomainResult contains the result of domain operations
 type DomainResult struct {
-	// Domain is the Domain the endpoint is served by.
-	Domain       Resource
+	Domain       *ngrokv1.Domain
 	IsReady      bool
 	ReadyReason  string // Reason from domain's Ready condition
 	ReadyMessage string // Message from domain's Ready condition
@@ -62,14 +61,6 @@ func WithDefaultDomainReclaimPolicy(policy ngrokv1.DomainReclaimPolicy) ManagerO
 	}
 }
 
-// WithAPIReader sets a reader that bypasses the cache, used by EnsureV1 to
-// re-read a Domain created concurrently.
-func WithAPIReader(r client.Reader) ManagerOption {
-	return func(m *Manager) {
-		m.apiReader = r
-	}
-}
-
 // WithControllerLabels sets the controller labels for the Domain Manager
 func WithControllerLabels(clv labels.ControllerLabelValues) ManagerOption {
 	return func(m *Manager) {
@@ -83,7 +74,6 @@ type Manager struct {
 	Recorder                   events.EventRecorder
 	defaultDomainReclaimPolicy *ngrokv1.DomainReclaimPolicy
 	controllerLabels           *labels.ControllerLabelValues
-	apiReader                  client.Reader
 }
 
 func NewManager(client client.Client, recorder events.EventRecorder, opts ...ManagerOption) (*Manager, error) {
@@ -187,31 +177,28 @@ func (m *Manager) checkSkippedDomains(ctx context.Context, endpoint ngrokv1alpha
 	return nil, nil
 }
 
-// getOrCreateDomain ensures the ngrok.com/v1 Domain for domain exists at the
-// endpoint's namespace and the hostname-derived name, and reports its state.
+// getOrCreateDomain gets an existing domain or creates a new one
 func (m *Manager) getOrCreateDomain(ctx context.Context, endpoint ngrokv1alpha1.EndpointWithDomain, domain string) (*DomainResult, error) {
 	log := ctrl.LoggerFrom(ctx).WithValues("domain", domain)
-	domainKey := client.ObjectKey{Name: ngrokv1.HyphenatedDomainNameFromURL(domain), Namespace: endpoint.GetNamespace()}
+	hyphenatedDomain := ngrokv1.HyphenatedDomainNameFromURL(domain)
+	domainKey := client.ObjectKey{Name: hyphenatedDomain, Namespace: endpoint.GetNamespace()}
 
-	v1, _, err := EnsureV1(ctx, m.Client, m.apiReader, domainKey, func(d *ngrokv1.Domain) {
-		d.Spec.Domain = domain
-		if m.controllerLabels != nil {
-			m.controllerLabels.EnsureLabels(d)
+	domainObj := &ngrokv1.Domain{}
+	err := m.Client.Get(ctx, domainKey, domainObj)
+	if err == nil {
+		if err := m.ensureControllerLabels(ctx, log, domainObj); err != nil {
+			return nil, err
 		}
-		if m.defaultDomainReclaimPolicy != nil {
-			d.Spec.ReclaimPolicy = *m.defaultDomainReclaimPolicy
-		}
-	})
-	if err != nil {
-		log.Error(err, "failed to ensure Domain CRD exists")
+		return m.checkExistingDomain(endpoint, domainObj)
+	}
+
+	if client.IgnoreNotFound(err) != nil {
+		log.Error(err, "failed to check Domain CRD existence")
 		m.setDomainCondition(endpoint, false, ReasonNgrokAPIError, err.Error())
 		return nil, err
 	}
-	if err := m.ensureControllerLabels(ctx, log, v1); err != nil {
-		return nil, err
-	}
 
-	return m.checkExistingDomain(endpoint, FromV1(v1))
+	return m.createNewDomain(ctx, endpoint, domain, hyphenatedDomain)
 }
 
 func (m *Manager) ensureControllerLabels(ctx context.Context, log logr.Logger, domainObj *ngrokv1.Domain) error {
@@ -244,17 +231,16 @@ func (m *Manager) ensureControllerLabels(ctx context.Context, log logr.Logger, d
 	})
 }
 
-// checkExistingDomain reports the state of the Domain the endpoint is served by
-func (m *Manager) checkExistingDomain(endpoint ngrokv1alpha1.EndpointWithDomain, domainRes Resource) (*DomainResult, error) {
-	domainObj := domainRes.Object()
+// checkExistingDomain checks the status of an existing domain
+func (m *Manager) checkExistingDomain(endpoint ngrokv1alpha1.EndpointWithDomain, domainObj *ngrokv1.Domain) (*DomainResult, error) {
 	domainRef := &ngrokv1alpha1.K8sObjectRefOptionalNamespace{
-		Name:      domainObj.GetName(),
-		Namespace: new(domainObj.GetNamespace()),
+		Name:      domainObj.Name,
+		Namespace: &domainObj.Namespace,
 	}
 	endpoint.SetDomainRef(domainRef)
 
 	// Get domain's Ready condition to propagate reason/message to endpoint
-	readyCondition := meta.FindStatusCondition(domainRes.Status().Conditions, ConditionReady)
+	readyCondition := meta.FindStatusCondition(domainObj.Status.Conditions, ConditionReady)
 	readyReason := ReasonDomainCreating
 	readyMessage := "Domain is being created"
 	if readyCondition != nil {
@@ -262,14 +248,52 @@ func (m *Manager) checkExistingDomain(endpoint ngrokv1alpha1.EndpointWithDomain,
 		readyMessage = readyCondition.Message
 	}
 
-	isReady := IsReady(domainRes)
+	isReady := IsReady(domainObj)
 	m.setDomainCondition(endpoint, isReady, readyReason, readyMessage)
 
 	return &DomainResult{
-		Domain:       domainRes,
+		Domain:       domainObj,
 		IsReady:      isReady,
 		ReadyReason:  readyReason,
 		ReadyMessage: readyMessage,
+	}, nil
+}
+
+// createNewDomain creates a new Domain CRD
+func (m *Manager) createNewDomain(ctx context.Context, endpoint ngrokv1alpha1.EndpointWithDomain, domain, hyphenatedDomain string) (*DomainResult, error) {
+	newDomain := &ngrokv1.Domain{
+		Name:      hyphenatedDomain,
+		Namespace: endpoint.GetNamespace(),
+		Spec: ngrokv1.DomainSpec{
+			Domain: domain,
+		},
+	}
+
+	if m.controllerLabels != nil {
+		m.controllerLabels.EnsureLabels(newDomain)
+	}
+
+	if m.defaultDomainReclaimPolicy != nil {
+		newDomain.Spec.ReclaimPolicy = *m.defaultDomainReclaimPolicy
+	}
+
+	if err := m.Client.Create(ctx, newDomain); err != nil {
+		m.setDomainCondition(endpoint, false, ReasonNgrokAPIError, err.Error())
+		return nil, err
+	}
+
+	domainRef := &ngrokv1alpha1.K8sObjectRefOptionalNamespace{
+		Name:      newDomain.Name,
+		Namespace: &newDomain.Namespace,
+	}
+	endpoint.SetDomainRef(domainRef)
+	m.setDomainCondition(endpoint, false, ReasonDomainCreating, "Domain is being created")
+
+	return &DomainResult{
+		Domain:       newDomain,
+		IsReady:      false,
+		ReadyReason:  ReasonDomainCreating,
+		ReadyMessage: "Domain is being created",
 	}, nil
 }
 

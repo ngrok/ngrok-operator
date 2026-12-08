@@ -4,11 +4,9 @@ import (
 	"context"
 
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
-	domainpkg "github.com/ngrok/ngrok-operator/internal/domain"
 	"github.com/ngrok/ngrok-operator/internal/util"
 	"golang.org/x/sync/errgroup"
 	netv1 "k8s.io/api/networking/v1"
-	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
@@ -88,49 +86,27 @@ func (d *Driver) applyDomains(ctx context.Context, c client.Client, desiredDomai
 
 	for _, desiredDomain := range desiredDomains {
 		g.Go(func() error {
-			// EnsureV1 returns the Domain, creating it if needed.
-			//
-			// The returned object is patched below without another Get. A
-			// CreateOrPatch here would re-read through the cache, which may not
-			// have seen an object EnsureV1 just created; it would then try to
-			// create it again, fail with AlreadyExists, and end the Sync early.
-			key := client.ObjectKey{Namespace: desiredDomain.Namespace, Name: desiredDomain.Name}
-			domain, created, err := domainpkg.EnsureV1(ctx, c, d.apiReader, key, func(n *ngrokv1.Domain) {
-				// Runs only when creating from defaults, so the default reclaim
-				// policy is never forced onto an existing Domain.
-				n.Spec.Domain = desiredDomain.Spec.Domain
-				if d.defaultDomainReclaimPolicy != nil {
-					n.Spec.ReclaimPolicy = *d.defaultDomainReclaimPolicy
-				}
-				d.controllerLabels.EnsureLabels(n)
-			})
-			if err != nil {
-				d.log.Error(err, "error creating domain", "domain", key.Name, "namespace", key.Namespace)
-				// Same reasoning as the IsInvalid case below.
-				if apierrors.IsInvalid(err) {
-					return nil
-				}
-				return err
+			domain := &ngrokv1.Domain{
+				Name:      desiredDomain.Name,
+				Namespace: desiredDomain.Namespace,
 			}
 
-			res := controllerutil.OperationResultNone
-			if created {
-				res = controllerutil.OperationResultCreated
-			}
-			before := domain.DeepCopy()
-			domain.Spec.Domain = desiredDomain.Spec.Domain
-			// Backfill the controller labels on existing Domains too: one stamped
-			// by an older operator version may carry only the legacy pair.
-			// Keeps this path consistent with
-			// internal/domain/manager.go::ensureControllerLabels.
-			// LEGACY-PREFIX-MIGRATION: EnsureLabels dual-writes the legacy pair.
-			d.controllerLabels.EnsureLabels(domain)
-			if !equality.Semantic.DeepEqual(before, domain) {
-				err = c.Patch(ctx, domain, client.MergeFrom(before))
-				if err == nil && !created {
-					res = controllerutil.OperationResultUpdated
+			res, err := controllerutil.CreateOrPatch(ctx, c, domain, func() error {
+				domain.Spec.Domain = desiredDomain.Spec.Domain
+				// Only set the reclaim policy on create
+				if domain.CreationTimestamp.IsZero() && d.defaultDomainReclaimPolicy != nil {
+					domain.Spec.ReclaimPolicy = *d.defaultDomainReclaimPolicy
 				}
-			}
+				// Set controller labels inside the mutate so the call covers both
+				// create and patch: CreateOrPatch's Get overwrites anything set on
+				// the object beforehand, so an ObjectMeta initializer would only
+				// survive on create and existing Domains would never get their
+				// label pairs backfilled. Keeps this path consistent with
+				// internal/domain/manager.go::ensureControllerLabels.
+				// LEGACY-PREFIX-MIGRATION: EnsureLabels dual-writes the legacy pair.
+				d.controllerLabels.EnsureLabels(domain)
+				return nil
+			})
 
 			log := d.log.WithValues("domain", domain.Name, "namespace", domain.Namespace, "result", res)
 

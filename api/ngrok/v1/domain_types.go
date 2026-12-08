@@ -28,6 +28,8 @@ import (
 	"strings"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+	common "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
 )
 
 type DomainReclaimPolicy string
@@ -69,6 +71,11 @@ type DomainSpec struct {
 	// +kubebuilder:validation:Enum=Delete;Retain
 	// +kubebuilder:default=Delete
 	ReclaimPolicy DomainReclaimPolicy `json:"reclaimPolicy,omitempty"`
+}
+
+// GetResolvesTo returns ResolvesTo
+func (s *DomainSpec) GetResolvesTo() []DomainResolvesToEntry {
+	return s.ResolvesTo
 }
 
 // DomainStatus defines the observed state of Domain
@@ -206,6 +213,12 @@ type Domain struct {
 // SetObservedGeneration records the generation the controller reconciled.
 func (d *Domain) SetObservedGeneration(generation int64) {
 	d.Status.ObservedGeneration = generation
+}
+
+// GetMetadataAPIString returns the spec metadata encoded as the string the
+// ngrok API stores.
+func (d *Domain) GetMetadataAPIString() string {
+	return common.MetadataAPIString(common.MetadataFromMap(d.Spec.Metadata))
 }
 
 // +kubebuilder:object:root=true

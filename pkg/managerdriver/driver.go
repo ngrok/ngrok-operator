@@ -31,7 +31,6 @@ import (
 	common "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
-	domainpkg "github.com/ngrok/ngrok-operator/internal/domain"
 	gatewayv1beta1 "sigs.k8s.io/gateway-api/apis/v1beta1"
 
 	"github.com/ngrok/ngrok-operator/internal/controller/labels"
@@ -68,7 +67,6 @@ type Driver struct {
 	gatewayControllerName         string
 
 	defaultDomainReclaimPolicy *ngrokv1.DomainReclaimPolicy
-	apiReader                  client.Reader
 
 	recorder events.EventRecorder
 
@@ -127,14 +125,6 @@ func WithGatewayTLSRouteEnabled(enabled bool) DriverOpt {
 func WithDefaultDomainReclaimPolicy(policy ngrokv1.DomainReclaimPolicy) DriverOpt {
 	return func(d *Driver) {
 		d.defaultDomainReclaimPolicy = &policy
-	}
-}
-
-// WithAPIReader sets a reader that bypasses the cache, used to re-read a
-// Domain created concurrently (see domain.EnsureV1).
-func WithAPIReader(r client.Reader) DriverOpt {
-	return func(d *Driver) {
-		d.apiReader = r
 	}
 }
 
@@ -712,14 +702,19 @@ func (d *Driver) Sync(ctx context.Context, c client.Client) error {
 	return d.updateStatuses(ctx, c)
 }
 
-// getDomainsByDomain returns the Domain to read for each hostname.
-func getDomainsByDomain(ctx context.Context, c client.Client) (map[string]domainpkg.Resource, error) {
+func getDomainsByDomain(ctx context.Context, c client.Client) (map[string]ngrokv1.Domain, error) {
+	domainsByDomain := map[string]ngrokv1.Domain{}
+
 	domains := &ngrokv1.DomainList{}
 	if err := c.List(ctx, domains); err != nil {
-		return map[string]domainpkg.Resource{}, err
+		return domainsByDomain, err
 	}
 
-	return domainpkg.ByHostname(domains.Items)
+	for _, domain := range domains.Items {
+		domainsByDomain[domain.Spec.Domain] = domain
+	}
+
+	return domainsByDomain, nil
 }
 
 // updateStatuses updates the statuses of all the resources that need
@@ -810,7 +805,7 @@ func (d *Driver) updateIngressStatuses(ctx context.Context, c client.Client) err
 // recordDomainEventsForIngress records events to the ingress based on the Ready condition
 // of its associated domains. This helps users understand domain-related issues (e.g., using
 // an invalid domain on a free account) without needing to inspect Domain CRs directly.
-func (d *Driver) recordDomainEventsForIngress(ingress *netv1.Ingress, domains map[string]domainpkg.Resource) {
+func (d *Driver) recordDomainEventsForIngress(ingress *netv1.Ingress, domains map[string]ngrokv1.Domain) {
 	if d.recorder == nil {
 		return
 	}
@@ -821,7 +816,7 @@ func (d *Driver) recordDomainEventsForIngress(ingress *netv1.Ingress, domains ma
 			continue
 		}
 
-		readyCondition := meta.FindStatusCondition(domain.Status().Conditions, "Ready")
+		readyCondition := meta.FindStatusCondition(domain.Status.Conditions, "Ready")
 		if readyCondition == nil {
 			continue
 		}
@@ -872,11 +867,11 @@ func (d *Driver) updateGatewayStatuses(ctx context.Context, c client.Client) err
 
 			var hostname string
 
-			if status := d.Status(); status.CNAMETarget != nil {
-				hostname = *status.CNAMETarget
+			if d.Status.CNAMETarget != nil {
+				hostname = *d.Status.CNAMETarget
 			} else {
 				// Trim the wildcard prefix if it exists for ngrok managed domains
-				hostname = strings.TrimPrefix(status.Domain, ".*")
+				hostname = strings.TrimPrefix(d.Status.Domain, ".*")
 			}
 
 			if hostname != "" {

@@ -866,19 +866,26 @@ resource, see the KubernetesOperator section below.
     legacy rules tagged.
   - **Users** re-stamp the Domains they created, with the `jq` snippet in
     the 0.25 upgrade guide.
-- **R2 — 1.0** (see the spec, K8SOP-360): the pair reconciler is gone, and
-  `DomainReconciler` reconciles only the v1 Domain. The shared legacy finalizer
-  sweeper strips finalizers from legacy Domains. No late adoption for Domain:
-  a re-stamped v1 Domain re-finds its reservation by hostname, and a
-  legacy-only Domain is inert, so `ensureDomains` creates a default v1 Domain
-  for the hostname (`EnsureV1` is create-with-defaults). Removed:
-  - `internal/domain/resource_legacy.go` and the legacy halves of `lookup.go`,
-    `ensure.go`, `resource.go` (`IsLegacy`, `CommitStatus`) and
-    `conditions.go`; the twin logic and migration events in
-    `domain_controller.go`; the legacy watches, storeFed entries, seed and list
-    cases, store field and drain entry; the operator-role rule blocks; the
-    migration tests and the chainsaw `domain-migration` test; the SA1019
-    exclusion and the `PROJECT` entry.
+- **R2 — 1.0** (see the spec, K8SOP-360): the pair reconciler is gone.
+  `DomainReconciler` is back on `BaseController`, as in 0.24, and reconciles
+  only the v1 Domain; the code reads like 0.24's with the v1 types, plus the
+  changes made since that aren't about the migration (wildcard coverage,
+  server-side filtering, pushing the spec on adoption, the 413 adoption). The
+  shared legacy finalizer sweeper strips finalizers from legacy Domains. No
+  late adoption for Domain: a re-stamped v1 Domain re-finds its reservation by
+  hostname, and a legacy-only Domain is inert. Removed:
+  - The kind-agnostic layer: `internal/domain/resource.go`,
+    `resource_legacy.go`, `lookup.go` and `ensure.go`. Conditions stay in
+    `internal/domain/conditions.go` (the manager reads them, and the
+    controller package imports `internal/domain`) but take `*ngrokv1.Domain`.
+    Readers and writers use `ngrokv1.Domain` directly again: the driver's
+    `applyDomains` is `CreateOrPatch` and `getOrCreateDomain` is a Get then a
+    Create, as in 0.24. The `WithAPIReader` options went with `EnsureV1`.
+  - The twin logic and migration events in `domain_controller.go`; the legacy
+    watches, storeFed entries, seed and list cases, store field and drain
+    entry; the operator-role rule blocks; the migration tests and the
+    chainsaw `domain-migration` test; the SA1019 exclusion and the `PROJECT`
+    entry.
   - The api-manager role keeps `get;list;watch;patch` on legacy `domains` for
     the sweeper.
   - Still left: the legacy Go type `api/ingress/v1alpha1/domain_types.go` and

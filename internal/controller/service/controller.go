@@ -43,7 +43,6 @@ import (
 	"github.com/ngrok/ngrok-operator/internal/controller"
 	"github.com/ngrok/ngrok-operator/internal/controller/labels"
 	"github.com/ngrok/ngrok-operator/internal/deprecation"
-	domainpkg "github.com/ngrok/ngrok-operator/internal/domain"
 	"github.com/ngrok/ngrok-operator/internal/errors"
 	"github.com/ngrok/ngrok-operator/internal/ir"
 	"github.com/ngrok/ngrok-operator/internal/ngrokapi"
@@ -1213,20 +1212,16 @@ func updateStatus(ctx context.Context, c client.Client, svc *corev1.Service, end
 				return clearIngressStatus(svc)
 			}
 
-			pair, err := domainpkg.GetPair(ctx, c, dr.ToClientObjectKey(svc.Namespace))
-			if err != nil {
-				return clearIngressStatus(svc)
-			}
-			domain, err := pair.Authoritative()
-			if err != nil || domain == nil {
+			domain := &ngrokv1.Domain{}
+			if err := c.Get(ctx, dr.ToClientObjectKey(svc.Namespace), domain); err != nil {
 				// If we can't fetch the domain, we can't determine the CNAME target.
 				// Clear the status until the domain is available.
 				return clearIngressStatus(svc)
 			}
 
 			// Use CNAME target if available (for custom domains), otherwise use the domain itself
-			if cname := domain.Status().CNAMETarget; cname != nil && *cname != "" {
-				hostname = *cname
+			if domain.Status.CNAMETarget != nil && *domain.Status.CNAMETarget != "" {
+				hostname = *domain.Status.CNAMETarget
 			}
 		}
 	case !errors.IsMissingAnnotations(err): // Some other error

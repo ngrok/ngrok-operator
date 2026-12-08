@@ -267,7 +267,7 @@ func TestManager_EnsureDomainExists_ExistingDomainReady(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.True(t, result.IsReady)
-	assert.Equal(t, existingDomain.Name, result.Domain.Object().GetName())
+	assert.Equal(t, existingDomain.Name, result.Domain.Name)
 	assertDomainRef(t, endpoint, "example-com", "default")
 	assertDomainCondition(t, endpoint, metav1.ConditionTrue, "")
 }
@@ -282,7 +282,7 @@ func TestManager_EnsureDomainExists_ExistingDomainNotReady(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.False(t, result.IsReady)
-	assert.Equal(t, existingDomain.Name, result.Domain.Object().GetName())
+	assert.Equal(t, existingDomain.Name, result.Domain.Name)
 	assertDomainRef(t, endpoint, "example-com", "default")
 	assertDomainCondition(t, endpoint, metav1.ConditionFalse, "")
 }
@@ -306,7 +306,7 @@ func TestManager_EnsureDomainExists_ExistingDomainNoReadyCondition(t *testing.T)
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.False(t, result.IsReady)
-	assert.Equal(t, existingDomain.Name, result.Domain.Object().GetName())
+	assert.Equal(t, existingDomain.Name, result.Domain.Name)
 	assertDomainRef(t, endpoint, "example-com", "default")
 	assertDomainCondition(t, endpoint, metav1.ConditionFalse, "")
 }
@@ -320,8 +320,8 @@ func TestManager_EnsureDomainExists_CreateNewDomain(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.False(t, result.IsReady)
-	assert.Equal(t, "example-com", result.Domain.Object().GetName())
-	assert.Equal(t, "example.com", result.Domain.Hostname())
+	assert.Equal(t, "example-com", result.Domain.Name)
+	assert.Equal(t, "example.com", result.Domain.Spec.Domain)
 	assertDomainRef(t, endpoint, "example-com", "default")
 	assertDomainCondition(t, endpoint, metav1.ConditionFalse, "")
 

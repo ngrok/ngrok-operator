@@ -6,7 +6,6 @@ import (
 
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
-	domainpkg "github.com/ngrok/ngrok-operator/internal/domain"
 	corev1 "k8s.io/api/core/v1"
 	netv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -361,10 +360,10 @@ func FindCondition(conditions []metav1.Condition, condType string) *metav1.Condi
 
 // NewDomainMap creates a map of domain name to Domain objects, useful for testing
 // functions that operate on domain lookups.
-func NewDomainMap(domains ...*ngrokv1.Domain) map[string]domainpkg.Resource {
-	result := make(map[string]domainpkg.Resource, len(domains))
+func NewDomainMap(domains ...*ngrokv1.Domain) map[string]ngrokv1.Domain {
+	result := make(map[string]ngrokv1.Domain, len(domains))
 	for _, d := range domains {
-		result[d.Spec.Domain] = domainpkg.FromV1(d)
+		result[d.Spec.Domain] = *d
 	}
 	return result
 }
