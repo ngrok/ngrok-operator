@@ -4292,6 +4292,7 @@ rules:
 # release-namespace-role.yaml.
 
 # LEGACY-trafficpolicy-kind: BEGIN — drop these two rule blocks at cleanup.
+# patch lets internal/legacy strip ngrok finalizers (K8SOP-365).
 - apiGroups:
   - ngrok.k8s.ngrok.com
   resources:
@@ -4299,6 +4300,7 @@ rules:
   verbs:
   - get
   - list
+  - patch
   - watch
 - apiGroups:
   - ngrok.k8s.ngrok.com
@@ -5643,7 +5645,7 @@ metadata:
   name: ngrok-operator-manager
   namespace: ngrok-operator
   annotations:
-    checksum/controller-role: 44be246409f47ffa72ac713e736967e8becad16195856f4a2c5caf8ad42e1def
+    checksum/controller-role: 5267911f197f58db667e998825334b10007b02ae91932017dcd66fd98907e72a
     checksum/rbac: 3c010fd2cf6a534cc29d1483b4abeb16710dfc185eded3d7ac57e5c3289e4ea2
 spec:
   replicas: 1
@@ -5658,7 +5660,7 @@ spec:
         prometheus.io/path: /metrics
         prometheus.io/port: '8080'
         prometheus.io/scrape: 'true'
-        checksum/controller-role: 44be246409f47ffa72ac713e736967e8becad16195856f4a2c5caf8ad42e1def
+        checksum/controller-role: 5267911f197f58db667e998825334b10007b02ae91932017dcd66fd98907e72a
         checksum/rbac: 3c010fd2cf6a534cc29d1483b4abeb16710dfc185eded3d7ac57e5c3289e4ea2
         checksum/secret: 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
       labels:

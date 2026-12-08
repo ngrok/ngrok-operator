@@ -315,6 +315,7 @@ should match snapshot in default mode:
         verbs:
           - get
           - list
+          - patch
           - watch
       - apiGroups:
           - ngrok.k8s.ngrok.com
@@ -827,6 +828,7 @@ should match snapshot in namespaced mode:
         verbs:
           - get
           - list
+          - patch
           - watch
       - apiGroups:
           - ngrok.k8s.ngrok.com
