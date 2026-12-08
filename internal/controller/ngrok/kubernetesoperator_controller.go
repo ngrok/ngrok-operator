@@ -633,14 +633,15 @@ func (r *KubernetesOperatorReconciler) bindingCertRenewalWindow() time.Duration 
 // This is done to see if we can adopt an existing KubernetesOperator in the ngrok API going forward.
 // If there are any errors, the original metadata is returned.
 func (r *KubernetesOperatorReconciler) tryMergeMetadata(ctx context.Context, ko *ngrokv1.KubernetesOperator) string {
+	apiMetadata := commonv1alpha1.MetadataAPIString(commonv1alpha1.MetadataFromMap(ko.Spec.Metadata))
 	namespaceUID, err := getNamespaceUID(ctx, r.Client, ko.GetNamespace())
 	if err != nil {
-		return commonv1alpha1.MetadataAPIString(ko.Spec.Metadata)
+		return apiMetadata
 	}
 
-	metadata, err := mergeMetadata(commonv1alpha1.MetadataAPIString(ko.Spec.Metadata), namespaceUID)
+	metadata, err := mergeMetadata(apiMetadata, namespaceUID)
 	if err != nil {
-		return commonv1alpha1.MetadataAPIString(ko.Spec.Metadata)
+		return apiMetadata
 	}
 
 	return metadata

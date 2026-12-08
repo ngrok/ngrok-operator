@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-logr/logr"
 	"github.com/ngrok/ngrok-api-go/v9"
+	commonv1alpha1 "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/ngrok/ngrok-operator/internal/controller"
 	"github.com/ngrok/ngrok-operator/internal/mocks/nmockapi"
@@ -190,7 +191,7 @@ func TestUpdateStatus_Conditions(t *testing.T) {
 
 			if tt.ngrokKo != nil {
 				assert.Equal(t, tt.ngrokKo.ID, ko.Status.ID)
-				assert.Equal(t, tt.ngrokKo.EnabledFeatures, []string(ko.Status.EnabledFeatures))
+				assert.Equal(t, tt.ngrokKo.EnabledFeatures, ko.Status.EnabledFeatures)
 			}
 		})
 	}
@@ -537,4 +538,11 @@ func TestReconcileBindingCertRenewalInvalidatesCSR(t *testing.T) {
 	updated := &v1.Secret{}
 	assert.NoError(t, fakeClient.Get(context.Background(), client.ObjectKey{Namespace: "test-ns", Name: "tls-secret"}, updated))
 	assert.NotContains(t, updated.Data, "tls.csr")
+}
+
+func TestMergeMetadataAddsNamespaceUID(t *testing.T) {
+	apiMetadata := commonv1alpha1.MetadataAPIString(commonv1alpha1.MetadataFromMap(map[string]string{"owned-by": "ngrok-operator"}))
+	merged, err := mergeMetadata(apiMetadata, "ns-uid")
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"owned-by":"ngrok-operator","namespace.uid":"ns-uid"}`, merged)
 }
