@@ -26,60 +26,147 @@ also include deliberate fixes bundled into a migration commit, such as #875's
 HTTPRoute TrafficPolicy store feed. A migration commit is provenance, not a
 verdict.
 
-The tool is `tools/v1review`. Each kind has a config in
+The tool is `tools/v1review` (see its README). Each kind has a config in
 `tools/v1review/kinds/<kind>.yaml` with the 0.24 baseline (`2f557153`, the
-0.24 cut on main), the migration commits, file renames and identifier rewrites.
+0.24 cut on main), the migration commits, file renames, identifier rewrites
+for the restore, kind-scoped rewrites for shared files, and the kind's alpha
+names.
 
-## Kinds
+## 1.0 policy (all kinds)
 
-| Kind | Ticket | Config | Migration commits | 0.24 controller path |
-|---|---|---|---|---|
-| TrafficPolicy | K8SOP-362 | trafficpolicy.yaml | #875 | `internal/controller/ngrok/ngroktrafficpolicy_controller.go` |
-| Domain | K8SOP-360 | domain.yaml | #923 | `internal/controller/ingress/domain_controller.go` |
-| IPPolicy | K8SOP-361 | ippolicy.yaml | #892 #913 #915 #916 | `internal/controller/ingress/ippolicy_controller.go` |
-| KubernetesOperator | K8SOP-359 | kubernetesoperator.yaml | #921 | same path |
-| AgentEndpoint | K8SOP-363 | agentendpoint.yaml | #929 | same path |
-| CloudEndpoint | K8SOP-364 | cloudendpoint.yaml | #930 | same path |
+These decisions win over `docs/developer-guide/passivity-shims.md`, the
+`LEGACY-*` comments in the code and `specs/crd-group-migration.md` wherever
+they disagree. When the kind's section of the passivity doc says otherwise,
+fix that section in the same PR, briefly.
 
-Conditions files moved into the kind package for Domain, IPPolicy and
-CloudEndpoint (`internal/<kind>/conditions.go`). IPPolicy's #915 ("kind-agnostic
-interface") is migration scaffolding and counts as a migration commit.
+- **Controllers stop reading the alpha kind.** The only code that reads alpha
+  objects at 1.0 is the finalizer sweeper (`internal/legacy`, api-manager).
+- **No late ID adoption.** Users migrate on 0.25 before upgrading, so no new
+  alpha objects appear and no v1 object waits for an alpha ID. Don't add code
+  that reads a legacy object's `status.id`, even where the spec or passivity
+  doc asks for it.
+- **The alpha Go types stay until 1.1**, with their scheme registration,
+  `PROJECT` entry, `.golangci.yml` exclusion and generated legacy CRD. Delete
+  only accessors and helpers that served the wrapper interfaces. (This
+  overrides the passivity doc for KubernetesOperator, Domain and IPPolicy.)
+- **Leftover alpha objects go inert.** The sweeper strips their ngrok
+  finalizers, nothing reconciles or deletes them, and they disappear when 1.1
+  removes the CRDs. That includes alpha objects the operator generated
+  (AgentEndpoint, CloudEndpoint). Nothing to add for them.
+- **Drain drops its legacy entries at 1.0.** With the finalizers swept and the
+  v1 object owning the remote resource, deleting the alpha copy at uninstall
+  does nothing, so the drainer needs no access to legacy kinds.
+- **RBAC.** The api-manager role keeps `list`, `watch` and `patch` on the
+  legacy kind for the sweeper (its `Get` reads the cache, so no `get`). Tag
+  that rule `# LEGACY-<kind>-kind: drop with the legacy CRD in 1.1.` Legacy
+  rules in the agent, bindings-forwarder and cleanup-hook roles go. The
+  crd-access editor and viewer roles keep their legacy rules until 1.1.
+- **Plain API types.** Controllers and kind packages take and return
+  `*ngrokv1.<Kind>`. Remove the internal structs and interfaces that wrap them
+  (`internal/domain/resource.go`, `Pair`, `FromV1`, the syncer/diff
+  interfaces in `internal/ippolicy` and `internal/cloudendpoint`). A kind
+  package keeps only plain functions over the v1 type that a keeper needs.
+- **Reject alpha refs.** Where a spec names a kind or group (TrafficPolicy
+  refs), an alpha name is rejected, not aliased.
+- Remove the `helm.sh/resource-policy=keep` marker from the v1 CRD and every
+  `+kubebuilder:rbac` marker from the kind's controller files.
+
+## Order
+
+Do the kinds in this order, merging each before the next one's restore. A
+restore renames 0.24's references to other kinds into v1 ones, which is right
+only once those kinds are done. Otherwise their legacy watches have to be
+carried back by hand (`restore` lists them).
+
+| # | Kind | Ticket | Config | Migration commits | 0.24 controller path |
+|---|---|---|---|---|---|
+| 1 | TrafficPolicy | K8SOP-362 | trafficpolicy.yaml | #875 | `internal/controller/ngrok/ngroktrafficpolicy_controller.go` |
+| 2 | KubernetesOperator | K8SOP-359 | kubernetesoperator.yaml | #921 | same path |
+| 3 | Domain | K8SOP-360 | domain.yaml | #923 | `internal/controller/ingress/domain_controller.go` |
+| 4 | IPPolicy | K8SOP-361 | ippolicy.yaml | #892 #913 #915 #916 | `internal/controller/ingress/ippolicy_controller.go` |
+| 5 | AgentEndpoint | K8SOP-363 | agentendpoint.yaml | #929 | same path |
+| 6 | CloudEndpoint | K8SOP-364 | cloudendpoint.yaml | #930 | same path |
+
+KubernetesOperator touches no other kind and can go any time. The endpoint
+kinds go last because their controllers watch Domains and TrafficPolicies.
+CloudEndpoint goes after AgentEndpoint because #930 built on #929's code. The
+kinds share the Helm roles, `internal/drain/drain.go`, `cmd/api-manager.go`
+and the upgrade guide, so rebase after each merge.
+
+## Per kind
+
+**TrafficPolicy.** Done on `alex/k8sop-362-trafficpolicy-v1-only`. Refs naming
+`NgrokTrafficPolicy` or `ngrok.k8s.ngrok.com` are rejected. A rejected
+HTTPRoute ExtensionRef filter is skipped and the route serves without it.
+
+**KubernetesOperator.** #921 kept `BaseController`, so the controller only
+loses its LEGACY blocks and `APIReader`. Most of the work is elsewhere:
+`internal/kubernetesoperator/lookup.go` goes (callers use a plain v1 Get), the
+cleanup hook drops its legacy step, and seven Helm files lose legacy rules. The
+legacy KubernetesOperator lives in the release namespace, so the sweeper
+depends on api-manager's legacy cache entry: keep it, keyed by a
+`metav1.PartialObjectMetadata` with the legacy GVK. Without it the sweeper
+either never sees the object (with a watch namespace) or lists cluster-wide
+and fails to sync. Its sweeper RBAC rule lives in the release-namespace Role.
+
+**Domain.** Conditions go back beside the controller
+(`internal/controller/ngrok/domain_conditions.go`, in the controller's
+package as in 0.24). `internal/domain` keeps `manager.go`. The Domain envtest
+now runs in the ngrok suite, which needs a namespace-scoped manager for the
+Domain reconciler (CloudEndpoint specs create Domains by hand). Keepers: #878,
+#886, #887 (wildcard, including `updateStatusForWildcardCoverage`), #889,
+#934, plus fixes bundled in #923: adopting a reservation pushes the spec right
+away, a failed spec push records the reservation as the API returned it, and a
+deleting `.internal` Domain stops after dropping its finalizer. Put them inside
+the 0.24 `create`/`update`/`Reconcile` (no `pushSpec`). The mock's
+`Description`/`Metadata` echo in `nmockapi/domain_client.go` is a #923 fix
+too. Main dropped 0.24's `TestBuildResolvesTo*`; they come back with the
+conditions test.
+
+**IPPolicy.** Conditions go back beside the controller and `internal/ippolicy`
+goes. Bundled in #915: status is written when the remote create or update
+fails. #917 (drain v1 IPPolicies) and #918 are keepers. No refs to reject.
+
+**AgentEndpoint.** About 60% of #929 is outside the controller: the Service
+controller wrapper, managerdriver legacy list and delete, `pkg/agent`'s
+`EndpointSpec` (goes back to the plain v1 spec), drain ordering. Bundled
+fixes to keep: the orphaned-tunnel close on other replicas
+(`agent_endpoint_replicas_test.go` tests it), the Service controller skipping
+non-delete reconciles while draining, the 100ms drain poll, the managerdriver
+AlreadyExists skip, the Service subresource create on a copy, and the warning
+dedupe in both managers. `serviceOwnerUID` and the always-run cleanup are used
+by CloudEndpoint's legacy code too, so they stay until CloudEndpoint's
+cleanup. Restored `BaseController` reconcilers need `SetupWithManager` before
+a test calls `Reconcile`.
+
+**CloudEndpoint.** Conditions go back beside the controller and
+`internal/cloudendpoint` goes, except #930's `MetadataEqual` (compare
+metadata JSON by value), which stays as a plain function used by the 0.24
+`endpointNeedsUpdate`. Keepers: #886 `NilIfEmpty`, #887, #920, the
+managerdriver AlreadyExists skip, the mock's pooled-URL behaviour, the drain
+entry for v1 CloudEndpoints. Remove `serviceOwnerUID` and the always-run
+cleanup if AgentEndpoint's cleanup has merged and nothing else uses them.
+The `api/ngrok/v1` accessors that served the `Resource` interface go.
 
 ## Rules
 
 - Work in a git worktree. Never switch branches in the main checkout.
 - Branch off a fresh `origin/main`, and rebase onto it again before every
-  report and before pushing. A stale base makes the review attribute main's
-  newer work to the wrong place (a keeper looks lost when the branch is only
-  behind).
-- Use the plain API types. Controllers and kind packages take and return
-  `*ngrokv1.<Kind>` directly. Remove the internal structs and interfaces that
-  wrap them (`Resource`, `Pair`, `FromV1`, the kind-agnostic syncer/diff
-  interfaces in `internal/ippolicy` and `internal/cloudendpoint`). A helper in
-  a kind package may stay only as a plain function over the v1 type that a
-  keeper needs.
-- 1.0 does not accept the alpha kinds anywhere except the legacy sweeper
-  (`internal/legacy`). A ref that names an alpha kind or group is rejected, not
-  aliased.
-- What goes at 1.0 and what waits for 1.1 differs per kind. Read the kind's
-  section in `docs/developer-guide/passivity-shims.md` (its "R2 — 1.0" and
-  "CRD removal (1.1)" items). TrafficPolicy keeps its alpha Go types and
-  crd-access roles until 1.1. KubernetesOperator deletes its alpha Go types at
-  1.0. The legacy CRDs themselves stay in the chart until 1.1 for every kind.
+  report and before pushing.
 - Don't extract helpers. Keepers go inside the 0.24 functions they belong to
   (`create`, `update`, `delete`, `updateStatus`). Add a function only when a
   keeper truly needs one and 0.24 has no place for it, and say why in the
-  commit. A helper the migration introduced (`pushSpec`,
-  `updateStatusForWildcardCoverage` on the Domain branch) must not come back
-  under a new name.
-- Keep the sweeper's RBAC. `internal/legacy` runs in api-manager and needs
-  get, list, watch and patch on every legacy kind until 1.1. When removing a
-  kind's legacy rules, keep (or add) that rule in the api-manager role. Rules
-  in the agent and bindings-forwarder roles can go, since those don't run the
-  sweeper. For Domain and KubernetesOperator this can mean moving a rule from
-  those roles to api-manager rather than deleting it.
+  commit. A helper the migration introduced (Domain's `pushSpec`) must not
+  come back under a new name. Keepers' own functions are fine
+  (`updateStatusForWildcardCoverage` is #887's).
+- Before reverting a migration hunk in a shared file, check whether a later
+  kind's migration built on it (`git log -L<start>,<end>:<file>`, or blame).
+  A marker that names two kinds (`LEGACY-agentendpoint-kind,
+  LEGACY-cloudendpoint-kind`) loses only this kind's half.
 - Ask the user before dropping anything that looks like a fix, even if it
   blames to a migration commit.
+- Use bash for shell loops (zsh does not split `$FILES`). Don't put `.go`
+  files in `local/`; `make lint` typechecks them.
 
 ## Steps
 
@@ -88,30 +175,30 @@ Make one commit per step so the review can follow each one.
 ### 0. Inventory
 
 ```sh
-git fetch origin
-git rebase origin/main      # on an existing branch
+git fetch origin && git rebase origin/main      # on an existing branch
 go run ./tools/v1review baseline -config tools/v1review/kinds/<kind>.yaml \
-  -base origin/main -head origin/main -o local/<kind>-main.md
+  -base origin/main -head origin/main -json local/<kind>-main.json
 go run ./tools/v1review restore -n -config tools/v1review/kinds/<kind>.yaml
+go run ./tools/v1review revert-shared -n -config tools/v1review/kinds/<kind>.yaml
+git grep -nE '<alphaNames from the config>' -- ':!api' ':!internal/legacy'
 ```
 
-The first report is the starting distance from 0.24. Its "By commit" table
-lists every commit behind the current difference. R is this kind's migration,
-O is other post-0.24 work, X is another kind's migration. `restore -n` lists the
-files it will write, the files the migration commits added, and the commits
-that touched the kind's files since 0.24, labelled **re-apply** or skip.
+The baseline JSON is the starting distance from 0.24. `restore -n` lists the
+files it will write, the migration-added files to delete, other kinds' marker
+lines in the files it will overwrite, and the commits since 0.24 that touched
+the kind's files (**re-apply**, or skip). A re-apply line is a candidate: a
+commit whose hunk only touched twin code ports to nothing (#965 for every
+kind). `revert-shared -n` lists the shared Go files the migration changed. The
+grep finds 0.24 code outside both lists that still uses the alpha kind (drain
+tests, other packages' tests).
 
-Write a keeper list from the O rows and the re-apply lines. For each keeper,
-note whether it touched the old path (it predates the migration, so it can
-apply mechanically) or the new path (it was written against the hybrid
-controller and has to be ported by hand). Read every R commit's description
-for bundled fixes and add those too. Show the list to the user before step 2.
-Ask about anything ambiguous.
+Write a keeper list: the re-apply commits, the kind's notes above, and fixes
+bundled in each migration commit (`git show <sha>` prints the PR description,
+which lists them). Show it to the user before step 2.
 
-If the config is missing or wrong, fix it first. The 0.24 tree is
-`git ls-tree -r 2f557153`. Migration commits are the ones that blame to the
-kind's `LEGACY-<kind>-kind` markers
-(`git grep -n LEGACY-<kind>-kind origin/main` then `git blame`).
+If the config looks wrong, fix it first and say why in the commit. Every
+non-`api/`, non-`helm/` 0.24 file of the kind (`git ls-tree -r --name-only
+2f557153 | grep -i <kind>`) should be in `owned` or `renames`.
 
 ### 1. Restore 0.24 (mechanical)
 
@@ -119,129 +206,116 @@ kind's `LEGACY-<kind>-kind` markers
 go run ./tools/v1review restore -config tools/v1review/kinds/<kind>.yaml
 ```
 
-This writes each kind-owned 0.24 file to its current path. It applies the
-config's rewrites (alpha types to `ngrokv1`, `NgrokTrafficPolicy` to
-`TrafficPolicy`, ngrok-api-go v7 to v9), sets the package clause and drops
-duplicate imports. Commit the result untouched, even though it does not build.
+This writes each kind-owned 0.24 file, tests included, to its current path
+with the config's rewrites, the destination package clause and duplicate
+imports dropped. Commit the result untouched, even though it does not build.
 Message: `Restore the 0.24 <Kind> controller, renamed to ngrok.com/v1`. The
-reviewer checks this commit by running `restore` themselves and diffing.
+reviewer reruns `restore` and diffs against this commit.
 
 ### 2. Re-apply keepers
 
-Go oldest first.
+Go oldest first (by commit date).
 
-- **Pre-migration keepers** (touched the old path). Remap the path and apply:
+- **Commits that touched the restored files**:
   ```sh
-  git format-patch -1 --stdout <sha> -- <old path> \
-    | sed 's#<old path>#<new path>#g' | git apply -3
+  go run ./tools/v1review patch -config tools/v1review/kinds/<kind>.yaml -apply <sha>...
   ```
-- **Post-migration keepers** (touched the new, hybrid file). Read
-  `git show <sha>` and port the intent onto the 0.24 shape. Don't copy the
-  hybrid code around it.
-- **Fixes bundled in a migration commit.** Port them the same way.
-- **Mechanical repo-wide changes** (go version bumps, `new(expr)` cleanups,
-  renamed helpers) only need to make the code build and match its neighbours.
+  It rewrites each commit's diff the way `restore` rewrote the files (paths,
+  names, package clause) and applies it file by file. Hunks that don't apply
+  go to `<file>.rej`; port those by hand and delete the `.rej`. Commits
+  written against the hybrid controller (after the migration) usually reject
+  and need porting: read `git show <sha>` and carry the intent onto the 0.24
+  shape, not the hybrid code around it.
+- **go-fix keepers** (#878's modernizers): `make go-fix` redoes them.
+- **Fixes bundled in a migration commit**: port them the same way.
 
-Then make it build. Shared code changed under the restored files: the flags
-package, `internal/store`, the ngrokapi clientset, test helpers in
-`internal/testutils`. Prefer adapting a call site to inventing a helper.
-New helpers that 0.24 did not have show up as P in review and need a reason.
+One commit per keeper when practical (`Re-apply #887 wildcard domains`).
 
-One commit per keeper when that is practical (`Re-apply #887 wildcard domains`).
-Otherwise make one commit that lists the keepers.
+### 3. Remove the dual-kind code and make it build
 
-### 3. Remove the dual-kind code
+The restored files won't build until the wrappers are gone, so this step ends
+with a build.
 
-- Delete files the migration commits added that only served the twin
-  (`restore` lists them). Examples are `resource_legacy.go`, `*_twin_test.go`,
-  `*_migration_test.go`, `resource.go` wrappers, `syncer.go`/`diff.go`
-  interfaces and `lookup.go` adapters. Keep a file only if it holds a keeper,
-  and then rewrite it over the plain v1 type.
-- Sweep shared files for the kind's markers. Delete `BEGIN`/`END` blocks and
-  marked lines (see `docs/developer-guide/passivity-shims.md`):
+- Delete the files `restore` listed as migration-added, unless they hold a
+  keeper (then rewrite the keeper over the plain v1 type).
+- Revert the migration in shared files:
   ```sh
-  git grep -n 'LEGACY-<kind>-kind'
+  go run ./tools/v1review revert-shared -config tools/v1review/kinds/<kind>.yaml
   ```
-- Remove the kind's registration as a pair in `cmd/` and the driver, and
-  restore the 0.24 single-kind wiring with v1 types.
-- Reject alpha refs. Wherever a spec can name a kind or group (TrafficPolicy
-  refs, for example), the alpha name must fail validation or be ignored with a
-  condition. It must not resolve. Read the caller to see what the user gets.
-  A rejection that is logged and skipped can fail open (HTTPRoute ExtensionRef
-  filters keep serving the route without the policy). Tell the user when it
-  does.
+  It reverse-applies the migration commits to each shared Go file, renames
+  only this kind's alpha identifiers, adds the `ngrokv1` import, and reports
+  conflicts, changed `AddToScheme` lines (a revert puts back the alpha scheme
+  registration; tests then fail with "no kind is registered") and lost marker
+  lines of other kinds. Read every file's diff. A revert also undoes fixes the
+  migration bundled there; put those back. Run goimports, then
+  `git grep -n 'LEGACY-<kind>-kind'` for what is left (Helm, YAML, comments).
+- Remove the kind's pair registration in `cmd/` and restore 0.24's
+  single-kind wiring with v1 types.
+- Fix the alpha-name grep hits from step 0.
+- Reject alpha refs where the kind is referenced. Read the caller to see what
+  the user gets, and tell the user when a rejection fails open.
+- `go build ./... && go vet ./...`
 
 ### 4. CRD and RBAC cleanup
 
-- Remove the keep annotation marker, and the `LEGACY-<kind>-kind` comment
-  above it, from `api/ngrok/v1/<kind>_types.go`:
-  ```
-  // +kubebuilder:metadata:annotations="helm.sh/resource-policy=keep"
-  ```
-  The tool's diffs skip `api/`, so this one is easy to miss. The report's
-  "Legacy names left in api/ngrok/v1" list catches it, along with field docs
-  that still name the alpha kind and become `kubectl explain` text.
-  Then run `make manifests` so `helm/ngrok-crds/templates/ngrok.com_<plural>.yaml`
-  drops `helm.sh/resource-policy: keep`. Add a line for the kind to
-  `helm/ngrok-crds/CHANGELOG.md` only if the release skill will not pick it up.
-- Strip every `// +kubebuilder:rbac` marker from the kind's controller files.
-  0.24 had none and nothing generates RBAC from them. RBAC is hand-managed in
-  the Helm chart (`specs/rbac/`). Check the chart already grants what the v1
-  controller needs (`git grep -n '<plural>' helm/ngrok-operator/templates`),
-  and that the sweeper rule above survives.
+- Remove the keep marker, and any comment above it, from
+  `api/ngrok/v1/<kind>_types.go`. Fix doc comments there that name the alpha
+  kind or group (they are `kubectl explain` text; the report's legacy-names
+  list finds them). Run `make manifests`.
+- Update the deprecation warning on the alpha type
+  (`+kubebuilder:deprecatedversion:warning=`) where it promises something 1.0
+  no longer does (IPPolicy's says the policy keeps its ID).
+- Strip `+kubebuilder:rbac` markers from the kind's controller files.
+- Helm roles per the policy above. Check the v1 rules cover what the
+  controller needs (`git grep -n '<plural>' helm/ngrok-operator/templates`).
 
-### 5. Upgrade guide
+### 5. Docs
 
-Add a short entry to `docs/upgrading-to-1.0.md` in the same PR (its
-maintainer comment asks for that). Usually one or two sentences are enough:
-1.0 no longer reconciles the alpha kind, so migrate on 0.25 first, with a
-link to the kind's section of the 0.25 guide. Say more only for a behaviour
-change users must act on, such as rejected references. The guide is reviewed
-as a whole before the tag is cut, so don't polish it here.
+- Add a short entry to `docs/upgrading-to-1.0.md` (append at the end). Usually
+  one or two sentences: 1.0 no longer reconciles the alpha kind, migrate on
+  0.25 first, link to the 0.25 guide. Say more only for something users must
+  act on, such as rejected refs. Check each claim against the code. The guide
+  is reviewed as a whole before the tag cut, so don't polish it.
+- Fix the kind's section of `docs/developer-guide/passivity-shims.md` where
+  it contradicts the policy above. A line or two each. Don't rewrite the doc.
 
 ### 6. Generate, lint, test
 
 ```sh
 make generate manifests manifest-bundle helm-update-snapshots
-make lint
+make lint          # "parallel golangci-lint is running" means another run holds the lock; retry
 make go-fix        # must leave a clean diff
-make test          # several minutes: start it in the background, keep working
+make test > local/make-test.log 2>&1; echo EXIT=$? >> local/make-test.log   # in the background; poll for EXIT=
 ```
 
-Alternatively push the branch and let CI run the suite
-(`gh pr checks --watch`, then `gh run view <id> --log-failed` for failures).
+Targeted runs while iterating: `go test ./internal/controller/ngrok/... -args
+-ginkgo.focus=<Kind>` (add `-v` to see how many specs ran). `cmd` tests need
+`make _helm_setup` first in a fresh worktree. Or push and let CI run the suite
+(`gh pr checks --watch`, `gh run view <id> --log-failed`).
 
-Use envtest suites for controller behaviour. The restored 0.24 tests are the
+Use envtest for controller behaviour. The restored 0.24 tests are the
 baseline. Add tests for keepers only where 0.24 lacked them. Don't test
 reconcilers against a fake client.
 
 ### 7. Review
 
-Hand off to the `review-drop-alpha-kind` skill. The target state is no R lines
-in code files except keepers the user agreed to. Every P line should be either
-a keeper port or a build fix. No O row present on main should disappear
-without a reason.
+Hand off to the `review-drop-alpha-kind` skill. The target is no R lines in
+code except keepers the user agreed to, every P line a keeper port or a build
+fix, and every keeper fully present in the review's keeper table.
 
 ## Done when
 
-- `git grep -n 'LEGACY-<kind>-kind'` lists only what the passivity doc
-  schedules for 1.1.
-- No wrapper types remain. `git grep -nE 'type (Resource|Pair)\b' internal/<kind>`
-  is empty and nothing calls `FromV1`.
-- `git grep -nE '<alpha type>|<alpha group>' -- ':!internal/legacy' ':!api'`
-  is empty. Examples are `NgrokTrafficPolicy`, `ngrok.k8s.ngrok.com` for that
-  kind, and `ingressv1alpha1.Domain`.
-- The controller's shape matches 0.24 (`git show 2f557153:<0.24 path>`): the
-  same `BaseController` use (TrafficPolicy never had one) and the same
-  function set, give or take keepers. The review report's "only on the branch"
-  and "only in 0.24" declaration lists show this directly.
-- No `+kubebuilder:rbac` markers remain in the kind's controller files, and no
-  keep annotation remains on its CRD.
-- The api-manager role still grants get, list, watch and patch on the legacy
-  kind for the sweeper.
+- `git grep -n 'LEGACY-<kind>-kind'` lists only 1.1 items: the alpha Go types,
+  the api-manager sweeper rule, the crd-access roles, docs.
+- No wrapper types remain, and nothing calls `FromV1`.
+- The alpha-name grep outside `api/`, `internal/legacy` and the expected hits
+  the review skill lists is empty.
+- The controller's shape matches 0.24: the same `BaseController` use and the
+  same function set, give or take keepers.
+- No `+kubebuilder:rbac` markers in the kind's controller files, no keep
+  annotation on its CRD.
+- The api-manager role grants `list`, `watch` and `patch` on the legacy kind.
 - `docs/upgrading-to-1.0.md` has the kind's entry.
-- No function exists on the branch that neither 0.24 nor a keeper explains
-  (the review's "only on the branch" list, P items).
 - The branch is rebased on current `origin/main`.
 - `make lint`, `make go-fix` (clean) and `make test` pass.
 - The review report was shown to the user with every R and P group explained.

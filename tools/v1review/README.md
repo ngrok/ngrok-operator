@@ -8,6 +8,8 @@ kind, plus the features and fixes that landed since. The
 
 ```sh
 go run ./tools/v1review restore  -config tools/v1review/kinds/<kind>.yaml [-n]
+go run ./tools/v1review patch    -config tools/v1review/kinds/<kind>.yaml [-apply] <sha>...
+go run ./tools/v1review revert-shared -config tools/v1review/kinds/<kind>.yaml [-n]
 go run ./tools/v1review baseline -config tools/v1review/kinds/<kind>.yaml \
   -head origin/<branch> [-base origin/main] -o local/<kind>.html [-push]
 ```
@@ -26,7 +28,16 @@ go run ./tools/v1review baseline -config tools/v1review/kinds/<kind>.yaml \
 - `rewrites` are regexes applied to each 0.24 line. They cover alpha types to
   `ngrokv1`, `NgrokTrafficPolicy` to `TrafficPolicy`, ngrok-api-go v7 to v9.
   They are the only edits a restore makes for free, so review them like code.
-- `owned` lists files the kind owns at the same path as in 0.24.
+- `owned` lists files the kind owns at the same path as in 0.24, tests
+  included.
+- `sharedRewrites` rename only this kind's alpha identifiers. `revert-shared`
+  uses them on shared files, where the broad `rewrites` would also rename a
+  kind that shares the alpha group (Domain and IPPolicy).
+- `alphaNames` is a regex for the kind's alpha names; `apiTypes` and
+  `legacyGroup` add the group name in the kind's own v1 types file. They
+  drive the legacy-names list.
+- `keepAdded` lists files a migration commit added that are not twin code, so
+  `restore` doesn't list them for deletion.
 - `generated` globs are skipped.
 
 ## `restore`
@@ -38,6 +49,31 @@ and every commit since 0.24 that touched the kind's files, labelled
 **re-apply** or skip. `-n` lists without writing. The output is the
 mechanical first commit of a cleanup PR, and a reviewer can rerun it to check
 that commit.
+
+It also lists other kinds' `LEGACY-*` marker lines in the files it is about
+to overwrite. The 0.24 text has none of them, and the broad rewrites turn
+0.24's references to another kind into v1 ones, so a kind that still serves
+its alpha version needs its marked block carried back.
+
+## `patch`
+
+Prints a commit's diff of the kind-owned files rewritten the way `restore`
+rewrote the files: paths through `renames`, every hunk line through
+`rewrites`, package clauses set to the destination's, index lines dropped.
+`-apply` applies it file by file with `git apply --reject`, so hunks that
+don't apply land in `<file>.rej` and the rest still apply. Use it to re-apply
+the commits `restore` lists.
+
+## `revert-shared`
+
+For each shared Go file a migration commit changed (not kind-owned, not
+added by the migration, not `api/`), reverse-applies the migration commits
+newest first with `git apply -R -3`, applies `sharedRewrites`, and adds the
+`ngrokv1` import where the file uses it (goimports can't, the package is
+named `v1`). It reports per file: reverted, conflicts, `AddToScheme` lines
+that changed, and other kinds' marker lines that went away. A revert also
+undoes fixes the migration bundled into a file, so every file's diff needs
+reading. `-n` lists the files.
 
 ## `baseline`
 
@@ -86,12 +122,35 @@ after reading the report. See the skill for the format.
    | X | another kind's migration commit. Folded |
    | M | 0.24 code that moved, within the file or from another file. Folded |
 
+   Plain blame is not always the right answer, so each line also carries a
+   `how` when something else decided it. `port`: a branch line this PR typed
+   that a commit since 0.24 added (a re-applied keeper), credited to that
+   commit. `main`: a branch line the PR base already had, credited to whoever
+   wrote it there. `copy`: blame `-C` credited the line to code it was copied
+   from (CloudEndpoint's copy of AgentEndpoint code, or a new test line that
+   matches one in a deleted twin test); plain blame wins when it names
+   another kind's migration or this PR. `replaced`: a 0.24 line that a run of
+   this PR's lines replaced. Package clauses of moved files are ignored.
 4. A "By commit" table groups every changed line by its commit, so each
    difference is attributed to a PR.
 5. Per file, it lists top-level declarations found only on the branch or only
    in 0.24, plus the ones whose bodies changed. The summary lists every
    declaration still attributed to the migration commit. That list is the
    quickest read on whether a controller went back to its 0.24 shape.
+
+6. A keeper table: for each commit since 0.24 that touched the reviewed
+   files (not a migration commit, not this PR), how many of its added lines
+   the PR base has and how many of those the branch still has, matched as
+   text across the reviewed files. Files the branch deletes are left out. A
+   drop means code was lost in the restore or cleanup.
+
+The vs main tab lists the declarations of every deleted Go file, since a fix
+that lived only there goes with it. It counts lines after a one-line
+`LEGACY-<kind>-kind` marker, all of a deleted file the migration added, and
+all of a file marked for deletion as a whole as migration removals.
+
+The run prints a one-line summary and every reviewer note that did not
+attach to its line.
 
 For a branch stacked on another (for example the sweeper), set `-base` to the
 parent of the PR's first commit.
