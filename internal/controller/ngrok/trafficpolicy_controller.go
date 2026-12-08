@@ -47,6 +47,10 @@ const (
 )
 
 // TrafficPolicyReconciler reconciles a TrafficPolicy object
+//
+// +kubebuilder:rbac:groups=ngrok.com,resources=trafficpolicies,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=ngrok.com,resources=trafficpolicies/status,verbs=get;update;patch
+// +kubebuilder:rbac:groups=ngrok.com,resources=trafficpolicies/finalizers,verbs=update
 type TrafficPolicyReconciler struct {
 	client.Client
 	Log      logr.Logger
