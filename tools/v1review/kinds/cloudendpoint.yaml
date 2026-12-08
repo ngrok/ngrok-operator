@@ -4,22 +4,38 @@ baseline: 2f557153 # 0.24 cut on main (#871)
 migrationCommits:
   - 60a9193b # Move CloudEndpoint to ngrok.com/v1 (#930)
 markerTag: LEGACY-cloudendpoint-kind
-# #920 (remove CloudEndpoint traffic-policy passivity shims) landed before the
-# move and is kept. internal/cloudendpoint/{diff,resource,syncer}.go are new in #930.
-renames:
-  internal/controller/ngrok/cloudendpoint_conditions.go: internal/cloudendpoint/conditions.go
-  internal/controller/ngrok/cloudendpoint_conditions_test.go: internal/cloudendpoint/conditions_test.go
+alphaNames: 'ngrokv1alpha1\.CloudEndpoint|cloudendpoints\.ngrok\.k8s|ngrok\.k8s\.ngrok\.com/v1alpha1,? CloudEndpoint'
+apiTypes: [api/ngrok/v1/cloudendpoint_types.go]
+legacyGroup: ngrok.k8s.ngrok.com
+# Same paths as 0.24. #930 moved the conditions into internal/cloudendpoint;
+# they go back beside the controller, as in 0.24, and the package goes.
+# #920 (remove the traffic-policy passivity shims) landed before #930 and is
+# kept. internal/cloudendpoint/{diff,resource,syncer}.go are new in #930;
+# diff.go's MetadataEqual is a fix to keep.
 rewrites:
   # #886 moved to ngrok-api-go v9. Mechanical, so not worth a diff line.
   - from: 'ngrok-api-go/v7'
     to: 'ngrok-api-go/v9'
+  # Broad on purpose: by the time this kind's restore runs, the kinds before
+  # it in the skill's order no longer serve their alpha versions. restore
+  # lists other kinds' marker lines it overwrote, for any that still do.
   - from: '(ingress|ngrok)v1alpha1 "github.com/ngrok/ngrok-operator/api/(ingress|ngrok)/v1alpha1"'
     to: 'ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"'
   - from: '\b(ingress|ngrok)v1alpha1\.'
     to: 'ngrokv1.'
   - from: 'NgrokTrafficPolicy'
     to: 'TrafficPolicy'
+sharedRewrites:
+  - from: '\bngrokv1alpha1\.(CloudEndpoint\w*)'
+    to: 'ngrokv1.${1}'
 owned:
   - internal/controller/ngrok/cloudendpoint_controller.go
+  - internal/controller/ngrok/cloudendpoint_conditions.go
+  - internal/controller/ngrok/cloudendpoint_conditions_test.go
+  - internal/controller/ngrok/cloudendpoint_controller_test.go
+  - internal/controller/ngrok/cloudendpoint_controller_unit_test.go
 generated:
+  - manifest-bundle.yaml
+  - config/rbac/role.yaml
+  - helm/ngrok-operator/tests/**/__snapshot__/*.snap
   - "**/zz_generated.deepcopy.go"

@@ -5,6 +5,9 @@ baseline: 2f557153
 migrationCommits:
   - 5b2b4601 # Create TrafficPolicy CRD and add Deprecation tags to NgrokTrafficPolicy (#875)
 markerTag: LEGACY-trafficpolicy-kind
+alphaNames: 'NgrokTrafficPolic|ngroktrafficpolic'
+apiTypes: [api/ngrok/v1/trafficpolicy_types.go]
+legacyGroup: ngrok.k8s.ngrok.com
 renames:
   internal/controller/ngrok/ngroktrafficpolicy_controller.go: internal/controller/ngrok/trafficpolicy_controller.go
   internal/controller/ngrok/ngroktrafficpolicy_conditions.go: internal/controller/ngrok/trafficpolicy_conditions.go
@@ -30,6 +33,9 @@ rewrites:
     to: 'apiVersion: ngrok.com/v1'
   - from: '((?i:group): "?)ngrok\.k8s\.ngrok\.com'
     to: '${1}ngrok.com'
+sharedRewrites:
+  - from: '\bngrokv1alpha1\.NgrokTrafficPolicy(\w*)'
+    to: 'ngrokv1.TrafficPolicy${1}'
 owned:
   - internal/controller/ngrok/trafficpolicy_controller.go
   - internal/controller/ngrok/trafficpolicy_conditions.go

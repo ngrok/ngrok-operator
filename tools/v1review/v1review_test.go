@@ -388,3 +388,183 @@ func TestLegacyRuns(t *testing.T) {
 		})
 	}
 }
+
+func TestClassifyFileMarkerScopes(t *testing.T) {
+	cfg := &config{MarkerTag: "LEGACY-x-kind"}
+	tests := []struct {
+		name  string
+		added map[string]bool
+		d     fileDiff
+		want  []lineClass
+	}{
+		{
+			name: "a one-line marker covers the removed run under it",
+			d: fileDiff{oldPath: "a.go", newPath: "a.go", removed: []diffLine{
+				{1, "// LEGACY-x-kind: delete at cleanup."},
+				{2, "func listLegacy() error {"},
+				{3, "\treturn list()"},
+				{9, "\tunrelated()"},
+			}},
+			want: []lineClass{classMigration, classMigration, classMigration, classFlagged},
+		},
+		{
+			name:  "a deleted file the migration added",
+			added: map[string]bool{"twin.go": true},
+			d:     fileDiff{oldPath: "twin.go", removed: []diffLine{{1, "func pair() {"}, {2, "\tsync()"}}},
+			want:  []lineClass{classMigration, classMigration},
+		},
+		{
+			name: "a deleted file marked for deletion as a whole",
+			d: fileDiff{oldPath: "types.go", removed: []diffLine{
+				{1, "// LEGACY-x-kind: delete this whole file at cleanup."},
+				{3, "type Old struct{}"},
+			}},
+			want: []lineClass{classMigration, classMigration},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := &report{migration: map[string]string{}, subjects: map[string]string{}, migrationAdded: tt.added}
+			blameAt := func(string) (map[int]string, error) { return map[int]string{}, nil }
+			fr, err := r.classifyFile(&git{}, cfg, &baselineCorpus{files: map[string]map[string]bool{}, all: map[string]bool{}}, blameAt, tt.d)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []lineClass
+			for _, l := range fr.lines {
+				got = append(got, l.class)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("classes = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestMarkReplaced(t *testing.T) {
+	l := func(kind byte, b bucket, sha string) bline {
+		return bline{kind: kind, text: "x := compute()", bucket: b, sha: sha}
+	}
+	tests := []struct {
+		name string
+		in   []bline
+		want []bucket
+	}{
+		{
+			name: "a migration line this PR replaced",
+			in:   []bline{l('-', bucketResidue, "m"), l('+', bucketPR, "p"), l(' ', 0, "")},
+			want: []bucket{bucketPR, bucketPR, 0},
+		},
+		{
+			name: "a run that still has migration code on the branch",
+			in:   []bline{l('-', bucketResidue, "m"), l('+', bucketPR, "p"), l('+', bucketResidue, "m")},
+			want: []bucket{bucketResidue, bucketPR, bucketResidue},
+		},
+		{
+			name: "runs are separate",
+			in:   []bline{l('-', bucketResidue, "m"), l(' ', 0, ""), l('+', bucketPR, "p")},
+			want: []bucket{bucketResidue, 0, bucketPR},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			markReplaced(tt.in)
+			var got []bucket
+			for _, x := range tt.in {
+				got = append(got, x.bucket)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("buckets = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestAddImport(t *testing.T) {
+	tests := []struct {
+		name, in, want string
+	}{
+		{
+			name: "after the last operator import",
+			in:   "package x\n\nimport (\n\t\"fmt\"\n\n\tfoo \"github.com/ngrok/ngrok-operator/internal/foo\"\n\tbar \"other/bar\"\n)\n\nvar _ = ngrokv1.Domain{}\n",
+			want: "package x\n\nimport (\n\t\"fmt\"\n\n\tfoo \"github.com/ngrok/ngrok-operator/internal/foo\"\n\t" + ngrokv1Import + "\n\tbar \"other/bar\"\n)\n\nvar _ = ngrokv1.Domain{}\n",
+		},
+		{
+			name: "at the end of the block without one",
+			in:   "package x\n\nimport (\n\t\"fmt\"\n)\n\nvar _ = ngrokv1.Domain{}\n",
+			want: "package x\n\nimport (\n\t\"fmt\"\n\t" + ngrokv1Import + "\n)\n\nvar _ = ngrokv1.Domain{}\n",
+		},
+		{
+			name: "already imported",
+			in:   "import (\n\t" + ngrokv1Import + "\n)\nvar _ = ngrokv1.Domain{}\n",
+			want: "import (\n\t" + ngrokv1Import + "\n)\nvar _ = ngrokv1.Domain{}\n",
+		},
+		{
+			name: "not used",
+			in:   "import (\n\t\"fmt\"\n)\n",
+			want: "import (\n\t\"fmt\"\n)\n",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := addImport(tt.in); got != tt.want {
+				t.Errorf("addImport =\n%s\nwant\n%s", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestRevertWarnings(t *testing.T) {
+	cfg := &config{siblingTags: map[string]string{"LEGACY-y-kind": "Y"}}
+	tests := []struct {
+		name, before, after string
+		want                []string
+	}{
+		{
+			name:   "scheme registration reverted",
+			before: "_ = ngrokv1.AddToScheme(s)\n",
+			after:  "_ = ingressv1alpha1.AddToScheme(s)\n",
+			want:   []string{"AddToScheme lines changed, check the scheme still registers ngrokv1"},
+		},
+		{
+			name:   "another kind's marker lost",
+			before: "// LEGACY-y-kind: BEGIN\nwatch()\n// LEGACY-y-kind: END\n",
+			after:  "watch()\n",
+			want:   []string{"lost 2 LEGACY-y-kind marker lines (Y), port them back if that kind still serves its alpha version"},
+		},
+		{
+			name:   "clean",
+			before: "a\n",
+			after:  "b\n",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := revertWarnings(cfg, tt.before, tt.after); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("revertWarnings = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestKeeperSurvival(t *testing.T) {
+	cfg := &config{}
+	commits := []keeperCommit{
+		{sha: "kept", added: map[string]string{"wildcard := true": "a.go"}},
+		{sha: "lost", added: map[string]string{"retry()": "a.go", "gone()": "a.go"}},
+		{sha: "deleted", added: map[string]string{"twin()": "twin.go"}},
+	}
+	base := map[string]string{"a.go": "wildcard := true\nretry()\ngone()\n", "twin.go": "twin()\n"}
+	head := map[string]string{"a.go": "wildcard := true\nretry()\n"}
+	got, err := keeperSurvival(cfg, commits, base, head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []keeper{
+		{sha: "lost", onBase: 2, onHead: 1, missing: []string{"a.go: gone()"}},
+		{sha: "kept", onBase: 1, onHead: 1},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("keeperSurvival = %+v, want %+v", got, want)
+	}
+}

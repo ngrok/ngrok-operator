@@ -5,6 +5,7 @@ import (
 	"html"
 	"os"
 	"regexp"
+	"sort"
 	"strings"
 
 	"sigs.k8s.io/yaml"
@@ -151,4 +152,44 @@ func renderText(s, repoURL string) string {
 		}
 	}
 	return b.String()
+}
+
+// unplacedNotes lists the line notes that match no line of the report, and
+// the noted files the report does not have, for both tabs.
+func (r *baselineReport) unplacedNotes() []jsonNote {
+	out := []jsonNote{}
+	if r.notes == nil {
+		return out
+	}
+	check := func(tab string, files map[string]fileNotes, hunksOf map[string][]bhunk) {
+		paths := make([]string, 0, len(files))
+		for p := range files {
+			paths = append(paths, p)
+		}
+		sort.Strings(paths)
+		for _, p := range paths {
+			hunks, ok := hunksOf[p]
+			if !ok {
+				out = append(out, jsonNote{Tab: tab, Path: p, Why: "file not in report"})
+				continue
+			}
+			_, unplaced := placeLineNotes(files[p], hunks)
+			for _, ln := range unplaced {
+				out = append(out, jsonNote{Tab: tab, Path: p, New: ln.New, Old: ln.Old, Match: ln.Match, Why: "no such line"})
+			}
+		}
+	}
+	base := map[string][]bhunk{}
+	for _, f := range r.files {
+		base[f.pair.path()] = f.hunks
+	}
+	check("vs024", r.notes.Files, base)
+	if r.main != nil {
+		main := map[string][]bhunk{}
+		for _, f := range r.main.files {
+			main[f.path] = f.hunks
+		}
+		check("main", r.notes.Main.Files, main)
+	}
+	return out
 }

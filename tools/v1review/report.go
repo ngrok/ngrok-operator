@@ -58,6 +58,7 @@ type report struct {
 	base, head     string
 	migration      map[string]string // sha -> subject
 	unlistedMarker map[string]string // marker-introducing commits missing from cfg
+	migrationAdded map[string]bool   // files a migration commit added
 	files          []*fileReport
 	owned          []ownedDiff
 	subjects       map[string]string
@@ -72,12 +73,8 @@ func buildReport(g *git, cfg *config, base, head string) (*report, error) {
 		unlistedMarker: map[string]string{},
 		subjects:       map[string]string{},
 	}
-	for _, c := range cfg.MigrationCommits {
-		sha, err := g.revParse(c)
-		if err != nil {
-			return nil, err
-		}
-		r.migration[sha] = g.subject(sha)
+	if err := r.loadMigration(g); err != nil {
+		return nil, err
 	}
 
 	blames := map[string]map[int]string{}
@@ -135,6 +132,26 @@ func buildReport(g *git, cfg *config, base, head string) (*report, error) {
 	return r, nil
 }
 
+// loadMigration resolves the migration commits and the files they added.
+func (r *report) loadMigration(g *git) error {
+	r.migrationAdded = map[string]bool{}
+	for _, c := range r.cfg.MigrationCommits {
+		sha, err := g.revParse(c)
+		if err != nil {
+			return err
+		}
+		r.migration[sha] = g.subject(sha)
+		out, err := g.run(nil, "show", "--name-only", "--no-renames", "--diff-filter=A", "--format=", sha)
+		if err != nil {
+			return err
+		}
+		for p := range strings.FieldsSeq(string(out)) {
+			r.migrationAdded[p] = true
+		}
+	}
+	return nil
+}
+
 // classifyFile sorts every removed and added line of one file's diff into
 // a lineClass. Removed lines also get the commit that wrote them.
 func (r *report) classifyFile(g *git, cfg *config, corpus *baselineCorpus, blameAt func(string) (map[int]string, error), d fileDiff) (*fileReport, error) {
@@ -152,17 +169,34 @@ func (r *report) classifyFile(g *git, cfg *config, corpus *baselineCorpus, blame
 		}
 	}
 	// Lines between a removed "<tag>: BEGIN" and "<tag>: END" are the marked
-	// block itself, whoever last touched them.
-	inBlock := false
+	// block itself, whoever last touched them. So is the run of removed
+	// lines right after a one-line marker ("<tag>: delete at cleanup" above
+	// a function or a YAML block), and all of a deleted file a migration
+	// commit added or that is marked for deletion as a whole.
+	whole := d.newPath == "" && r.migrationAdded[d.oldPath]
+	if d.newPath == "" && cfg.MarkerTag != "" {
+		for _, l := range d.removed {
+			if strings.Contains(l.text, cfg.MarkerTag) && strings.Contains(l.text, "whole file") {
+				whole = true
+			}
+		}
+	}
+	inBlock, follow := false, false
 	for i, l := range d.removed {
 		cl := classifiedLine{diffLine: l, removed: true, sha: blame[l.n]}
 		marker := cfg.MarkerTag != "" && strings.Contains(l.text, cfg.MarkerTag)
+		if follow && i > 0 && d.removed[i-1].n+1 != l.n {
+			follow = false
+		}
 		if marker && strings.Contains(l.text, "BEGIN") {
 			inBlock = true
 		}
-		block := inBlock
+		block := inBlock || follow || whole
 		if marker && strings.Contains(l.text, "END") {
 			inBlock = false
+		}
+		if marker && !strings.Contains(l.text, "BEGIN") && !strings.Contains(l.text, "END") {
+			follow = true
 		}
 		switch {
 		case isTrivial(l.text):

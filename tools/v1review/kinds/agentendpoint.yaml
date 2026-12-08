@@ -4,19 +4,38 @@ baseline: 2f557153 # 0.24 cut on main (#871)
 migrationCommits:
   - f1e45c8b # Move AgentEndpoint to ngrok.com/v1 (#929)
 markerTag: LEGACY-agentendpoint-kind
-# Same paths as 0.24. The *_migration, *_replicas and *_twin tests are new in #929.
+alphaNames: 'ngrokv1alpha1\.AgentEndpoint|agentendpoints\.ngrok\.k8s|ngrok\.k8s\.ngrok\.com/v1alpha1,? AgentEndpoint'
+apiTypes: [api/ngrok/v1/agentendpoint_types.go]
+legacyGroup: ngrok.k8s.ngrok.com
+# Same paths as 0.24. The *_migration and *_twin tests are new in #929. Most
+# of #929 is outside the controller (Service controller, managerdriver,
+# pkg/agent, drain). #930 (CloudEndpoint) copied parts of it.
 rewrites:
   # #886 moved to ngrok-api-go v9. Mechanical, so not worth a diff line.
   - from: 'ngrok-api-go/v7'
     to: 'ngrok-api-go/v9'
+  # Broad on purpose: by the time this kind's restore runs, the kinds before
+  # it in the skill's order no longer serve their alpha versions. restore
+  # lists other kinds' marker lines it overwrote, for any that still do.
   - from: '(ingress|ngrok)v1alpha1 "github.com/ngrok/ngrok-operator/api/(ingress|ngrok)/v1alpha1"'
     to: 'ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"'
   - from: '\b(ingress|ngrok)v1alpha1\.'
     to: 'ngrokv1.'
   - from: 'NgrokTrafficPolicy'
     to: 'TrafficPolicy'
+sharedRewrites:
+  - from: '\bngrokv1alpha1\.(AgentEndpoint\w*)'
+    to: 'ngrokv1.${1}'
 owned:
   - internal/controller/agent/agent_endpoint_controller.go
   - internal/controller/agent/agent_endpoint_conditions.go
+  - internal/controller/agent/agent_endpoint_controller_test.go
+  - internal/controller/agent/agent_endpoint_conditions_test.go
+keepAdded:
+  # Tests the orphaned-tunnel fix #929 bundled, not twin behaviour.
+  - internal/controller/agent/agent_endpoint_replicas_test.go
 generated:
+  - manifest-bundle.yaml
+  - config/rbac/role.yaml
+  - helm/ngrok-operator/tests/**/__snapshot__/*.snap
   - "**/zz_generated.deepcopy.go"

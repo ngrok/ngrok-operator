@@ -131,6 +131,24 @@ func runRestoreCmd(g *git, cfg *config, root string, dryRun bool, out io.Writer)
 		return err
 	}
 
+	// Other kinds' marker blocks in the files about to be overwritten. The
+	// 0.24 text has none of them, and the rewrites turn 0.24's references to
+	// a kind that still serves its alpha version into v1 ones.
+	var otherMarkers []string
+	for _, f := range files {
+		cur, err := os.ReadFile(filepath.Join(root, f.cur))
+		if err != nil {
+			continue
+		}
+		for i, l := range strings.Split(string(cur), "\n") {
+			for tag, kind := range cfg.siblingTags {
+				if strings.Contains(l, tag) {
+					otherMarkers = append(otherMarkers, fmt.Sprintf("- %s:%d (%s) %s", f.cur, i+1, kind, strings.TrimSpace(l)))
+				}
+			}
+		}
+	}
+
 	p("## Restored from %s\n\n", cfg.Baseline)
 	for _, f := range files {
 		text := restoreText(cfg, texts[f.base], destPackage(root, f.cur))
@@ -159,18 +177,23 @@ func runRestoreCmd(g *git, cfg *config, root string, dryRun bool, out io.Writer)
 		}
 	}
 
+	if len(otherMarkers) > 0 {
+		p("\n## Other kinds' marker lines the restore overwrote\n\nFor a kind whose own cleanup has not merged yet, port its marked block back from the PR base (`git show <base>:<path>`), marker included. For a kind already cleaned up, the line is gone on purpose.\n\n%s\n", strings.Join(otherMarkers, "\n"))
+	}
+
 	restored := map[string]bool{}
 	for _, f := range files {
 		restored[f.cur] = true
 	}
+	keep := toSet(cfg.KeepAdded)
 	p("\n## Added by the migration commits and still present\n\nDelete each one unless it holds a fix to keep.\n\n")
 	for _, c := range cfg.MigrationCommits {
-		o, err := g.run(nil, "show", "--name-only", "--diff-filter=A", "--format=", c)
+		o, err := g.run(nil, "show", "--name-only", "--no-renames", "--diff-filter=A", "--format=", c)
 		if err != nil {
 			return err
 		}
 		for path := range strings.FieldsSeq(string(o)) {
-			if restored[path] || cfg.isGenerated(path) || strings.HasPrefix(path, "api/") || strings.HasPrefix(path, "helm/") {
+			if restored[path] || keep[path] || cfg.isGenerated(path) || strings.HasPrefix(path, "api/") || strings.HasPrefix(path, "helm/") {
 				continue
 			}
 			if _, err := os.Stat(filepath.Join(root, path)); err == nil {
@@ -179,7 +202,7 @@ func runRestoreCmd(g *git, cfg *config, root string, dryRun bool, out io.Writer)
 		}
 	}
 
-	p("\n## Commits since %s that touched these files\n\nRe-apply the features and fixes. Skip the migration commits and other kinds' migrations.\n\n", cfg.Baseline)
+	p("\n## Commits since %s that touched these files\n\nRe-apply the features and fixes with `v1review patch`. A commit whose hunk here only touched twin code ports to nothing. Skip the migration commits. For another kind's migration, see the marker lines above.\n\n", cfg.Baseline)
 	paths := map[string]bool{}
 	for _, f := range files {
 		paths[f.base] = true

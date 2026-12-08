@@ -57,6 +57,12 @@ type bline struct {
 	newN   int
 	sha    string
 	bucket bucket
+	// how says why the line got its commit when blame alone did not decide
+	// it: "port" (a branch line re-applying a commit since 0.24), "main"
+	// (a branch line the PR base already had, credited to who wrote it
+	// there), "copy" (blame -C credited a copied line to its source),
+	// "replaced" (a 0.24 line this PR replaced).
+	how string
 }
 
 type bhunk struct {
@@ -107,6 +113,7 @@ type baselineReport struct {
 	notes      *notes
 	main       *mainView // the PR's diff against its base, for the HTML report
 	legacy     []legacyHit
+	keepers    []keeper
 	lineNotes  map[string][]string // notes of the file being written, by lineKey
 	subjects   map[string]string
 	files      []*fileResult
@@ -192,6 +199,11 @@ func buildBaselineReport(g *git, cfg *config, prBase, head string, push bool) (*
 		return nil, err
 	}
 
+	prBaseSHA, err := g.revParse(prBase)
+	if err != nil {
+		return nil, err
+	}
+
 	var basePaths, headPaths []string
 	for _, p := range pairs {
 		if p.base != "" {
@@ -213,6 +225,25 @@ func buildBaselineReport(g *git, cfg *config, prBase, head string, push bool) (*
 	for p, s := range baseFiles {
 		rewritten[p] = rewriteText(cfg, s)
 	}
+	prBaseFiles, err := g.readFiles(prBaseSHA, headPaths)
+	if err != nil {
+		return nil, err
+	}
+	ports, err := keeperCommits(g, cfg, r.baseSHA, prBaseSHA, pairs, func(sha string) bool {
+		b := classify(sha)
+		return b == bucketOther
+	})
+	if err != nil {
+		return nil, err
+	}
+	portOf := map[string]string{} // normalized added line -> newest keeper commit
+	for _, k := range ports {
+		for key := range k.added {
+			if _, ok := portOf[key]; !ok {
+				portOf[key] = k.sha
+			}
+		}
+	}
 
 	tmp, err := os.MkdirTemp("", "v1review")
 	if err != nil {
@@ -224,6 +255,11 @@ func buildBaselineReport(g *git, cfg *config, prBase, head string, push bool) (*
 	for _, p := range pairs {
 		fr := &fileResult{pair: p, counts: map[bucket]int{}, bySHA: map[string]int{}}
 		baseText, headText := rewritten[p.base], headFiles[p.head]
+		// A file that moved packages differs in its package clause, which is
+		// part of the move, not a difference to review.
+		if pkg := packageClause.FindStringSubmatch(firstPackageLine(headText)); pkg != nil && baseText != "" {
+			baseText = setPackage(baseText, pkg[1])
+		}
 		if fr.hunks, err = diffTexts(tmp, p.path(), baseText, headText); err != nil {
 			return nil, err
 		}
@@ -273,9 +309,6 @@ func buildBaselineReport(g *git, cfg *config, prBase, head string, push bool) (*
 				case '-':
 					if last := lastSeen[l.oldN]; last == r.headSHA {
 						l.bucket = bucketMoved
-						if !isTrivial(l.text) {
-							fr.counts[l.bucket]++
-						}
 						continue
 					} else if last != "" {
 						l.sha = remover(last)
@@ -284,11 +317,81 @@ func buildBaselineReport(g *git, cfg *config, prBase, head string, push bool) (*
 					continue
 				}
 				l.bucket = classify(l.sha)
-				if !isTrivial(l.text) {
-					fr.counts[l.bucket]++
-					if l.bucket != bucketMoved {
-						fr.bySHA[l.sha]++
+			}
+		}
+		var plainBlame, mainBlame map[int]string
+		mainLine := map[string]int{}
+		if t, ok := prBaseFiles[p.head]; ok {
+			for i, l := range strings.Split(rewriteText(cfg, t), "\n") {
+				if k := normalize(l); mainLine[k] == 0 {
+					mainLine[k] = i + 1
+				}
+			}
+		}
+		for hi := range fr.hunks {
+			for li := range fr.hunks[hi].lines {
+				l := &fr.hunks[hi].lines[li]
+				if l.kind != '+' || isTrivial(l.text) {
+					continue
+				}
+				// blame -C credits a copied line to the line it was copied
+				// from: a later kind's copy of this kind's code, or a new
+				// boilerplate line that matches one in a deleted twin test.
+				if l.bucket == bucketResidue {
+					if plainBlame == nil {
+						if plainBlame, err = g.blame(r.headSHA, p.head); err != nil {
+							return nil, err
+						}
 					}
+					if sha := plainBlame[l.newN]; sha != "" {
+						if b := classify(sha); b == bucketSibling || b == bucketPR {
+							l.sha, l.bucket, l.how = sha, b, "copy"
+						}
+					}
+				}
+				if l.bucket != bucketPR {
+					continue
+				}
+				key := normalize(l.text)
+				if len(key) < 16 {
+					continue
+				}
+				// A line this PR typed that a commit since 0.24 added is a
+				// port of that commit.
+				if sha := portOf[key]; sha != "" {
+					l.sha, l.bucket, l.how = sha, classify(sha), "port"
+					continue
+				}
+				// A line the PR base already had keeps the commit that wrote
+				// it there.
+				if n := mainLine[key]; n > 0 {
+					if mainBlame == nil {
+						if mainBlame, err = g.blame(prBaseSHA, p.head); err != nil {
+							return nil, err
+						}
+					}
+					if sha := mainBlame[n]; sha != "" && !prCommits[sha] {
+						l.sha, l.bucket, l.how = sha, classify(sha), "main"
+					}
+				}
+			}
+		}
+		for hi := range fr.hunks {
+			markReplaced(fr.hunks[hi].lines)
+		}
+		headAt := map[int]*bline{}
+		for hi := range fr.hunks {
+			for li := range fr.hunks[hi].lines {
+				l := &fr.hunks[hi].lines[li]
+				if l.kind == ' ' || isTrivial(l.text) {
+					continue
+				}
+				if l.kind == '+' {
+					headAt[l.newN] = l
+				}
+				fr.counts[l.bucket]++
+				if l.bucket != bucketMoved {
+					fr.bySHA[l.sha]++
 				}
 				r.noteSubject(g, l.sha)
 			}
@@ -314,9 +417,13 @@ func buildBaselineReport(g *git, cfg *config, prBase, head string, push bool) (*
 			}
 			for name, d := range headDecls {
 				if _, ok := baseDecls[name]; !ok {
-					sha := headBlame[d.line]
-					fr.onlyHead = append(fr.onlyHead, declDiff{name: name, sha: sha, bucket: classify(sha)})
-					r.noteSubject(g, sha)
+					dd := declDiff{name: name, sha: headBlame[d.line]}
+					dd.bucket = classify(dd.sha)
+					if l := headAt[d.line]; l != nil {
+						dd.sha, dd.bucket = l.sha, l.bucket
+					}
+					fr.onlyHead = append(fr.onlyHead, dd)
+					r.noteSubject(g, dd.sha)
 				}
 			}
 			sortDecls(fr.onlyBase)
@@ -324,6 +431,12 @@ func buildBaselineReport(g *git, cfg *config, prBase, head string, push bool) (*
 			sort.Strings(fr.changed)
 		}
 		r.files = append(r.files, fr)
+	}
+	if r.keepers, err = keeperSurvival(cfg, ports, prBaseFiles, headFiles); err != nil {
+		return nil, err
+	}
+	for _, k := range r.keepers {
+		r.noteSubject(g, k.sha)
 	}
 	sort.SliceStable(r.files, func(i, j int) bool {
 		a, b := r.files[i].counts, r.files[j].counts
@@ -737,6 +850,14 @@ func (r *baselineReport) write(out io.Writer) error {
 	}
 	p("\n")
 
+	if len(r.keepers) > 0 {
+		p("### Did the work since 0.24 survive?\n\nLines each commit added that the PR base has, and how many the branch still has.\n\n| commit | on base | on branch | missing |\n|---|---:|---:|---|\n")
+		for _, k := range r.keepers {
+			p("| %s | %d | %s | %s |\n", r.subjects[k.sha], k.onBase, bold0(k.onHead, k.onHead < k.onBase), strings.Join(k.missing, "<br>"))
+		}
+		p("\n")
+	}
+
 	var residueDecls []string
 	for _, f := range r.files {
 		for _, d := range f.onlyHead {
@@ -829,7 +950,11 @@ func (r *baselineReport) write(out io.Writer) error {
 						p(" %s\n", l.text)
 						continue
 					}
-					p("%c%s\t« %s %s\n", l.kind, l.text, l.bucket.tag(), short(l.sha))
+					how := ""
+					if l.how != "" {
+						how = " (" + l.how + ")"
+					}
+					p("%c%s\t« %s %s%s\n", l.kind, l.text, l.bucket.tag(), short(l.sha), how)
 				}
 			}
 			p("```\n")
@@ -962,4 +1087,72 @@ func (r *baselineReport) commitGroups() []commitGroup {
 		return out[i].sha < out[j].sha
 	})
 	return out
+}
+
+// markReplaced retags the 0.24 side of a change this PR made. In a run of
+// changed lines whose branch side is this PR's (and none of it migration
+// leftover), the removed migration lines are lines the PR replaced, so they
+// are the PR's to explain rather than leftovers.
+func markReplaced(lines []bline) {
+	for start := 0; start < len(lines); {
+		if lines[start].kind == ' ' {
+			start++
+			continue
+		}
+		end := start
+		for end < len(lines) && lines[end].kind != ' ' {
+			end++
+		}
+		run := lines[start:end]
+		pr, residue := "", false
+		for _, l := range run {
+			if l.kind != '+' || isTrivial(l.text) {
+				continue
+			}
+			switch l.bucket {
+			case bucketPR:
+				if pr == "" {
+					pr = l.sha
+				}
+			case bucketResidue:
+				residue = true
+			}
+		}
+		if pr != "" && !residue {
+			for i := range run {
+				if run[i].kind == '-' && run[i].bucket == bucketResidue {
+					run[i].sha, run[i].bucket, run[i].how = pr, bucketPR, "replaced"
+				}
+			}
+		}
+		start = end
+	}
+}
+
+func firstPackageLine(src string) string {
+	for l := range strings.SplitSeq(src, "\n") {
+		if packageClause.MatchString(l) {
+			return l
+		}
+	}
+	return ""
+}
+
+// setPackage rewrites the first package clause of src to pkg.
+func setPackage(src, pkg string) string {
+	lines := strings.SplitAfter(src, "\n")
+	for i, l := range lines {
+		if packageClause.MatchString(l) {
+			lines[i] = packageClause.ReplaceAllString(l, "package "+pkg)
+			break
+		}
+	}
+	return strings.Join(lines, "")
+}
+
+func bold0(n int, b bool) string {
+	if b {
+		return fmt.Sprintf("**%d**", n)
+	}
+	return fmt.Sprint(n)
 }

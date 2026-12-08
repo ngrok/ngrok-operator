@@ -4,20 +4,35 @@ baseline: 2f557153 # 0.24 cut on main (#871)
 migrationCommits:
   - bc59c1ca # Move KubernetesOperator to ngrok.com/v1 (K8SOP-318) (#921)
 markerTag: LEGACY-kubernetesoperator-kind
+alphaNames: 'ngrokv1alpha1\.KubernetesOperator|kubernetesoperators\.ngrok\.k8s|ngrok\.k8s\.ngrok\.com/v1alpha1,? KubernetesOperator'
+apiTypes: [api/ngrok/v1/kubernetesoperator_types.go]
+legacyGroup: ngrok.k8s.ngrok.com
 # Same paths as 0.24. kubernetesoperator_legacy.go and
-# internal/kubernetesoperator/lookup.go are new in #921.
+# internal/kubernetesoperator/lookup.go are new in #921. #921 kept
+# BaseController, so most of the work is outside the controller.
 rewrites:
   # #886 moved to ngrok-api-go v9. Mechanical, so not worth a diff line.
   - from: 'ngrok-api-go/v7'
     to: 'ngrok-api-go/v9'
+  # Broad on purpose: by the time this kind's restore runs, the kinds before
+  # it in the skill's order no longer serve their alpha versions. restore
+  # lists other kinds' marker lines it overwrote, for any that still do.
   - from: '(ingress|ngrok)v1alpha1 "github.com/ngrok/ngrok-operator/api/(ingress|ngrok)/v1alpha1"'
     to: 'ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"'
   - from: '\b(ingress|ngrok)v1alpha1\.'
     to: 'ngrokv1.'
   - from: 'NgrokTrafficPolicy'
     to: 'TrafficPolicy'
+sharedRewrites:
+  - from: '\bngrokv1alpha1\.(KubernetesOperator\w*)'
+    to: 'ngrokv1.${1}'
 owned:
   - internal/controller/ngrok/kubernetesoperator_controller.go
   - internal/controller/ngrok/kubernetesoperator_conditions.go
+  - internal/controller/ngrok/kubernetesoperator_controller_test.go
+  - internal/controller/ngrok/kubernetesoperator_controller_unit_test.go
 generated:
+  - manifest-bundle.yaml
+  - config/rbac/role.yaml
+  - helm/ngrok-operator/tests/**/__snapshot__/*.snap
   - "**/zz_generated.deepcopy.go"

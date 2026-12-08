@@ -20,6 +20,10 @@ type mainFile struct {
 	sha           map[string]string    // removed lines: the commit that wrote them
 	counts        map[lineClass]int
 	added, gone   int
+	// deletedDecls are the top-level declarations of a deleted Go file. A
+	// fix that lived only there goes with the file, so each one needs a
+	// reason (twin scaffolding, or replaced elsewhere).
+	deletedDecls []string
 }
 
 func (f *mainFile) flagged() int { return f.counts[classFlagged] }
@@ -31,7 +35,7 @@ func (f *mainFile) prose() bool { return f.category == "Docs and specs" }
 // needsLook is the number of flagged lines that count toward the review:
 // code, config and tests, not docs or generated files.
 func (f *mainFile) needsLook() int {
-	if f.prose() || f.generated {
+	if f.prose() || f.generated || f.category == "Review tooling" {
 		return 0
 	}
 	return f.flagged()
@@ -53,6 +57,7 @@ var mainCategories = []string{
 	"Docs and specs",
 	"Tests and fixtures",
 	"Generated",
+	"Review tooling",
 }
 
 func mainCategory(cfg *config, path string, status byte) string {
@@ -64,7 +69,9 @@ func mainCategory(cfg *config, path string, status byte) string {
 		owned[p] = true
 	}
 	switch {
-	case cfg.isGenerated(path) || strings.Contains(path, "__snapshot__") || strings.HasSuffix(path, "zz_generated.deepcopy.go") || strings.HasPrefix(path, "helm/ngrok-crds/templates/"):
+	case strings.HasPrefix(path, "tools/v1review/") || strings.HasPrefix(path, ".agents/skills/"):
+		return "Review tooling"
+	case cfg.isGenerated(path) || strings.HasSuffix(path, "manifest-bundle.yaml") || strings.Contains(path, "__snapshot__") || strings.HasSuffix(path, "zz_generated.deepcopy.go") || strings.HasPrefix(path, "helm/ngrok-crds/templates/"):
 		return "Generated"
 	case status == 'D':
 		return "Deleted files"
@@ -87,12 +94,8 @@ func mainCategory(cfg *config, path string, status byte) string {
 // a reformat, or flagged for a human.
 func buildMainView(g *git, cfg *config, base, head string) (*mainView, error) {
 	r := &report{cfg: cfg, base: base, head: head, migration: map[string]string{}, unlistedMarker: map[string]string{}, subjects: map[string]string{}}
-	for _, c := range cfg.MigrationCommits {
-		sha, err := g.revParse(c)
-		if err != nil {
-			return nil, err
-		}
-		r.migration[sha] = g.subject(sha)
+	if err := r.loadMigration(g); err != nil {
+		return nil, err
 	}
 	blames := map[string]map[int]string{}
 	blameAt := func(p string) (map[int]string, error) {
@@ -179,6 +182,12 @@ func buildMainView(g *git, cfg *config, base, head string) (*mainView, error) {
 			}
 		}
 		mf.gone, mf.added = len(d.removed), len(d.added)
+		if mf.status == 'D' && strings.HasSuffix(mf.path, ".go") && !isTestFile(mf.path) {
+			for name := range goDecls(oldTexts[mf.oldPath]) {
+				mf.deletedDecls = append(mf.deletedDecls, name)
+			}
+			sort.Strings(mf.deletedDecls)
+		}
 		diffs[mf] = d
 		all = append(all, d)
 	}
@@ -417,6 +426,9 @@ func (r *baselineReport) writeMainFile(p func(string, ...any), f *mainFile) {
 			p("<p><i>Line note that no longer matches its line (%s):</i></p>%s", e(fmt.Sprintf("new %d, old %d, %q", ln.New, ln.Old, ln.Match)), renderText(ln.Note, r.repoURL))
 		}
 		p("</div>\n")
+	}
+	if len(f.deletedDecls) > 0 {
+		p("<div class=\"decls\"><span class=\"muted\">Declarations deleted with this file (each needs a reason, a fix that lived only here is lost with it):</span> <code>%s</code></div>\n", e(strings.Join(f.deletedDecls, ", ")))
 	}
 	if f.generated {
 		p("<div class=\"muted\">Generated. Check with <code>make generate manifests manifest-bundle helm-update-snapshots</code> and a clean diff.</div></div></details>\n")

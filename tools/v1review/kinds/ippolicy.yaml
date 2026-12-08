@@ -1,18 +1,24 @@
 # K8SOP-361: remove IPPolicy (ingress.k8s.ngrok.com/v1alpha1) support.
 kind: IPPolicy
 baseline: 2f557153 # 0.24 cut on main (#871)
-# IPPolicy moved in a series of PRs. #919 was docs only.
+# IPPolicy moved in a series of PRs. #917 (drain v1 IPPolicies) and #918
+# (remove the unused resolver) are keepers, and #919 was docs only.
 migrationCommits:
   - 2562da44 # Add v1 IPPolicy Type (#892)
   - 45de52e1 # IPPolicy PR 1 migration groundwork: types, interface, RBAC (#913)
   - 38061b92 # Move IPPolicy PR2 reconcile logic onto the kind-agnostic interface (#915)
   - 88d03330 # IPPolicy PR 3: Serve ngrok.com/v1 IPPolicy alongside the legacy kind (#916)
 markerTag: LEGACY-ippolicy-kind
+alphaNames: 'ingressv1alpha1\.IPPolicy|ippolicies\.ingress\.k8s|ingress\.k8s\.ngrok\.com/v1alpha1,? IPPolicy'
+apiTypes: [api/ngrok/v1/ippolicy_types.go]
+legacyGroup: ingress.k8s.ngrok.com
+# #915 moved the conditions into internal/ippolicy. They go back beside the
+# controller, as in 0.24, and the package goes.
 renames:
   internal/controller/ingress/ippolicy_controller.go: internal/controller/ngrok/ippolicy_controller.go
   internal/controller/ingress/ippolicy_controllers_test.go: internal/controller/ngrok/ippolicy_controller_test.go
-  internal/controller/ingress/ippolicy_conditions.go: internal/ippolicy/conditions.go
-  internal/controller/ingress/ippolicy_conditions_test.go: internal/ippolicy/conditions_test.go
+  internal/controller/ingress/ippolicy_conditions.go: internal/controller/ngrok/ippolicy_conditions.go
+  internal/controller/ingress/ippolicy_conditions_test.go: internal/controller/ngrok/ippolicy_conditions_test.go
 rewrites:
   # #886 moved to ngrok-api-go v9. Mechanical, so not worth a diff line.
   - from: 'ngrok-api-go/v7'
@@ -23,5 +29,20 @@ rewrites:
     to: 'ngrokv1.'
   - from: 'NgrokTrafficPolicy'
     to: 'TrafficPolicy'
+  # The v1 metadata is a map.
+  - from: 'MetadataAPIString\((\w+)\.Spec\.Metadata\)'
+    to: 'MetadataAPIString(commonv1alpha1.MetadataFromMap(${1}.Spec.Metadata))'
+# Only IPPolicy's names: Domain shares the alpha group.
+sharedRewrites:
+  - from: '\bingressv1alpha1\.(IPPolicy\w*)'
+    to: 'ngrokv1.${1}'
+  - from: '\bingresscontroller\.IPPolicyReconciler'
+    to: 'ngrokcontroller.IPPolicyReconciler'
+keepAdded:
+  # Shared by every kind's uninstall test.
+  - tests/chainsaw-uninstall/_fixtures/assert-crds-removed.sh
 generated:
+  - manifest-bundle.yaml
+  - config/rbac/role.yaml
+  - helm/ngrok-operator/tests/**/__snapshot__/*.snap
   - "**/zz_generated.deepcopy.go"

@@ -161,6 +161,28 @@ func (r *baselineReport) writeHTML(out io.Writer) error {
 	}
 	p("</table>\n")
 
+	if len(r.keepers) > 0 {
+		p("<h2>Did the work since 0.24 survive?</h2>\n")
+		p(`<p class="muted">For each commit since 0.24 that touched these files (not a migration, not this PR): how many of the lines it added are on the PR base, and how many of those the branch still has, anywhere in the reviewed files. Files the branch deletes are left out. A drop means code was lost in the restore or the cleanup, or rewritten on purpose; check the missing lines.</p>` + "\n")
+		p("<table class=\"files\"><tr><th>commit</th><th>on base</th><th>on branch</th><th>missing (first few)</th></tr>\n")
+		for _, k := range r.keepers {
+			miss := ""
+			if len(k.missing) > 0 {
+				var items []string
+				for _, m := range k.missing {
+					items = append(items, "<div><code>"+e(m)+"</code></div>")
+				}
+				miss = fmt.Sprintf("<details class=\"inline\"><summary>%d lines</summary>%s</details>", k.onBase-k.onHead, strings.Join(items, ""))
+			}
+			cell := fmt.Sprint(k.onHead)
+			if k.onHead < k.onBase {
+				cell = fmt.Sprintf(`<span class="chip r">%d</span>`, k.onHead)
+			}
+			p("<tr><td>%s</td><td class=\"n\">%d</td><td class=\"n\">%s</td><td>%s</td></tr>\n", renderInline(r.subjects[k.sha], r.repoURL), k.onBase, cell, miss)
+		}
+		p("</table>\n")
+	}
+
 	byFile := map[string][]declDiff{}
 	for _, f := range r.files {
 		for _, d := range f.onlyHead {
@@ -429,6 +451,9 @@ func (r *baselineReport) writeHTMLRow(p func(string, ...any), l bline, last stri
 	if l.bucket == bucketMoved {
 		lb = "moved"
 	}
+	if l.how != "" && lb != "" {
+		lb += " " + l.how
+	}
 	who := ""
 	if lb != last {
 		who = fmt.Sprintf(`<span class="chip %s">%s</span>`, l.bucket.class(), r.labelLink(l.sha, lb))
@@ -436,6 +461,9 @@ func (r *baselineReport) writeHTMLRow(p func(string, ...any), l bline, last stri
 	title := l.bucket.name()
 	if s := r.subjects[l.sha]; s != "" {
 		title += ": " + s
+	}
+	if h := howText[l.how]; h != "" {
+		title += " (" + h + ")"
 	}
 	sign := "+"
 	if l.kind == '-' {
@@ -473,15 +501,27 @@ func collapseRunsKeep(lines []bline) []keptSegment {
 
 // labelLink links a line's commit label to its PR, or to the commit when
 // the subject names no PR.
+// howText explains a line's how in its tooltip.
+var howText = map[string]string{
+	"port":     "the branch re-applies this commit's line",
+	"main":     "the PR base has this line, written by this commit",
+	"copy":     "blame followed a copy; credited to the commit that wrote this file's line",
+	"replaced": "this PR replaced the 0.24 line",
+}
+
 func (r *baselineReport) labelLink(sha, lb string) string {
 	e := html.EscapeString
 	if r.repoURL == "" || sha == "" || lb == "moved" {
 		return e(lb)
 	}
-	if n, ok := strings.CutPrefix(lb, "#"); ok {
-		return fmt.Sprintf(`<a href="%s/pull/%s" target="_blank">%s</a>`, r.repoURL, n, e(lb))
+	lb, how, _ := strings.Cut(lb, " ")
+	if how != "" {
+		how = " " + how
 	}
-	return fmt.Sprintf(`<a href="%s/commit/%s" target="_blank">%s</a>`, r.repoURL, sha, e(lb))
+	if n, ok := strings.CutPrefix(lb, "#"); ok {
+		return fmt.Sprintf(`<a href="%s/pull/%s" target="_blank">%s</a>%s`, r.repoURL, n, e(lb), e(how))
+	}
+	return fmt.Sprintf(`<a href="%s/commit/%s" target="_blank">%s</a>%s`, r.repoURL, sha, e(lb), e(how))
 }
 
 func (r *baselineReport) hasNotes(lines []bline) bool {

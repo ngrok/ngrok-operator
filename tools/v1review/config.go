@@ -38,10 +38,29 @@ type config struct {
 	// CorpusPrefixes are the baseline directories an added line may have
 	// moved from. Defaults to the Go source roots.
 	CorpusPrefixes []string `json:"corpusPrefixes"`
+	// SharedRewrites rename only this kind's alpha identifiers. revert-shared
+	// applies them to shared files, where the broad Rewrites would also
+	// rename other kinds that share the alpha group.
+	SharedRewrites []rewrite `json:"sharedRewrites"`
+	// AlphaNames matches this kind's alpha names (Go identifiers, CRD
+	// plural.group, prose like "ingress.k8s.ngrok.com/v1alpha1 Domain").
+	// legacyNames reports the lines in api/ngrok/v1 that match it.
+	AlphaNames string `json:"alphaNames"`
+	// APITypes are the kind's api/ngrok/v1 files. Lines there that name
+	// LegacyGroup are reported too, since the group alone is enough there.
+	APITypes    []string `json:"apiTypes"`
+	LegacyGroup string   `json:"legacyGroup"`
+	// KeepAdded lists files a migration commit added that are not twin code
+	// (shared fixtures, tests of a bundled fix). restore does not list them
+	// as candidates to delete.
+	KeepAdded []string `json:"keepAdded"`
 
 	// siblings maps the migration commits of the other kinds, read from the
 	// other configs next to this one, to their kind.
 	siblings map[string]string
+	// siblingTags maps the other kinds' marker tags to their kind.
+	siblingTags map[string]string
+	alphaRE     *regexp.Regexp
 }
 
 type rewrite struct {
@@ -62,17 +81,27 @@ func loadConfig(p string) (*config, error) {
 	if cfg.Baseline == "" || len(cfg.MigrationCommits) == 0 {
 		return nil, fmt.Errorf("%s: baseline and migrationCommits are required", p)
 	}
-	for i := range cfg.Rewrites {
-		re, err := regexp.Compile(cfg.Rewrites[i].From)
-		if err != nil {
-			return nil, fmt.Errorf("%s: rewrite %q: %w", p, cfg.Rewrites[i].From, err)
+	for _, rws := range [][]rewrite{cfg.Rewrites, cfg.SharedRewrites} {
+		for i := range rws {
+			re, err := regexp.Compile(rws[i].From)
+			if err != nil {
+				return nil, fmt.Errorf("%s: rewrite %q: %w", p, rws[i].From, err)
+			}
+			rws[i].re = re
 		}
-		cfg.Rewrites[i].re = re
+	}
+	if cfg.AlphaNames != "" {
+		re, err := regexp.Compile(cfg.AlphaNames)
+		if err != nil {
+			return nil, fmt.Errorf("%s: alphaNames: %w", p, err)
+		}
+		cfg.alphaRE = re
 	}
 	if len(cfg.CorpusPrefixes) == 0 {
 		cfg.CorpusPrefixes = []string{"api/", "cmd/", "internal/", "pkg/"}
 	}
 	cfg.siblings = map[string]string{}
+	cfg.siblingTags = map[string]string{}
 	others, _ := filepath.Glob(filepath.Join(filepath.Dir(p), "*.yaml"))
 	for _, o := range others {
 		if filepath.Base(o) == filepath.Base(p) {
@@ -89,6 +118,9 @@ func loadConfig(p string) (*config, error) {
 		for _, c := range sib.MigrationCommits {
 			cfg.siblings[c] = sib.Kind
 		}
+		if sib.MarkerTag != "" {
+			cfg.siblingTags[sib.MarkerTag] = sib.Kind
+		}
 	}
 	return cfg, nil
 }
@@ -98,6 +130,22 @@ func (c *config) rewrite(s string) string {
 		s = rw.re.ReplaceAllString(s, rw.To)
 	}
 	return s
+}
+
+// sharedRewrite applies the kind-scoped rewrites.
+func (c *config) sharedRewrite(s string) string {
+	for _, rw := range c.SharedRewrites {
+		s = rw.re.ReplaceAllString(s, rw.To)
+	}
+	return s
+}
+
+// isAlphaName reports whether s names this kind's alpha version.
+func (c *config) isAlphaName(s string) bool {
+	if c.alphaRE != nil {
+		return c.alphaRE.MatchString(s)
+	}
+	return c.matchesRewrite(s)
 }
 
 // matchesRewrite reports whether s names something a rewrite rule renames,
