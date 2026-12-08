@@ -69,12 +69,20 @@ type FinalizerSweeper struct {
 	// the finalizers.
 	Client client.Client
 	Log    logr.Logger
+	// Kinds overrides the package-level Kinds. It is only for injection in
+	// tests, which add a kind with no CRD to check it is skipped. Production
+	// leaves it nil.
+	Kinds []schema.GroupVersionKind
 }
 
 // SetupWithManager registers one controller per legacy kind. A kind whose CRD
 // is not installed is skipped, so the manager starts without the legacy CRDs.
 func (s *FinalizerSweeper) SetupWithManager(mgr ctrl.Manager) error {
-	for _, gvk := range Kinds {
+	kinds := s.Kinds
+	if kinds == nil {
+		kinds = Kinds
+	}
+	for _, gvk := range kinds {
 		if _, err := mgr.GetRESTMapper().RESTMapping(gvk.GroupKind(), gvk.Version); err != nil {
 			if meta.IsNoMatchError(err) {
 				s.Log.Info("legacy CRD not installed, not sweeping its finalizers", "gvk", gvk.String())

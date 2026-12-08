@@ -8,14 +8,11 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/rand"
-	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/config"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/metrics/server"
 )
@@ -103,8 +100,7 @@ func forceDelete(obj *unstructured.Unstructured) {
 
 func kindEntries() []TableEntry {
 	var entries []TableEntry
-	// Only kinds with an installed CRD can have objects; see suite_test.go.
-	for _, k := range installedKinds() {
+	for _, k := range Kinds {
 		entries = append(entries,
 			Entry(fmt.Sprintf("%s, %s", k.Kind, ngrokFinalizer), k, []string{ngrokFinalizer}),
 			Entry(fmt.Sprintf("%s, %s", k.Kind, ngrokLegacyFinalizer), k, []string{ngrokLegacyFinalizer}),
@@ -154,30 +150,14 @@ var _ = Describe("FinalizerSweeper", func() {
 	})
 
 	It("skips a kind whose CRD is not installed", func() {
-		// The suite leaves the NgrokTrafficPolicy CRD out (see suite_test.go),
-		// so this is the real case of api-manager starting without a legacy
-		// CRD. First make sure the CRD really is missing, so the setup below
-		// can't pass just because someone installed it.
-		//
-		// controller-runtime requires controller names to be unique within a
-		// process, and the suite's manager already registered the sweeper's
-		// controllers under these names. This manager is never started, so
-		// turning off that check here is safe.
-		mgr, err := ctrl.NewManager(cfg, ctrl.Options{
-			Metrics:    server.Options{BindAddress: "0"},
-			Controller: config.Controller{SkipNameValidation: ptr.To(true)},
-		})
+		// notInstalled is injected for testing (see suite_test.go). Without
+		// the skip, setup returns its NoMatch error.
+		mgr, err := ctrl.NewManager(cfg, ctrl.Options{Metrics: server.Options{BindAddress: "0"}})
 		Expect(err).NotTo(HaveOccurred())
-		k := kindByName(notInstalledKind)
-		_, err = mgr.GetRESTMapper().RESTMapping(k.GroupKind(), k.Version)
-		Expect(meta.IsNoMatchError(err)).To(BeTrue(), "expected the %s CRD to be missing, got %v", k.Kind, err)
-
-		// Setup goes over every kind in Kinds and must skip the missing one
-		// instead of returning its NoMatch error. The sweep tests above, run
-		// by the suite's manager, show the other kinds are still swept.
 		Expect((&FinalizerSweeper{
 			Client: mgr.GetClient(),
 			Log:    logf.Log,
+			Kinds:  []schema.GroupVersionKind{notInstalled},
 		}).SetupWithManager(mgr)).To(Succeed())
 	})
 
