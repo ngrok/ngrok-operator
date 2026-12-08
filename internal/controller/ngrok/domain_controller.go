@@ -71,10 +71,6 @@ type DomainReconciler struct {
 	controller *basecontroller.BaseController[*ngrokv1.Domain]
 }
 
-// +kubebuilder:rbac:groups=ngrok.com,resources=domains,verbs=get;list;watch;create;update;patch;delete
-// +kubebuilder:rbac:groups=ngrok.com,resources=domains/status,verbs=get;update;patch
-// +kubebuilder:rbac:groups=ngrok.com,resources=domains/finalizers,verbs=update;patch
-
 // SetupWithManager sets up the controller with the Manager.
 func (r *DomainReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if r.DomainsClient == nil {
