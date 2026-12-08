@@ -30,8 +30,7 @@ func sharedFiles(g *git, cfg *config, root string) ([]string, map[string][]strin
 	added := map[string]bool{}
 	byFile := map[string][]string{}
 	var order []string
-	for i := len(cfg.MigrationCommits) - 1; i >= 0; i-- {
-		c := cfg.MigrationCommits[i]
+	for _, c := range slices.Backward(cfg.MigrationCommits) {
 		out, err := g.run(nil, "show", "--name-only", "--no-renames", "--diff-filter=A", "--format=", c)
 		if err != nil {
 			return nil, nil, err
