@@ -103,6 +103,9 @@ type baselineReport struct {
 	migration  map[string]string
 	sibling    map[string]string // sha -> kind, for other kinds' migration commits
 	classify   func(sha string) bucket
+	repoURL    string
+	notes      *notes
+	lineNotes  map[string][]string // notes of the file being written, by lineKey
 	subjects   map[string]string
 	files      []*fileResult
 	showOther  bool
@@ -177,6 +180,7 @@ func buildBaselineReport(g *git, cfg *config, prBase, head string, push bool) (*
 	}
 
 	r.classify = classify
+	r.repoURL = githubURL(g)
 
 	pairs, err := relevantPairs(g, cfg, r.baseSHA, prBase, r.headSHA)
 	if err != nil {
@@ -693,6 +697,9 @@ func (r *baselineReport) write(out io.Writer) error {
 			tot[b] += n
 		}
 	}
+	if r.notes != nil && strings.TrimSpace(r.notes.Synopsis) != "" {
+		p("\n## Reviewer synopsis\n\n%s\n", strings.TrimSpace(r.notes.Synopsis))
+	}
 	p("\n## Summary\n\n")
 	all := 0
 	for _, n := range tot {
@@ -750,6 +757,9 @@ func (r *baselineReport) write(out io.Writer) error {
 
 	for _, f := range r.files {
 		p("\n## `%s`\n\n", f.pair.path())
+		if fn := r.notes.file(f.pair.path()); fn.Summary != "" {
+			p("> %s\n\n", strings.ReplaceAll(strings.TrimSpace(fn.Summary), "\n", "\n> "))
+		}
 		switch {
 		case f.pair.base == "":
 			p("New since 0.24.\n\n")

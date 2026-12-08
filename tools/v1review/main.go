@@ -73,6 +73,7 @@ func runBaseline(args []string) error {
 		out        = fs.String("o", "", "write the report here instead of stdout")
 		push       = fs.Bool("push", false, "push the synthetic review branch to origin and link the GitHub compare view")
 		showOther  = fs.Bool("show-other", false, "also print hunks whose differences all come from other post-0.24 commits")
+		notesPath  = fs.String("notes", "", "reviewer notes (synopsis, file summaries, line comments) to show in the report")
 	)
 	_ = fs.Parse(args)
 	if *configPath == "" {
@@ -89,6 +90,11 @@ func runBaseline(args []string) error {
 		return err
 	}
 	r.showOther = *showOther
+	if *notesPath != "" {
+		if r.notes, err = loadNotes(*notesPath); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(*out, ".html") {
 		return writeOut(*out, r.writeHTML)
 	}

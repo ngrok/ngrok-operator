@@ -66,7 +66,8 @@ commit (PR number) it comes from.
 commit added that are still on the branch" and the R count per file. For each
 item, decide:
 - *scaffolding to remove*: twin/pair types, `Resource`/`Pair`/`FromV1`
-  wrappers, `sync`/`reconcileInternal`/`writeStatus` style helpers, legacy
+  wrappers and any other internal struct or interface around the v1 type
+  (the target is plain `*ngrokv1.<Kind>` everywhere), `sync`/`reconcileInternal`/`writeStatus` style helpers, legacy
   lookups, marker blocks, alpha-ref fallbacks.
 - *bundled fix to keep*: read the migration PR description
   (`gh pr view <n>`) and the hunk. Example: #875's HTTPRoute TrafficPolicy
@@ -122,7 +123,7 @@ nothing the v1 path still needs.
 Run these and report pass or fail with output.
 
 ```sh
-git grep -n 'LEGACY-<kind>-kind' origin/<branch>                 # empty
+git grep -n 'LEGACY-<kind>-kind' origin/<branch>                 # only items the passivity doc schedules for 1.1
 git grep -nE '<alpha names>' origin/<branch> -- ':!internal/legacy' ':!api' ':!docs' ':!*CHANGELOG*'  # empty
 git grep -n '+kubebuilder:rbac' origin/<branch> -- internal/controller   # none for this kind
 git grep -n 'resource-policy' origin/<branch> -- api/ngrok/v1/<kind>_types.go 'helm/ngrok-crds/templates/ngrok.com_<plural>.yaml'  # empty
@@ -145,9 +146,48 @@ make test
 Ask before running e2e (`make e2e-tests` needs a kind cluster and an ngrok
 account). Suggest it when the PR changes reconcile behaviour beyond the restore.
 
-## 5. Report
+## 5. Annotate the report
 
-Lead with the verdict: how close to 0.24, and what blocks merging. Then give
+Write what you found into a notes file and rebuild the HTML, so the user
+reads your explanation next to the lines it is about.
+
+```yaml
+# local/<kind>-notes.yaml
+synopsis: |
+  Two or three short paragraphs. What the PR does, how close it is to 0.24,
+  and what is left and why.
+
+  Where to look
+  - the few spots that need a human decision, each with file and function
+files:
+  internal/controller/ngrok/<kind>_controller.go:
+    summary: |
+      How this file differs from 0.24, in terms of functions and behaviour.
+    lines:
+      - new: 196            # branch line number as shown in the report (old: for a − line)
+        match: pushSpec     # text the line must contain, guards against stale numbers
+        note: |
+          Why this line differs and whether it should stay.
+```
+
+Notes support paragraphs, `- ` lists, `` `code` `` and `#123` (linked to the PR).
+
+```sh
+go run ./tools/v1review baseline -config tools/v1review/kinds/<kind>.yaml \
+  -base $BASE -head origin/<branch> -notes local/<kind>-notes.yaml -o local/<kind>-review.html
+open local/<kind>-review.html
+```
+
+Annotate sparingly. Write a summary for each code file with R or P lines.
+Add line notes only where the diff is hard to read on its own: a behaviour
+change from 0.24, a keeper ported into a new shape, a leftover you recommend
+keeping. A note that no longer matches its line shows at the top of the file,
+so rerun after the branch changes and fix the numbers.
+
+## 6. Report
+
+Lead with the verdict: how close to 0.24, and what blocks merging. It should
+match the synopsis in the notes file. Then give
 groups A to E as short labelled lists with file:line and the commit for each
 item, then the checks. Keep findings precise. Separate a bug in the PR, a
 regression the review introduced, and a pre-existing issue. Offer the HTML

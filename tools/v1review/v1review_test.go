@@ -266,3 +266,51 @@ var _ = ngrokv1.AgentEndpoint{}
 		})
 	}
 }
+
+func TestRenderText(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{
+			name: "paragraphs, code and PR links",
+			in:   "Restores `sync` from #923.\n\nSecond.",
+			want: `<p>Restores <code>sync</code> from <a href="https://github.com/o/r/pull/923">#923</a>.</p><p>Second.</p>`,
+		},
+		{
+			name: "list items wrap onto the next line",
+			in:   "Look at:\n- one\n  continued\n- two",
+			want: `<p>Look at:</p><ul><li>one continued</li><li>two</li></ul>`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := renderText(tt.in, "https://github.com/o/r"); got != tt.want {
+				t.Errorf("renderText() = %s, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestPlaceLineNotes(t *testing.T) {
+	hunks := []bhunk{{lines: []bline{
+		{kind: '-', oldN: 164, text: "resp, err := r.find()"},
+		{kind: '+', newN: 184, text: "lookup, err := r.find()"},
+		{kind: ' ', oldN: 165, newN: 185, text: "if err != nil {"},
+	}}}
+	fn := fileNotes{Lines: []lineNote{
+		{New: 184, Match: "lookup", Note: "a"},
+		{Old: 164, Note: "b"},
+		{New: 185, Note: "c"},
+		{New: 184, Match: "gone", Note: "d"},
+	}}
+	got, unplaced := placeLineNotes(fn, hunks)
+	want := map[string][]string{"+184": {"a"}, "-164": {"b"}, "+185": {"c"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("placed = %v, want %v", got, want)
+	}
+	if len(unplaced) != 1 || unplaced[0].Note != "d" {
+		t.Errorf("unplaced = %v, want the note whose match failed", unplaced)
+	}
+}

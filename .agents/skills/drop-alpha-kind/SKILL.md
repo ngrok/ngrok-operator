@@ -50,10 +50,20 @@ interface") is migration scaffolding and counts as a migration commit.
 - Work in a git worktree. Never switch branches in the main checkout.
 - Branch off `origin/main`. Branch off the sweeper branch (K8SOP-365) only when
   the change needs it, for example to add a note to `docs/upgrading-to-1.0.md`.
+- Use the plain API types. Controllers and kind packages take and return
+  `*ngrokv1.<Kind>` directly. Remove the internal structs and interfaces that
+  wrap them (`Resource`, `Pair`, `FromV1`, the kind-agnostic syncer/diff
+  interfaces in `internal/ippolicy` and `internal/cloudendpoint`). A helper in
+  a kind package may stay only as a plain function over the v1 type that a
+  keeper needs.
 - 1.0 does not accept the alpha kinds anywhere except the legacy sweeper
   (`internal/legacy`). A ref that names an alpha kind or group is rejected, not
-  aliased. Leave `api/*/v1alpha1` and alpha RBAC in place. The sweeper still
-  needs them until 1.1 drops the CRDs.
+  aliased.
+- What goes at 1.0 and what waits for 1.1 differs per kind. Read the kind's
+  section in `docs/developer-guide/passivity-shims.md` (its "R2 — 1.0" and
+  "CRD removal (1.1)" items). TrafficPolicy keeps its alpha Go types and
+  crd-access roles until 1.1. KubernetesOperator deletes its alpha Go types at
+  1.0. The legacy CRDs themselves stay in the chart until 1.1 for every kind.
 - Ask the user before dropping anything that looks like a fix, even if it
   blames to a migration commit.
 
@@ -129,8 +139,9 @@ Otherwise make one commit that lists the keepers.
 
 - Delete files the migration commits added that only served the twin
   (`restore` lists them). Examples are `resource_legacy.go`, `*_twin_test.go`,
-  `*_migration_test.go`, `Resource` wrappers and `lookup.go` adapters. Keep a
-  file only if it holds a keeper.
+  `*_migration_test.go`, `resource.go` wrappers, `syncer.go`/`diff.go`
+  interfaces and `lookup.go` adapters. Keep a file only if it holds a keeper,
+  and then rewrite it over the plain v1 type.
 - Sweep shared files for the kind's markers. Delete `BEGIN`/`END` blocks and
   marked lines (see `docs/developer-guide/passivity-shims.md`):
   ```sh
@@ -144,10 +155,12 @@ Otherwise make one commit that lists the keepers.
 
 ### 4. CRD and RBAC cleanup
 
-- Remove the keep annotation marker from `api/ngrok/v1/<kind>_types.go`:
+- Remove the keep annotation marker, and the `LEGACY-<kind>-kind` comment
+  above it, from `api/ngrok/v1/<kind>_types.go`:
   ```
   // +kubebuilder:metadata:annotations="helm.sh/resource-policy=keep"
   ```
+  The tool skips `api/`, so this one is easy to miss.
   Then run `make manifests` so `helm/ngrok-crds/templates/ngrok.com_<plural>.yaml`
   drops `helm.sh/resource-policy: keep`. Add a line for the kind to
   `helm/ngrok-crds/CHANGELOG.md` only if the release skill will not pick it up.
@@ -178,7 +191,10 @@ without a reason.
 
 ## Done when
 
-- `git grep -n 'LEGACY-<kind>-kind'` is empty.
+- `git grep -n 'LEGACY-<kind>-kind'` lists only what the passivity doc
+  schedules for 1.1.
+- No wrapper types remain. `git grep -nE 'type (Resource|Pair)\b' internal/<kind>`
+  is empty and nothing calls `FromV1`.
 - `git grep -nE '<alpha type>|<alpha group>' -- ':!internal/legacy' ':!api'`
   is empty. Examples are `NgrokTrafficPolicy`, `ngrok.k8s.ngrok.com` for that
   kind, and `ingressv1alpha1.Domain`.

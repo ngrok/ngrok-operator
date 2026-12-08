@@ -42,9 +42,15 @@ that commit.
 ## `baseline`
 
 Answers "how close did the branch get back to 0.24?". `-o *.html` writes a
-browsable report. Lines are coloured by origin, files are collapsible with
-tests collapsed, and folded runs expand on click. Any other path writes
-Markdown.
+browsable report. Rows read like any diff, red for 0.24-only and green for
+branch-only. The left edge and a chip beside each run name the commit that
+made the line differ, coloured by bucket and linked to its PR. Files are
+collapsible with tests collapsed, and folded runs expand on click. Any other
+path writes Markdown.
+
+`-notes <file>.yaml` adds a reviewer's synopsis at the top, a summary per
+file and comments under single lines. The review skill writes this file
+after reading the report. See the skill for the format.
 
 1. Picks the relevant Go files and pairs each with its 0.24 path. Relevant
    means touched by the kind's migration commits or by the PR, plus `owned`

@@ -44,9 +44,11 @@ const htmlHead = `<!doctype html>
 <title>%s</title>
 <style>
 :root{--link:#0969da;--bg:#fff;--fg:#1f2328;--muted:#656d76;--border:#d0d7de;--panel:#f6f8fa;
---r:#ffe2d6;--r-strong:#c4432b;--p:#ddf4ff;--p-strong:#0969da;--o:#f6f8fa;--o-strong:#8c959f;--m:#f6f8fa;--del:#cf222e;--add:#1a7f37}
+--r:#ffe2d6;--r-strong:#c4432b;--p:#ddf4ff;--p-strong:#0969da;--o:#f6f8fa;--o-strong:#8c959f;--m:#f6f8fa;--del:#cf222e;--add:#1a7f37;
+--delbg:#ffebe9;--addbg:#dafbe1;--note:#fff8c5;--note-border:#d4a72c}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--link:#58a6ff;--bg:#0d1117;--fg:#e6edf3;--muted:#8d96a0;--border:#30363d;--panel:#161b22;
---r:#4a2318;--r-strong:#ff8f6b;--p:#0c2d4d;--p-strong:#58a6ff;--o:#161b22;--o-strong:#6e7681;--m:#161b22;--del:#ff7b72;--add:#3fb950}}
+--r:#4a2318;--r-strong:#ff8f6b;--p:#0c2d4d;--p-strong:#58a6ff;--o:#161b22;--o-strong:#6e7681;--m:#161b22;--del:#ff7b72;--add:#3fb950;
+--delbg:#3c1618;--addbg:#12261e;--note:#2e2a14;--note-border:#9e7c1c}}
 body{background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0 auto;max-width:1400px;padding:16px}
 h1{font-size:22px;margin:0 0 4px} h2{font-size:17px;margin:24px 0 8px}
 a{color:var(--link);text-decoration:none} a:hover{text-decoration:underline}
@@ -70,10 +72,17 @@ table.diff td{padding:0 6px;white-space:pre;vertical-align:top}
 td.ln{color:var(--muted);text-align:right;user-select:none;width:1%%;font-size:11px}
 td.sg{width:1%%;user-select:none} td.who{width:1%%;color:var(--muted);font-size:11px;text-align:right;user-select:none}
 tr.hh td{background:var(--panel);color:var(--muted)}
-tr.r td{background:var(--r)} tr.p td{background:var(--p)} tr.o td,tr.m td,tr.u td,tr.x td{background:var(--o)}
+tr.del td{background:var(--delbg)} tr.add td{background:var(--addbg)}
 td.sg{font-weight:700}
-tr.del td.sg{color:var(--del)!important} tr.add td.sg{color:var(--add)!important}
-tr.del td:first-child{box-shadow:inset 4px 0 var(--del)} tr.add td:first-child{box-shadow:inset 4px 0 var(--add)}
+tr.del td.sg{color:var(--del)} tr.add td.sg{color:var(--add)}
+tr.r td:first-child{box-shadow:inset 5px 0 var(--r-strong)} tr.p td:first-child{box-shadow:inset 5px 0 var(--p-strong)}
+tr.o td:first-child,tr.x td:first-child,tr.m td:first-child,tr.u td:first-child{box-shadow:inset 5px 0 var(--o-strong)}
+td.who .chip{margin:0;padding:0 5px;font-size:11px}
+.chip a{color:inherit}
+tr.note td{background:var(--note);white-space:normal;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:13px;border-left:3px solid var(--note-border);padding:4px 10px}
+tr.note td p{margin:2px 0}
+.notes{background:var(--note);border:1px solid var(--note-border);border-radius:6px;padding:4px 14px;margin:10px 0}
+.notes p,.notes ul{margin:6px 0}
 td.who{text-align:left!important;min-width:48px}
 tr.fold td{background:var(--panel);color:var(--muted);cursor:pointer;font-style:italic} tr.fold:hover td{color:var(--fg)}
 tbody.folded{display:none} tbody.folded.show{display:table-row-group}
@@ -104,8 +113,11 @@ func (r *baselineReport) writeHTML(out io.Writer) error {
 	p("<h1>%s: branch vs 0.24</h1>\n", e(r.cfg.Kind))
 	p(`<div class="muted"><code>%s</code> (<code>%s</code>) compared with 0.24 (<code>%s</code>) after the kind's rename rules. Side by side: <code>git difftool -d %s %s</code>.</div>`+"\n",
 		e(r.head), short(r.headSHA), e(r.cfg.Baseline), short(r.aSHA), short(r.bSHA))
-	p(`<p class="legend">Background says where a difference came from: <span class="r">migration leftover</span> from %s · <span class="p">this PR</span> · <span class="o">other work since 0.24</span> (folded). The edge says which side: <b style="color:var(--del)">−</b> red edge = only in 0.24 (removed since), <b style="color:var(--add)">+</b> green edge = only on the branch. The column after the line numbers names the commit; hover a line for its subject.</p>`+"\n",
+	p(`<p class="legend">Rows read like any diff: <b style="color:var(--del)">−</b> red = only in 0.24 (gone on the branch), <b style="color:var(--add)">+</b> green = only on the branch. The left edge and the chip say which commit made the line differ: <span class="r">migration leftover</span> (%s) · <span class="p">this PR</span> · <span class="o">other work since 0.24</span> (folded). Chips link to the PR. Hover a line for the commit subject.</p>`+"\n",
 		e(strings.Join(sortedValues(r.migration), ", ")))
+	if r.notes != nil && strings.TrimSpace(r.notes.Synopsis) != "" {
+		p("<h2>Reviewer synopsis</h2>\n<div class=\"notes\">%s</div>\n", renderText(r.notes.Synopsis, r.repoURL))
+	}
 
 	var tot [numBuckets]int
 	for _, f := range r.files {
@@ -128,7 +140,7 @@ func (r *baselineReport) writeHTML(out io.Writer) error {
 			subj = "unattributed"
 		}
 		p("<tr><td><span class=\"chip %s\">%s</span></td><td>%s</td><td class=\"n\">%d</td><td class=\"n\">%d</td><td class=\"n\" title=\"%s\">%d</td></tr>\n",
-			cg.bucket.class(), e(cg.bucket.name()), e(subj), cg.lines, cg.code, e(strings.Join(cg.files, "\n")), len(cg.files))
+			cg.bucket.class(), e(cg.bucket.name()), renderInline(subj, r.repoURL), cg.lines, cg.code, e(strings.Join(cg.files, "\n")), len(cg.files))
 	}
 	p("</table>\n")
 
@@ -228,7 +240,7 @@ func anchorID(path string) string {
 
 func (r *baselineReport) writeHTMLFile(p func(string, ...any), f *fileResult, test bool) {
 	e := html.EscapeString
-	open := !test && (f.counts[bucketResidue] > 0 || f.counts[bucketPR] > 0)
+	open := !test && (f.counts[bucketResidue] > 0 || f.counts[bucketPR] > 0) || len(r.notes.file(f.pair.path()).Lines) > 0
 	cls := "file"
 	if test {
 		cls += " test"
@@ -239,6 +251,9 @@ func (r *baselineReport) writeHTMLFile(p func(string, ...any), f *fileResult, te
 	}
 	p("<details class=\"%s\" id=\"%s\"%s><summary><span class=\"path code\">%s</span><span class=\"muted\">%s</span>",
 		cls, anchorID(f.pair.path()), attr, e(f.pair.path()), e(basePathLabel(f.pair)))
+	if fn := r.notes.file(f.pair.path()); fn.Summary != "" || len(fn.Lines) > 0 {
+		p(`<span class="chip" style="background:var(--note);border:1px solid var(--note-border)">%d notes</span>`, len(fn.Lines)+min(1, len(fn.Summary)))
+	}
 	if n := f.counts[bucketResidue]; n > 0 {
 		p(`<span class="chip r">%d leftover</span>`, n)
 	}
@@ -249,6 +264,16 @@ func (r *baselineReport) writeHTMLFile(p func(string, ...any), f *fileResult, te
 		p(`<span class="chip o">%d other</span>`, n)
 	}
 	p("</summary><div class=\"body\">\n")
+	fn := r.notes.file(f.pair.path())
+	var unplaced []lineNote
+	r.lineNotes, unplaced = placeLineNotes(fn, f.hunks)
+	if strings.TrimSpace(fn.Summary) != "" || len(unplaced) > 0 {
+		p("<div class=\"notes\">%s", renderText(fn.Summary, r.repoURL))
+		for _, ln := range unplaced {
+			p("<p><i>Line note that no longer matches its line (%s):</i></p>%s", e(fmt.Sprintf("new %d, old %d, %q", ln.New, ln.Old, ln.Match)), renderText(ln.Note, r.repoURL))
+		}
+		p("</div>\n")
+	}
 
 	decls := func(title string, ds []declDiff) {
 		if len(ds) == 0 {
@@ -282,7 +307,7 @@ func (r *baselineReport) writeHTMLFile(p func(string, ...any), f *fileResult, te
 	for _, h := range f.hunks {
 		bs := h.buckets()
 		otherOnly := bs[bucketResidue] == 0 && bs[bucketPR] == 0 && bs[bucketUnknown] == 0
-		if otherOnly {
+		if otherOnly && !r.hasNotes(h.lines) {
 			n := 0
 			for _, l := range h.lines {
 				if l.kind != ' ' {
@@ -298,6 +323,11 @@ func (r *baselineReport) writeHTMLFile(p func(string, ...any), f *fileResult, te
 		p("<tbody><tr class=\"hh\"><td colspan=\"5\">%s</td></tr>\n", e(h.header))
 		last := ""
 		for _, seg := range collapseRunsKeep(h.lines) {
+			if len(seg.folded) > 0 && r.hasNotes(seg.folded) {
+				r.writeHTMLRows(p, seg.folded, shas)
+				last = ""
+				continue
+			}
 			if len(seg.folded) > 0 {
 				p("</tbody><tbody><tr class=\"fold\"><td colspan=\"5\">⋯ %d lines of context or other work, click to show</td></tr></tbody><tbody class=\"folded\">\n", len(seg.folded))
 				r.writeHTMLRows(p, seg.folded, shas)
@@ -354,6 +384,9 @@ func (r *baselineReport) writeHTMLRow(p func(string, ...any), l bline, last stri
 	e := html.EscapeString
 	if l.kind == ' ' {
 		p("<tr><td class=\"ln\">%d</td><td class=\"ln\">%d</td><td class=\"who\"></td><td class=\"sg\"> </td><td class=\"code\">%s</td></tr>\n", l.oldN, l.newN, e(l.text))
+		for _, n := range r.lineNotes[lineKey(l)] {
+			p("<tr class=\"note\"><td colspan=\"3\"></td><td colspan=\"2\">%s</td></tr>\n", renderText(n, r.repoURL))
+		}
 		return ""
 	}
 	if l.sha != "" {
@@ -373,9 +406,9 @@ func (r *baselineReport) writeHTMLRow(p func(string, ...any), l bline, last stri
 	if l.bucket == bucketMoved {
 		lb = "moved"
 	}
-	shown := lb
-	if lb == last {
-		shown = ""
+	who := ""
+	if lb != last {
+		who = fmt.Sprintf(`<span class="chip %s">%s</span>`, l.bucket.class(), r.labelLink(l.sha, lb))
 	}
 	title := l.bucket.name()
 	if s := r.subjects[l.sha]; s != "" {
@@ -386,7 +419,10 @@ func (r *baselineReport) writeHTMLRow(p func(string, ...any), l bline, last stri
 		sign = "−"
 	}
 	p("<tr class=\"%s\" title=\"%s\"><td class=\"ln\">%s</td><td class=\"ln\">%s</td><td class=\"who\">%s</td><td class=\"sg\">%s</td><td class=\"code\">%s</td></tr>\n",
-		cls, e(title), oldN, newN, e(shown), sign, e(l.text))
+		cls, e(title), oldN, newN, who, sign, e(l.text))
+	for _, n := range r.lineNotes[lineKey(l)] {
+		p("<tr class=\"note\"><td colspan=\"3\"></td><td colspan=\"2\">%s</td></tr>\n", renderText(n, r.repoURL))
+	}
 	return lb
 }
 
@@ -410,4 +446,35 @@ func collapseRunsKeep(lines []bline) []keptSegment {
 		i++
 	}
 	return out
+}
+
+// labelLink links a line's commit label to its PR, or to the commit when
+// the subject names no PR.
+func (r *baselineReport) labelLink(sha, lb string) string {
+	e := html.EscapeString
+	if r.repoURL == "" || sha == "" || lb == "moved" {
+		return e(lb)
+	}
+	if n, ok := strings.CutPrefix(lb, "#"); ok {
+		return fmt.Sprintf(`<a href="%s/pull/%s" target="_blank">%s</a>`, r.repoURL, n, e(lb))
+	}
+	return fmt.Sprintf(`<a href="%s/commit/%s" target="_blank">%s</a>`, r.repoURL, sha, e(lb))
+}
+
+func (r *baselineReport) hasNotes(lines []bline) bool {
+	for _, l := range lines {
+		if len(r.lineNotes[lineKey(l)]) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// renderInline escapes s and links its PR references.
+func renderInline(s, repoURL string) string {
+	t := html.EscapeString(s)
+	if repoURL != "" {
+		t = prRef.ReplaceAllString(t, `$1<a href="`+repoURL+`/pull/$2" target="_blank">#$2</a>`)
+	}
+	return t
 }
