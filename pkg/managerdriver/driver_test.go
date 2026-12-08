@@ -648,7 +648,7 @@ var _ = Describe("Driver", func() {
 				namespace           = "edge-tp-test-namespace"
 				httpService         *v1.Service
 				ingress             *netv1.Ingress
-				trafficPolicy       *ngrokv1alpha1.NgrokTrafficPolicy
+				trafficPolicy       *ngrokv1.TrafficPolicy
 				foundAgentEndpoints *ngrokv1.AgentEndpointList
 				foundCloudEndpoints *ngrokv1.CloudEndpointList
 				ic                  = testutils.NewTestIngressClass("edge-tp-ingress-class", true, true)
@@ -665,10 +665,10 @@ var _ = Describe("Driver", func() {
 				rawPolicy, err := json.Marshal(pol)
 				Expect(err).ToNot(HaveOccurred())
 
-				trafficPolicy = &ngrokv1alpha1.NgrokTrafficPolicy{
+				trafficPolicy = &ngrokv1.TrafficPolicy{
 					Name:      "test-policy",
 					Namespace: namespace,
-					Spec: ngrokv1alpha1.NgrokTrafficPolicySpec{
+					Spec: ngrokv1.TrafficPolicySpec{
 
 						Policy: rawPolicy,
 					},
@@ -1273,11 +1273,11 @@ var _ = Describe("Driver", func() {
 	Describe("createEndpointPolicyForGateway", func() {
 		var rule *gatewayv1.HTTPRouteRule
 		var namespace string
-		var policyCrd *ngrokv1alpha1.NgrokTrafficPolicy
-		var legacyPolicyCrd *ngrokv1alpha1.NgrokTrafficPolicy
+		var policyCrd *ngrokv1.TrafficPolicy
+		var legacyPolicyCrd *ngrokv1.TrafficPolicy
 
 		// extensionRefFilter builds the single-filter rule used by the
-		// dual-kind resolution tests below.
+		// extensionRef resolution tests below.
 		extensionRefFilter := func(name, kind, group string) []gatewayv1.HTTPRouteFilter {
 			return []gatewayv1.HTTPRouteFilter{
 				{
@@ -1295,19 +1295,19 @@ var _ = Describe("Driver", func() {
 			rule = &gatewayv1.HTTPRouteRule{}
 			namespace = "test"
 
-			policyCrd = &ngrokv1alpha1.NgrokTrafficPolicy{
+			policyCrd = &ngrokv1.TrafficPolicy{
 				Name:      "test-policy",
 				Namespace: namespace,
-				Spec: ngrokv1alpha1.NgrokTrafficPolicySpec{
+				Spec: ngrokv1.TrafficPolicySpec{
 					Policy: []byte(`{"on_http_request": [{"name":"t","actions":[{"type":"deny"}]}]}`),
 				},
 			}
 			Expect(driver.store.Add(policyCrd)).To(BeNil())
 
-			legacyPolicyCrd = &ngrokv1alpha1.NgrokTrafficPolicy{
+			legacyPolicyCrd = &ngrokv1.TrafficPolicy{
 				Name:      "legacy-test-policy",
 				Namespace: namespace,
-				Spec: ngrokv1alpha1.NgrokTrafficPolicySpec{
+				Spec: ngrokv1.TrafficPolicySpec{
 					Policy: []byte(`{"inbound": [{"name":"t","actions":[{"type":"deny"}]}], "outbound": []}`),
 				},
 			}
@@ -1340,8 +1340,8 @@ var _ = Describe("Driver", func() {
 					Type: "ExtensionRef",
 					ExtensionRef: &gatewayv1.LocalObjectReference{
 						Name:  "test-policy",
-						Kind:  "NgrokTrafficPolicy",
-						Group: "ngrok.k8s.ngrok.com",
+						Kind:  "TrafficPolicy",
+						Group: "ngrok.com",
 					},
 				},
 				{
@@ -1387,8 +1387,8 @@ var _ = Describe("Driver", func() {
 					Type: "ExtensionRef",
 					ExtensionRef: &gatewayv1.LocalObjectReference{
 						Name:  "legacy-test-policy",
-						Kind:  "NgrokTrafficPolicy",
-						Group: "ngrok.k8s.ngrok.com",
+						Kind:  "TrafficPolicy",
+						Group: "ngrok.com",
 					},
 				},
 				{
@@ -1414,9 +1414,7 @@ var _ = Describe("Driver", func() {
 			Expect(string(jsonString)).To(Equal(expectedPolicy))
 		})
 
-		// LEGACY-trafficpolicy-kind: the "legacy" halves of this context go
-		// away at cleanup; the canonical-kind case stays.
-		Context("dual-kind extensionRef resolution", func() {
+		Context("extensionRef resolution", func() {
 			const canonicalBody = `{"on_http_request":[{"name":"canonical","actions":[{"type":"deny"}]}]}`
 			expectedRuleName := func(name string) string {
 				return `{"on_http_request":[{"actions":[{"type":"deny"}],"name":"` + name + `"}]}`
@@ -1445,32 +1443,13 @@ var _ = Describe("Driver", func() {
 					To(Equal(expectedRuleName("canonical")))
 			})
 
-			It("resolves a canonical TrafficPolicy when the route still names the legacy kind", func() {
-				// A HTTPRoute authored before the migration keeps working once
-				// the user re-stamps only the policy manifest.
-				Expect(resolve("canonical-policy", "NgrokTrafficPolicy", "ngrok.k8s.ngrok.com")).
-					To(Equal(expectedRuleName("canonical")))
+			It("rejects the removed NgrokTrafficPolicy kind", func() {
+				rule.Filters = extensionRefFilter("canonical-policy", "NgrokTrafficPolicy", "ngrok.k8s.ngrok.com")
+				_, err := driver.createEndpointPolicyForGateway(rule, namespace)
+				Expect(err).To(HaveOccurred())
 			})
 
-			It("resolves a legacy NgrokTrafficPolicy when the route names the canonical kind", func() {
-				// The mirror case: the route was migrated first, the policy
-				// object has not been re-stamped yet.
-				Expect(resolve("test-policy", "TrafficPolicy", "ngrok.com")).
-					To(Equal(expectedRuleName("t")))
-			})
-
-			It("prefers the canonical kind when both exist under one name", func() {
-				Expect(driver.store.Add(&ngrokv1.TrafficPolicy{
-					Name:      "test-policy",
-					Namespace: namespace,
-					Spec:      ngrokv1.TrafficPolicySpec{Policy: []byte(canonicalBody)},
-				})).To(BeNil())
-
-				Expect(resolve("test-policy", "TrafficPolicy", "ngrok.com")).
-					To(Equal(expectedRuleName("canonical")))
-			})
-
-			It("errors when neither kind holds the named policy", func() {
+			It("errors when the named policy does not exist", func() {
 				rule.Filters = extensionRefFilter("nowhere", "TrafficPolicy", "ngrok.com")
 				_, err := driver.createEndpointPolicyForGateway(rule, namespace)
 				Expect(err).To(HaveOccurred())
