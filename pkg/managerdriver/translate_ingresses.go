@@ -279,11 +279,11 @@ func (t *translator) ingressBackendToIR(ingress *netv1.Ingress, backend *netv1.I
 	// First check if we are supplying a traffic policy as the backend
 	if resourceRef := backend.Resource; resourceRef != nil {
 		if strings.ToLower(resourceRef.Kind) != "trafficpolicy" {
-			return nil, fmt.Errorf("ingress backend resource reference to unsupported kind: %q. currently only TrafficPolicy is supported for resource backends", resourceRef.Kind)
+			return nil, fmt.Errorf("ingress backend resource reference to unsupported kind: %q. only kind \"TrafficPolicy\" in API group \"ngrok.com\" is supported for resource backends", resourceRef.Kind)
 		}
 
 		if resourceRef.APIGroup != nil && *resourceRef.APIGroup != "ngrok.com" {
-			return nil, fmt.Errorf("ingress backend resource to invalid group: %q. currently only TrafficPolicy is supported for resource backends with API Group \"ngrok.com\"", *resourceRef.APIGroup)
+			return nil, fmt.Errorf("ingress backend resource to invalid group: %q. only kind \"TrafficPolicy\" in API group \"ngrok.com\" is supported for resource backends", *resourceRef.APIGroup)
 		}
 
 		routePolicyCfg, err := t.store.GetTrafficPolicyV1(resourceRef.Name, ingress.Namespace)

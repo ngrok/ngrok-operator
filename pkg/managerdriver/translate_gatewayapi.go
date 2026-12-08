@@ -837,11 +837,11 @@ func (t *translator) gatewayAPIFilterToTrafficPolicy(filter gatewayv1.HTTPRouteF
 			return nil, fmt.Errorf("%w: filter type specified as ExtensionRef but the section config was nil", sharedErr)
 		}
 		if !strings.EqualFold(string(extensionRef.Kind), "TrafficPolicy") {
-			return nil, fmt.Errorf("%w: extension ref filter has unknown kind %q. only TrafficPolicy is currently supported", sharedErr, string(extensionRef.Kind))
+			return nil, fmt.Errorf("%w: extension ref filter has unknown kind %q. only kind \"TrafficPolicy\" in group \"ngrok.com\" is supported", sharedErr, string(extensionRef.Kind))
 		}
 
 		if group := string(extensionRef.Group); group != "" && !strings.EqualFold(group, "ngrok.com") {
-			return nil, fmt.Errorf("%w: extension ref filter has unknown group %q. only \"ngrok.com\" is currently supported", sharedErr, group)
+			return nil, fmt.Errorf("%w: extension ref filter has unknown group %q. only kind \"TrafficPolicy\" in group \"ngrok.com\" is supported", sharedErr, group)
 		}
 
 		routePolicyCfg, err := store.GetTrafficPolicyV1(string(extensionRef.Name), namespace)
