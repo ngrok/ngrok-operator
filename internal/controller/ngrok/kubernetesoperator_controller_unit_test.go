@@ -35,7 +35,7 @@ func TestCalculateFeaturesEnabled(t *testing.T) {
 			in: &ngrokv1.KubernetesOperator{
 				Spec: ngrokv1.KubernetesOperatorSpec{},
 			},
-			expected: []string{},
+			expected: nil,
 		},
 		{
 			name: "all features enabled",

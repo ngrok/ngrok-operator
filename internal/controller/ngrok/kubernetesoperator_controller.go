@@ -55,6 +55,7 @@ import (
 	"github.com/ngrok/ngrok-operator/internal/controller"
 	"github.com/ngrok/ngrok-operator/internal/drain"
 	"github.com/ngrok/ngrok-operator/internal/ngrokapi"
+	"github.com/ngrok/ngrok-operator/internal/util"
 )
 
 var featureMap = map[string]string{
@@ -215,7 +216,7 @@ func (r *KubernetesOperatorReconciler) create(ctx context.Context, ko *ngrokv1.K
 		}
 
 		createParams.Binding = &ngrok.KubernetesOperatorBindingCreate{
-			EndpointSelectors: ko.Spec.Binding.EndpointSelectors,
+			EndpointSelectors: util.NilIfEmpty(ko.Spec.Binding.EndpointSelectors),
 			CSR:               string(tlsSecret.Data["tls.csr"]),
 		}
 	}
@@ -401,7 +402,7 @@ func (r *KubernetesOperatorReconciler) _update(ctx context.Context, ko *ngrokv1.
 		}
 
 		updateParams.Binding = &ngrok.KubernetesOperatorBindingUpdate{
-			EndpointSelectors: ko.Spec.Binding.EndpointSelectors,
+			EndpointSelectors: util.NilIfEmpty(ko.Spec.Binding.EndpointSelectors),
 			CSR:               new(string(tlsSecret.Data["tls.csr"])),
 		}
 	}
@@ -477,7 +478,7 @@ func (r *KubernetesOperatorReconciler) findExisting(ctx context.Context, ko *ngr
 }
 
 func calculateFeaturesEnabled(ko *ngrokv1.KubernetesOperator) []string {
-	features := []string{}
+	var features []string
 
 	for _, f := range ko.Spec.EnabledFeatures {
 		if v, ok := featureMap[f]; ok {
