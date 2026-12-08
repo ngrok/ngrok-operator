@@ -39,17 +39,6 @@ resources:
   group: gateway
   kind: HTTPRoute
   version: v1alpha1
-# LEGACY-trafficpolicy-kind: delete this scaffold entry at cleanup; the
-# canonical replacement is the TrafficPolicy entry below.
-- api:
-    crdVersion: v1
-    namespaced: true
-  controller: true
-  domain: k8s.ngrok.com
-  group: ngrok
-  kind: NgrokTrafficPolicy
-  path: github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1
-  version: v1alpha1
 - api:
     crdVersion: v1
     namespaced: true
