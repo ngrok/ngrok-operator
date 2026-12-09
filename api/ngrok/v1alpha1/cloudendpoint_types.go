@@ -125,7 +125,7 @@ type CloudEndpointStatus struct {
 //
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
-// +kubebuilder:deprecatedversion:warning="ngrok.k8s.ngrok.com/v1alpha1 CloudEndpoint is deprecated; use ngrok.com/v1 CloudEndpoint. Re-stamp the apiVersion (spec.metadata must be a map), apply it, wait until Ready, then delete this object."
+// +kubebuilder:deprecatedversion:warning="ngrok.k8s.ngrok.com/v1alpha1 CloudEndpoint is no longer reconciled. Use ngrok.com/v1 CloudEndpoint, and see the 1.0 upgrade guide for objects that were not migrated on 0.25."
 // +kubebuilder:resource:categories="networking";"ngrok"
 // +kubebuilder:resource:shortName=clep
 // +kubebuilder:printcolumn:name="ID",type="string",JSONPath=".status.id"

@@ -112,11 +112,6 @@ type CloudEndpointStatus struct {
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
 }
 
-// LEGACY-cloudendpoint-kind: drop this marker at cleanup. While both
-// CloudEndpoint CRDs ship, helm rollback must not delete this one and every
-// re-stamped CloudEndpoint with it.
-// +kubebuilder:metadata:annotations="helm.sh/resource-policy=keep"
-
 // CloudEndpoint is the Schema for the cloudendpoints API
 //
 // +kubebuilder:object:root=true
