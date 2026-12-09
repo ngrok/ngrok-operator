@@ -138,8 +138,8 @@ P hunk in code, decide which it is.
 - *carried-over shim*: another kind's marker block brought back after the
   restore. Fine while that kind still serves its alpha version.
 - *new abstraction*: a helper 0.24 didn't have and no keeper needs. Flag it.
-  Domain's `pushSpec` is the example of a migration helper that must not come
-  back renamed.
+  A kept migration helper (Domain's `pushSpec`) is acceptable when the PR
+  says why; flag it only if it doesn't.
 
 **C. Keepers (O).** Read `keepers`. A commit with `onHead < onBase` lost lines
 on the branch; check each `missing` line. Expected losses: marker comments,
@@ -164,11 +164,12 @@ on shared code and Helm. Check against the migration skill's policy:
 - A removed watch, seed or scheme entry for the alpha kind has its v1
   counterpart next to it. The alpha scheme registration itself stays (the Go
   types stay until 1.1).
-- The alpha Go types, `PROJECT` entry, `.golangci.yml` exclusion and legacy
-  CRD template are still there.
+- The alpha Go types and legacy CRD template are still there. The kind's
+  `PROJECT` entry and `.golangci.yml` SA1019 exclusion are gone, and no other
+  exclusion comment points at the removed one.
 - Drain has no legacy entry for the kind. Nothing reads a legacy object's ID.
-- Helm: api-manager keeps `list`, `watch`, `patch` on the legacy kind with a
-  1.1 tag. Agent, bindings-forwarder and cleanup-hook legacy rules are gone.
+- Helm: api-manager keeps one rule on the legacy kind with `get`, `list`,
+  `watch`, `patch` and the 1.1 tag, and no `/finalizers` or `/status` rule. Agent, bindings-forwarder and cleanup-hook legacy rules are gone.
   crd-access editor and viewer legacy rules stay.
 
 ## 4. Checks

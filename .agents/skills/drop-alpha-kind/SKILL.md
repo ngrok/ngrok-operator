@@ -45,10 +45,15 @@ fix that section in the same PR, briefly.
   alpha objects appear and no v1 object waits for an alpha ID. Don't add code
   that reads a legacy object's `status.id`, even where the spec or passivity
   doc asks for it.
-- **The alpha Go types stay until 1.1**, with their scheme registration,
-  `PROJECT` entry, `.golangci.yml` exclusion and generated legacy CRD. Delete
-  only accessors and helpers that served the wrapper interfaces. (This
-  overrides the passivity doc for KubernetesOperator, Domain and IPPolicy.)
+- **The alpha Go types stay until 1.1**, with their scheme registration and
+  generated legacy CRD. Delete only accessors and helpers that served the
+  wrapper interfaces. (This overrides the passivity doc for
+  KubernetesOperator, Domain and IPPolicy.)
+- **`PROJECT` entry and lint exclusion go in the cleanup PR.** Remove the
+  kind's alpha `PROJECT` entry and its `.golangci.yml` SA1019 exclusion.
+  Nothing in the build reads `PROJECT`, and once the controllers stop using
+  the alpha type the exclusion has nothing left to suppress. Fix any other
+  exclusion comment that pointed at the removed one.
 - **Leftover alpha objects go inert.** The sweeper strips their ngrok
   finalizers, nothing reconciles or deletes them, and they disappear when 1.1
   removes the CRDs. That includes alpha objects the operator generated
@@ -56,9 +61,12 @@ fix that section in the same PR, briefly.
 - **Drain drops its legacy entries at 1.0.** With the finalizers swept and the
   v1 object owning the remote resource, deleting the alpha copy at uninstall
   does nothing, so the drainer needs no access to legacy kinds.
-- **RBAC.** The api-manager role keeps `list`, `watch` and `patch` on the
-  legacy kind for the sweeper (its `Get` reads the cache, so no `get`). Tag
-  that rule `# LEGACY-<kind>-kind: drop with the legacy CRD in 1.1.` Legacy
+- **RBAC.** The api-manager role keeps one rule on the legacy kind for the
+  sweeper, with `get`, `list`, `watch` and `patch`. (The sweeper's `Get` reads
+  the cache, so `get` isn't strictly needed. Every kind keeps it anyway, for
+  consistency.) It needs no `/finalizers` or `/status` rule: the sweeper
+  patches `metadata.finalizers` on the object itself. Tag that rule
+  `# LEGACY-<kind>-kind: drop with the legacy CRD in 1.1.` Legacy
   rules in the agent, bindings-forwarder and cleanup-hook roles go. The
   crd-access editor and viewer roles keep their legacy rules until 1.1.
 - **Plain API types.** Controllers and kind packages take and return
@@ -120,13 +128,14 @@ Domain reconciler (CloudEndpoint specs create Domains by hand). Keepers: #878,
 #886, #887 (wildcard, including `updateStatusForWildcardCoverage`), #889,
 #934, plus fixes bundled in #923: adopting a reservation pushes the spec right
 away, a failed spec push records the reservation as the API returned it, and a
-deleting `.internal` Domain stops after dropping its finalizer. Put them inside
-the 0.24 `create`/`update`/`Reconcile` (no `pushSpec`). The mock's
+deleting `.internal` Domain stops after dropping its finalizer. Prefer putting
+them inside the 0.24 `create`/`update`/`Reconcile`; keeping `pushSpec` is
+acceptable when the PR says why. The mock's
 `Description`/`Metadata` echo in `nmockapi/domain_client.go` is a #923 fix
 too. Main dropped 0.24's `TestBuildResolvesTo*`; they test controller functions,
-so they come back in a controller-package test file. Don't add accessors to
-the v1 type (`GetResolvesTo`, `GetMetadataAPIString`) to make 0.24 text
-compile; the config rewrites those calls to the fields.
+so they come back in a controller-package test file. Accessors on the v1
+type (`GetResolvesTo`, `GetMetadataAPIString`) that keep 0.24 text compiling
+are acceptable; the config rewrites the calls to fields if you'd rather not.
 
 **IPPolicy.** Conditions go back beside the controller and `internal/ippolicy`
 goes. Bundled in #915: status is written when the remote create or update
@@ -161,8 +170,8 @@ The `api/ngrok/v1` accessors that served the `Resource` interface go.
 - Don't extract helpers. Keepers go inside the 0.24 functions they belong to
   (`create`, `update`, `delete`, `updateStatus`). Add a function only when a
   keeper truly needs one and 0.24 has no place for it, and say why in the
-  commit. A helper the migration introduced (Domain's `pushSpec`) must not
-  come back under a new name. Keepers' own functions are fine
+  commit. Prefer not to keep a helper the migration introduced (Domain's
+  `pushSpec`); if one stays, say why in the PR. Keepers' own functions are fine
   (`updateStatusForWildcardCoverage` is #887's).
 - Before reverting a migration hunk in a shared file, check whether a later
   kind's migration built on it (`git log -L<start>,<end>:<file>`, or blame).
@@ -319,7 +328,9 @@ fix, and every keeper fully present in the review's keeper table.
   same function set, give or take keepers.
 - No `+kubebuilder:rbac` markers in the kind's controller files, no keep
   annotation on its CRD.
-- The api-manager role grants `list`, `watch` and `patch` on the legacy kind.
+- The api-manager role grants `get`, `list`, `watch` and `patch` on the legacy
+  kind, with the 1.1 tag, and nothing else on it.
+- The kind's alpha `PROJECT` entry and SA1019 exclusion are gone.
 - `docs/upgrading-to-1.0.md` has the kind's entry.
 - The branch is rebased on current `origin/main`.
 - `make lint`, `make go-fix` (clean) and `make test` pass.
