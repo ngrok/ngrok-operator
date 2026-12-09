@@ -30,6 +30,9 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
+// LEGACY-trafficpolicy-kind: drop the NgrokTrafficPolicy mention in the doc
+// comment below with the NgrokTrafficPolicy type in 1.1. It shows in kubectl explain.
+
 // TrafficPolicySpec defines the desired state of TrafficPolicy.
 //
 // The spec is byte-compatible with the deprecated
@@ -64,6 +67,9 @@ type TrafficPolicyStatus struct {
 	// +kubebuilder:validation:MaxItems=8
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
 }
+
+// LEGACY-trafficpolicy-kind: drop the NgrokTrafficPolicy mention in the doc
+// comment below with the NgrokTrafficPolicy type in 1.1. It shows in kubectl explain.
 
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
