@@ -25,8 +25,8 @@ All kinds move together in each release, TrafficPolicy included.
 | Release | Version | Behavior |
 |---------|---------|----------|
 | R1 | 0.25 | Serve both kinds. v1 adopts the legacy object's ID and wins. Legacy finalizers stay. New v1 CRDs carry `helm.sh/resource-policy: keep`. |
-| R2 | 1.0 | Legacy kinds are unsupported. Legacy work left: strip ngrok finalizers from every legacy object, and one-way ID adoption for late re-stamps. Legacy CRDs stay installed (opt-in removal). The keep annotation is removed. |
-| R3 | 1.1 | Legacy CRDs, the opt-in value, the finalizer sweeper, and late adoption are deleted. |
+| R2 | 1.0 | Legacy kinds are unsupported. The only legacy work left is stripping ngrok finalizers from every legacy object. Legacy CRDs and their Go types stay installed (opt-in removal). The keep annotation is removed. |
+| R3 | 1.1 | Legacy CRDs, their Go types, the opt-in value and the finalizer sweeper are deleted. |
 
 ### Required stops
 
@@ -207,19 +207,15 @@ between kinds must be listed under [Exceptions](#exceptions).
 
 - **Pair reconcilers are deleted.** v1 controllers go back to plain
   single-kind controllers on `BaseController`.
-- **Late ID adoption (IPPolicy, CloudEndpoint).** A user who re-stamps after
-  upgrading to 1.0 must keep the ID, or traffic policies that reference an
-  `ipp_...` ID break and endpoints duplicate. When a v1 object has no ID, its
-  controller reads the same-named legacy object as `unstructured` (no Go types
-  needed) and adopts `status.id` if set. One direction only: no writer
-  handoff, no delete logic, no finalizer work. This also recovers resources
-  orphaned by "Unmigrated objects" below. Domain needs no adoption (re-reserve
-  is idempotent), and AgentEndpoint has no remote ID.
+- **No late ID adoption.** Users migrate every legacy object on 0.25 before
+  upgrading, so 1.0 never reads a legacy object's ID. A v1 object created on
+  1.0 gets a new ngrok resource (a Domain finds its reservation by hostname).
+  The drainer drops its legacy entries for the same reason.
 - **Legacy finalizer sweeper** (`internal/legacy`, K8SOP-365). One
   kind-agnostic controller per legacy GVK in api-manager:
   - Watches each legacy GVK as `PartialObjectMetadata` (metadata only), so no
     legacy Go types or scheme registration is needed. The `v1alpha1` API
-    packages can be deleted in 1.0.
+    packages stay until 1.1 anyway, with the CRDs they generate.
   - Removes ngrok finalizers under both prefixes. Leaves other finalizers
     alone. Patches with an optimistic lock, so a finalizer another controller
     adds at the same moment is never lost.
@@ -229,7 +225,7 @@ between kinds must be listed under [Exceptions](#exceptions).
     deleted without being migrated loses its ID and leaves its remote
     resource in place.
   - Skips a GVK that is not installed (NoMatch) instead of failing.
-  - RBAC: list, watch and patch on the legacy groups.
+  - RBAC: get, list, watch and patch on the legacy groups.
   - The 0.25 pair reconcilers stop adding the finalizer to legacy objects in
     the same change, so the two never fight over it. Until the pair
     reconcilers are deleted, deleting a legacy object with no v1 twin leaves
@@ -238,10 +234,10 @@ between kinds must be listed under [Exceptions](#exceptions).
     pods can re-add finalizers, and a watch catches that where a one-shot job
     would not. It also covers `installCRDs=false` installs.
 - **Unmigrated objects.** A legacy object with no v1 twin becomes inert. Its
-  ngrok resource keeps running unmanaged (orphaned) until the user re-stamps
-  it, at which point late adoption takes it back. The 1.0 upgrade guide says
-  so, includes a command that lists legacy objects with no v1 twin, and says
-  to migrate before 1.1: a re-stamp after 1.1 creates a new ID.
+  ngrok resource keeps running unmanaged (orphaned). A re-stamp on 1.0
+  creates a new ID; to keep the ID, roll back to 0.25 and migrate there. The
+  1.0 upgrade guide says so and includes a command that lists legacy objects
+  with no v1 twin.
   AgentEndpoint is the exception: its tunnel lives in the agent process, so
   an unmigrated legacy AgentEndpoint goes offline when 1.0 starts. The guide
   says that instead.
@@ -251,20 +247,18 @@ between kinds must be listed under [Exceptions](#exceptions).
   finalizer, users can set it to `false` and upgrade. Helm then deletes the
   legacy CRDs and they stay deleted. A manual `kubectl delete crd` is not
   durable for Helm-managed CRDs, so the guide points chart users at the value.
-  `installCRDs=false` users delete the CRDs directly. Opting in also ends late
-  adoption for that install.
+  `installCRDs=false` users delete the CRDs directly.
 
 ### Idea, not committed: unmigrated-object guard
 
 A pre-upgrade check that refuses to upgrade to 1.1 while stateful legacy
 objects (IPPolicy, user Domain, user endpoints) have no v1 twin. Loud failure
-instead of losing the ID. Late adoption in 1.0 makes this less urgent;
-documenting it is the current plan.
+instead of losing the ID. Documenting it is the current plan.
 
 ## R3 (1.1)
 
-- Delete the legacy CRD templates, the `legacy.install` value, the finalizer
-  sweeper, late adoption, and the legacy RBAC.
+- Delete the legacy CRD templates, the legacy Go types, the `legacy.install`
+  value, the finalizer sweeper, and the legacy RBAC.
 - Any legacy object still stored is removed with its CRD. Because R2 stripped
   the finalizers, deletion completes and no ngrok API call is made.
 - The chart refuses upgrades from versions older than 1.0 (see
@@ -414,5 +408,3 @@ ticket.
 - Rollback R1 → 0.24: legacy objects serve with the same IDs, and no duplicate
   remote resources appear.
 - Uninstall drain removes every remote resource exactly once.
-- R2 late adoption: a legacy IPPolicy re-stamped after upgrading to 1.0 keeps
-  its `ipp_...` ID.
