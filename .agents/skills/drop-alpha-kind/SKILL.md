@@ -317,6 +317,33 @@ Hand off to the `review-drop-alpha-kind` skill. The target is no R lines in
 code except keepers the user agreed to, every P line a keeper port or a build
 fix, and every keeper fully present in the review's keeper table.
 
+### 8. Explain the deletions on the PR
+
+The 0.25 code was heavily commented to explain the dual-kind logic, and the
+cleanup deletes those comments with the code. Once the PR is open, post one
+GitHub review (event `COMMENT`) with a comment on each non-obvious deletion so
+a reviewer can see why it is safe. Ask the user before posting.
+
+- One comment per removed function or block, on the deleted side
+  (`"side": "LEFT"`, old line number), saying what it did for the twin and
+  why 1.0 doesn't need it. Name the 0.24 code or keeper that covers what's
+  left.
+- A comment on the added side (`"side": "RIGHT"`) for restored 0.24 behaviour
+  that differs from main, for each rejection (what the user sees, fail open
+  or closed), and for rules kept until 1.1 on purpose (the sweeper RBAC).
+- One line for each deleted test: what it covered, deleted with what.
+- Write in the user's voice, without colons or semicolons in the prose.
+
+```sh
+gh api -X POST repos/ngrok/ngrok-operator/pulls/<n>/reviews --input review.json
+# {"event":"COMMENT","body":"...","comments":[{"path":"...","line":67,"side":"LEFT","body":"..."}]}
+```
+
+Line numbers are the base file's for LEFT and the branch file's for RIGHT. A
+large review can return HTTP 502 and still post. List the PR's comments
+before retrying. PRs #970 (TrafficPolicy) and #971 (CloudEndpoint) are
+examples.
+
 ## Done when
 
 - `git grep -n 'LEGACY-<kind>-kind'` lists only 1.1 items: the alpha Go types,
@@ -335,3 +362,4 @@ fix, and every keeper fully present in the review's keeper table.
 - The branch is rebased on current `origin/main`.
 - `make lint`, `make go-fix` (clean) and `make test` pass.
 - The review report was shown to the user with every R and P group explained.
+- The PR has review comments explaining the non-obvious deletions.
