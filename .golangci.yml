@@ -63,13 +63,6 @@ linters:
       - linters:
           - staticcheck
         text: 'SA1019: .*\bIPPolicy is deprecated'
-      # LEGACY-cloudendpoint-kind: delete this exclusion at cleanup. Same
-      # reasoning as the IPPolicy rule above: the operator serves the
-      # deprecated ngrok.k8s.ngrok.com/v1alpha1 CloudEndpoint for the
-      # migration window.
-      - linters:
-          - staticcheck
-        text: 'SA1019: .*\bCloudEndpoint is deprecated'
     paths:
       - third_party$
       - builtin$
