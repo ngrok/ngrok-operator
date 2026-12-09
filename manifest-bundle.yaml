@@ -1263,7 +1263,6 @@ kind: CustomResourceDefinition
 metadata:
   annotations:
     controller-gen.kubebuilder.io/version: v0.23.0
-    helm.sh/resource-policy: keep
   name: cloudendpoints.ngrok.com
 spec:
   group: ngrok.com
@@ -3090,9 +3089,9 @@ spec:
       priority: 1
       type: string
     deprecated: true
-    deprecationWarning: ngrok.k8s.ngrok.com/v1alpha1 CloudEndpoint is deprecated;
-      use ngrok.com/v1 CloudEndpoint. Re-stamp the apiVersion (spec.metadata must
-      be a map), apply it, wait until Ready, then delete this object.
+    deprecationWarning: ngrok.k8s.ngrok.com/v1alpha1 CloudEndpoint is no longer reconciled.
+      Use ngrok.com/v1 CloudEndpoint, and see the 1.0 upgrade guide for objects that
+      were not migrated on 0.25.
     name: v1alpha1
     schema:
       openAPIV3Schema:
@@ -4163,35 +4162,17 @@ rules:
   - list
   - patch
   - watch
-# LEGACY-cloudendpoint-kind: BEGIN — drop these three rule blocks at cleanup.
+# LEGACY-cloudendpoint-kind: drop with the legacy CRD in 1.1.
+# Only internal/legacy reads these now, to strip ngrok finalizers (K8SOP-365).
 - apiGroups:
   - ngrok.k8s.ngrok.com
   resources:
   - cloudendpoints
   verbs:
-  - create
-  - delete
   - get
   - list
   - patch
-  - update
   - watch
-- apiGroups:
-  - ngrok.k8s.ngrok.com
-  resources:
-  - cloudendpoints/finalizers
-  verbs:
-  - patch
-  - update
-- apiGroups:
-  - ngrok.k8s.ngrok.com
-  resources:
-  - cloudendpoints/status
-  verbs:
-  - get
-  - patch
-  - update
-# LEGACY-cloudendpoint-kind: END
 # KubernetesOperator is intentionally NOT in this role. The KubernetesOperator
 # CR is the api-manager's own state singleton and always lives in the release
 # namespace, independent of `watchNamespace`. Its rules live in
@@ -5510,7 +5491,7 @@ metadata:
   name: ngrok-operator-manager
   namespace: ngrok-operator
   annotations:
-    checksum/controller-role: 547a279dc47eb91859e8cad52b30df6265aa42baee1254ece5d4d1ab2f0ae367
+    checksum/controller-role: 812517c942f893864402a7a1788b91b3dd616a409f9326ab01056f6544502c51
     checksum/rbac: 3c010fd2cf6a534cc29d1483b4abeb16710dfc185eded3d7ac57e5c3289e4ea2
 spec:
   replicas: 1
@@ -5525,7 +5506,7 @@ spec:
         prometheus.io/path: /metrics
         prometheus.io/port: '8080'
         prometheus.io/scrape: 'true'
-        checksum/controller-role: 547a279dc47eb91859e8cad52b30df6265aa42baee1254ece5d4d1ab2f0ae367
+        checksum/controller-role: 812517c942f893864402a7a1788b91b3dd616a409f9326ab01056f6544502c51
         checksum/rbac: 3c010fd2cf6a534cc29d1483b4abeb16710dfc185eded3d7ac57e5c3289e4ea2
         checksum/secret: 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
       labels:
