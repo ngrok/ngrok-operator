@@ -495,12 +495,19 @@ Where their R2 items disagree, these decisions (2026-12) win, and each kind's
 cleanup PR corrects its own section:
 
 - No late ID adoption. Users migrate on 0.25 before upgrading.
-- The alpha Go types, scheme registration, `PROJECT` entries and legacy CRDs
-  stay until 1.1 for every kind.
+- The alpha Go types, scheme registration and legacy CRDs stay until 1.1 for
+  every kind.
+- Each kind's cleanup PR removes its `PROJECT` entry and its SA1019 lint
+  exclusion. Nothing in the build reads `PROJECT`, and once the controllers
+  stop using the alpha type the exclusion has nothing left to suppress.
 - The drainer drops its legacy entries at 1.0.
-- The api-manager role keeps `list`, `watch` and `patch` on each legacy kind
-  for the finalizer sweeper. KubernetesOperator also keeps api-manager's
-  legacy cache entry, which the sweeper needs to see the release namespace.
+- The api-manager role keeps one rule per legacy kind for the finalizer
+  sweeper, with `get`, `list`, `watch` and `patch`, tagged
+  `# LEGACY-<kind>-kind: drop with the legacy CRD in 1.1.` The sweeper patches
+  `metadata.finalizers` on the object itself, so it needs no `/finalizers` or
+  `/status` rule. The other legacy rule blocks for the kind go.
+  KubernetesOperator also keeps api-manager's legacy cache entry, which the
+  sweeper needs to see the release namespace.
 - Leftover legacy objects, operator-generated ones included, go inert and
   disappear with their CRDs in 1.1.
 
