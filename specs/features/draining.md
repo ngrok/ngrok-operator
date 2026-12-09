@@ -35,7 +35,7 @@ User-created resources (HTTPRoute, TCPRoute, TLSRoute, Ingress, Service, Gateway
 
 ### Operator Resources
 
-Operator-managed resources (CloudEndpoint, AgentEndpoint, Domain, IPPolicy, BoundEndpoint) are processed according to the drain policy:
+Operator-managed resources (CloudEndpoint, AgentEndpoint, Domain, IPPolicy) are processed according to the drain policy:
 
 | Policy   | Behavior                                                        |
 |----------|-----------------------------------------------------------------|

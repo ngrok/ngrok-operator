@@ -30,6 +30,16 @@ def legacy: [
    description: "Not read since 0.25: replaced by ngrok.credentials.accessToken. Accepted here only so the chart can fail saying so."}
 ];
 
+# Keys for features removed in 1.0. templates/_removed-values.tpl fails the
+# render when one is set, naming the feature, which says more than "additional
+# properties not allowed".
+def removed: [
+  {path: "ngrok.features.bindings",
+   description: "Removed in 1.0 with Kubernetes bindings. Accepted here only so the chart can fail saying so."},
+  {path: "components.bindingsForwarder",
+   description: "Removed in 1.0 with Kubernetes bindings. Accepted here only so the chart can fail saying so."}
+];
+
 # Keys the chart reads but values.yaml does not document yet. They are accepted
 # so closing their parent does not break a values file that already works. Move
 # each one into values.yaml as "@extra" and drop it from here: a values.yaml
@@ -67,7 +77,7 @@ def widened: {
   "ngrok.log.level": ["string", "integer"]
 };
 
-reduce (extras + legacy + undeclared)[] as $extra (.;
+reduce (extras + legacy + removed + undeclared)[] as $extra (.;
   if getpath(at($extra.path) | .[:-1]) == null then
     error("values.yaml documents @extra \($extra.path), but the schema has no \($extra.path | split(".") | .[:-1] | join(".")) object")
   elif getpath(at($extra.path)) == null then

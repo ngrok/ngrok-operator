@@ -83,6 +83,9 @@ func TestManagerCacheOptions(t *testing.T) {
 			legacyKO, ok := byObjectNamespaces[*metav1.PartialObjectMetadata](got)
 			assert.True(t, ok)
 			assert.Equal(t, []string{"op"}, legacyKO)
+			boundEndpoint, ok := byObjectNamespaces[*metav1.PartialObjectMetadata](got)
+			assert.True(t, ok)
+			assert.Equal(t, []string{"op"}, boundEndpoint)
 		})
 	}
 }

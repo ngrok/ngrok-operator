@@ -118,17 +118,6 @@ tests:
             name: NGROK_OPERATOR__LOG__LEVEL
             value: info
 
-  - it: keeps quotes and commas in list values intact
-    template: api-manager/deployment.yaml
-    set:
-      ngrok.features.bindings.endpointSelectors: ["a == 'x,y'"]
-    asserts:
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: NGROK_OPERATOR__FEATURES__BINDINGS__ENDPOINT_SELECTORS
-            value: '["a == ''x,y''"]'
-
   - it: renders one-click demo mode like any other feature
     set:
       ngrok.features.oneClickDemoMode.enabled: true
@@ -195,6 +184,15 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "at '/components/apiManager': additional properties 'ngrok' not allowed"
+
+  - it: fails on values for Kubernetes bindings, removed in 1.0
+    template: api-manager/deployment.yaml
+    set:
+      ngrok.features.bindings.enabled: false
+      components.bindingsForwarder.replicaCount: 1
+    asserts:
+      - failedTemplate:
+          errorPattern: "(?s)Kubernetes bindings was removed in 1.0.*ngrok.features.bindings.*components.bindingsForwarder"
 
   # LEGACY-values-layout: BEGIN
   - it: fails on values from the pre-0.25 layout

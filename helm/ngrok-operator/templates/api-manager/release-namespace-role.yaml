@@ -5,33 +5,14 @@
 #  - KubernetesOperator is a singleton CR that the api-manager creates and
 #    reconciles for its own state; it always lives where the operator is
 #    installed (`POD_NAMESPACE`).
-#  - The TLS Secret created by `findOrCreateTLSSecret` is written to
-#    `r.K8sOpNamespace` (= release namespace), so secret writes are confined
-#    to that namespace even when the rest of the api-manager Role is namespaced
-#    to a different `watchNamespace`.
-#
-# Read access to Secrets is granted both here (so the operator can always read
-# its own TLS Secret in the release namespace, even when `watchNamespace` points
-# elsewhere — `CreateOrUpdate` does a Get before deciding to create) AND in the
-# watchNamespace-following api-manager Role/ClusterRole (for user-referenced
-# TLS material on Ingress/Gateway in the watched namespace).
+#  - BoundEndpoints were created here by the bindings poller, removed in 1.0.
+#    The legacy finalizer sweeper strips their finalizers.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: {{ include "ngrok-operator.fullname" . }}-operator-state-role
   namespace: {{ .Release.Namespace }}
 rules:
-- apiGroups:
-  - ""
-  resources:
-  - secrets
-  verbs:
-  - create
-  - get
-  - list
-  - patch
-  - update
-  - watch
 - apiGroups:
   - ngrok.com
   resources:
@@ -70,6 +51,17 @@ rules:
   - list
   - patch
   - watch
+# LEGACY-boundendpoint-kind: BEGIN — drop in 1.1 with the BoundEndpoint CRD.
+- apiGroups:
+  - bindings.k8s.ngrok.com
+  resources:
+  - boundendpoints
+  verbs:
+  - get
+  - list
+  - patch
+  - watch
+# LEGACY-boundendpoint-kind: END
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

@@ -38,20 +38,6 @@ type KubernetesOperatorDeployment struct {
 	Version string `json:"version,omitempty"`
 }
 
-type KubernetesOperatorBinding struct {
-	// EndpointSelectors is a list of cel expression that determine which kubernetes-bound Endpoints will be created by the operator
-	// +kubebuilder:validation:Required
-	EndpointSelectors []string `json:"endpointSelectors,omitempty"`
-
-	// The public ingress endpoint for this Kubernetes Operator
-	IngressEndpoint *string `json:"ingressEndpoint,omitempty"`
-
-	// TlsSecretName is the name of the k8s secret that contains the TLS private/public keys to use for the ngrok forwarding endpoint
-	// +kubebuilder:validation:Required
-	// +kubebuilder:default="default-tls"
-	TlsSecretName string `json:"tlsSecretName"`
-}
-
 // KubernetesOperatorStatus defines the observed state of KubernetesOperator
 type KubernetesOperatorStatus struct {
 	// ObservedGeneration is the most recent metadata.generation observed by the
@@ -78,10 +64,6 @@ type KubernetesOperatorStatus struct {
 	// reported by the ngrok API
 	// +optional
 	EnabledFeatures []string `json:"enabledFeatures,omitempty"`
-
-	// BindingsIngressEndpoint is the URL that the operator will use to talk
-	// to the ngrok edge when forwarding traffic for k8s-bound endpoints
-	BindingsIngressEndpoint string `json:"bindingsIngressEndpoint,omitempty"`
 
 	// Drain reports the progress of the drain triggered by deleting this resource
 	// +optional
@@ -138,9 +120,8 @@ const (
 )
 
 const (
-	KubernetesOperatorFeatureIngress  = "ingress"
-	KubernetesOperatorFeatureGateway  = "gateway"
-	KubernetesOperatorFeatureBindings = "bindings"
+	KubernetesOperatorFeatureIngress = "ingress"
+	KubernetesOperatorFeatureGateway = "gateway"
 )
 
 // DrainPolicy determines how ngrok API resources are handled during drain
@@ -167,7 +148,7 @@ type KubernetesOperatorSpec struct {
 	Metadata map[string]string `json:"metadata,omitempty"`
 
 	// Features enabled for this Kubernetes Operator
-	// +kubebuilder:validation:items:Enum=ingress;gateway;bindings
+	// +kubebuilder:validation:items:Enum=ingress;gateway
 	EnabledFeatures []string `json:"enabledFeatures,omitempty"`
 
 	// The ngrok region in which the ingress for this operator is served. Defaults to
@@ -177,9 +158,6 @@ type KubernetesOperatorSpec struct {
 
 	// Deployment information of this Kubernetes Operator
 	Deployment *KubernetesOperatorDeployment `json:"deployment,omitempty"`
-
-	// Configuration for the binding feature of this Kubernetes Operator
-	Binding *KubernetesOperatorBinding `json:"binding,omitempty"`
 
 	// Drain configures the drain behavior for uninstall
 	Drain *DrainConfig `json:"drain,omitempty"`
@@ -198,8 +176,6 @@ type DrainConfig struct {
 // +kubebuilder:printcolumn:name="ID",type=string,JSONPath=`.status.id`,description="Kubernetes Operator ID"
 // +kubebuilder:printcolumn:name="Ready",type=string,JSONPath=`.status.conditions[?(@.type=='Ready')].status`
 // +kubebuilder:printcolumn:name="Enabled Features",type="string",JSONPath=".status.enabledFeatures"
-// +kubebuilder:printcolumn:name="Endpoint Selectors",type="string",JSONPath=".spec.binding.endpointSelectors"
-// +kubebuilder:printcolumn:name="Binding Ingress Endpoint", type="string", JSONPath=".spec.binding.ingressEndpoint",priority=2
 // +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`,description="Age"
 // +kubebuilder:printcolumn:name="Reason",type=string,JSONPath=`.status.conditions[?(@.type=='Ready')].reason`,priority=1
 // +kubebuilder:printcolumn:name="Drained",type=integer,JSONPath=`.status.drain.drainedResources`,priority=1

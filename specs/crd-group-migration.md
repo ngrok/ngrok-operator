@@ -66,8 +66,10 @@ release that serves both kinds while users re-stamp manifests.
 | CloudEndpoint | `ngrok.k8s.ngrok.com` | User and operator (Ingress, Gateway, Service) | Cloud endpoint | Pooling allows several objects on one URL. Each object is billed. |
 | AgentEndpoint | `ngrok.k8s.ngrok.com` | User and operator | Agent tunnel | Same pooling and billing concern. |
 
-**Out of scope:** BoundEndpoint and BindingConfiguration. Private dial
-replaces bindings, so they are dropped rather than moved.
+**Out of scope:** BoundEndpoint and BindingConfiguration. The Kubernetes
+bindings feature was removed in 1.0, so they are dropped rather than moved.
+The BoundEndpoint CRD stays inert in 1.0, where the finalizer sweeper covers
+it. 1.1 deletes it with the other legacy CRDs.
 
 ## Twin rules (R1)
 
@@ -232,6 +234,8 @@ between kinds must be listed under [Exceptions](#exceptions).
     deleted without being migrated loses its ID and leaves its remote
     resource in place.
   - Skips a GVK that is not installed (NoMatch) instead of failing.
+  - Also covers BoundEndpoint, which has no v1 kind. Its cache is pinned to
+    the release namespace, where the bindings poller created them.
   - RBAC: get, list, watch and patch on the legacy groups.
   - The 0.25 pair reconcilers stop adding the finalizer to legacy objects in
     the same change, so the two never fight over it. Until the pair

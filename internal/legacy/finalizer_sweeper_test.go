@@ -24,8 +24,6 @@ const (
 	interval = 100 * time.Millisecond
 )
 
-var boundEndpointGVK = schema.GroupVersionKind{Group: "bindings.k8s.ngrok.com", Version: "v1alpha1", Kind: "BoundEndpoint"}
-
 // specFor returns a spec that passes the CRD's validation for gvk.
 func specFor(gvk schema.GroupVersionKind, name string) map[string]any {
 	switch gvk.Kind {
@@ -138,15 +136,6 @@ var _ = Describe("FinalizerSweeper", func() {
 		Expect(k8sClient.Update(ctx, obj)).To(Succeed())
 
 		Eventually(finalizersOf(k, key), timeout, interval).Should(BeEmpty())
-	})
-
-	It("leaves BoundEndpoint alone", func() {
-		obj := newObject(boundEndpointGVK, sweptNamespace, uniqueName("boundendpoint"), ngrokFinalizer)
-		Expect(k8sClient.Create(ctx, obj)).To(Succeed())
-		DeferCleanup(forceDelete, obj)
-
-		Consistently(finalizersOf(boundEndpointGVK, client.ObjectKeyFromObject(obj)), 2*time.Second, interval).
-			Should(Equal([]string{ngrokFinalizer}))
 	})
 
 	It("skips a kind whose CRD is not installed", func() {
