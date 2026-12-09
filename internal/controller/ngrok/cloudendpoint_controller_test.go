@@ -59,9 +59,7 @@ var _ = Describe("CloudEndpoint Controller", func() {
 
 		// Create namespace for testing
 		ns := &v1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: namespace,
-			},
+			Name: namespace,
 		}
 		Expect(k8sClient.Create(context.Background(), ns)).To(Succeed())
 
@@ -73,9 +71,7 @@ var _ = Describe("CloudEndpoint Controller", func() {
 		// Clean up namespace
 		if namespace != "" {
 			ns := &v1.Namespace{
-				ObjectMeta: metav1.ObjectMeta{
-					Name: namespace,
-				},
+				Name: namespace,
 			}
 			_ = k8sClient.Delete(context.Background(), ns)
 		}
@@ -84,10 +80,8 @@ var _ = Describe("CloudEndpoint Controller", func() {
 	Context("Basic endpoint operations", func() {
 		It("should successfully create a cloud endpoint with internal domain", func(ctx SpecContext) {
 			cloudEndpoint = &ngrokv1.CloudEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-endpoint",
-					Namespace: namespace,
-				},
+				Name:      "test-endpoint",
+				Namespace: namespace,
 				Spec: ngrokv1.CloudEndpointSpec{
 					URL:         "https://test.internal",
 					Description: "Test endpoint",
@@ -116,10 +110,8 @@ var _ = Describe("CloudEndpoint Controller", func() {
 
 		It("should successfully create a cloud endpoint with TCP URL", func(ctx SpecContext) {
 			cloudEndpoint = &ngrokv1.CloudEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "tcp-endpoint",
-					Namespace: namespace,
-				},
+				Name:      "tcp-endpoint",
+				Namespace: namespace,
 				Spec: ngrokv1.CloudEndpointSpec{
 					URL:         "tcp://1.tcp.ngrok.io:12345",
 					Description: "TCP test endpoint",
@@ -156,10 +148,8 @@ var _ = Describe("CloudEndpoint Controller", func() {
 
 		It("should not create domain CR for custom TCP endpoint", func(ctx SpecContext) {
 			cloudEndpoint = &ngrokv1.CloudEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "tcp-custom-endpoint",
-					Namespace: namespace,
-				},
+				Name:      "tcp-custom-endpoint",
+				Namespace: namespace,
 				Spec: ngrokv1.CloudEndpointSpec{
 					URL:         "tcp://1.2.3.4:25565",
 					Description: "Custom TCP test endpoint",
@@ -192,51 +182,10 @@ var _ = Describe("CloudEndpoint Controller", func() {
 			}, timeout, interval).Should(Succeed())
 		})
 
-		It("R1: legacy spec.trafficPolicyName-only manifest resolves via in-memory normalization", func(ctx SpecContext) {
-			// Create traffic policy first
-			trafficPolicy := &ngrokv1.TrafficPolicy{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-policy",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1.TrafficPolicySpec{
-					Policy: []byte(`{"on_http_request":[{"name":"rate-limit"}]}`),
-				},
-			}
-			Expect(k8sClient.Create(ctx, trafficPolicy)).To(Succeed())
-
-			cloudEndpoint = &ngrokv1.CloudEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "policy-endpoint",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1.CloudEndpointSpec{
-					URL:               "https://policy-test.internal",
-					Description:       "Endpoint with policy",
-					Metadata:          commonv1alpha1.MetadataFromLegacyString("{}"),
-					TrafficPolicyName: "test-policy",
-				},
-			}
-
-			By("Creating the CloudEndpoint with deprecated trafficPolicyName")
-			Expect(k8sClient.Create(ctx, cloudEndpoint)).To(Succeed())
-
-			By("Waiting for controller to reconcile")
-			Eventually(func(g Gomega) {
-				obj := &ngrokv1.CloudEndpoint{}
-				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(cloudEndpoint), obj)).To(Succeed())
-
-				// Check that endpoint was created
-				g.Expect(obj.Status.ID).NotTo(BeEmpty())
-			}, timeout, interval).Should(Succeed())
-		})
-
 		It("should handle endpoint with trafficPolicy.targetRef", func(ctx SpecContext) {
 			trafficPolicy := &ngrokv1.TrafficPolicy{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "new-shape-policy",
-					Namespace: namespace,
-				},
+				Name:      "new-shape-policy",
+				Namespace: namespace,
 				Spec: ngrokv1.TrafficPolicySpec{
 					Policy: []byte(`{"on_http_request":[{"name":"rate-limit"}]}`),
 				},
@@ -244,13 +193,11 @@ var _ = Describe("CloudEndpoint Controller", func() {
 			Expect(k8sClient.Create(ctx, trafficPolicy)).To(Succeed())
 
 			cloudEndpoint = &ngrokv1.CloudEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "new-shape-endpoint",
-					Namespace: namespace,
-				},
+				Name:      "new-shape-endpoint",
+				Namespace: namespace,
 				Spec: ngrokv1.CloudEndpointSpec{
 					URL: "https://new-shape.internal",
-					TrafficPolicy: &ngrokv1.CloudEndpointTrafficPolicyCfg{
+					TrafficPolicy: &ngrokv1.TrafficPolicyCfg{
 						Reference: &ngrokv1.K8sObjectRef{
 							Name: "new-shape-policy",
 						},
@@ -271,44 +218,10 @@ var _ = Describe("CloudEndpoint Controller", func() {
 			}, timeout, interval).Should(Succeed())
 		})
 
-		It("R1: legacy spec.trafficPolicy.policy-only manifest resolves via the fold path", func(ctx SpecContext) {
-			// Verifies the LEGACY-trafficpolicy-policy fold in
-			// CloudEndpointTrafficPolicyCfg.ToTrafficPolicyCfg: when only
-			// the deprecated `policy` field is set, the resolver still
-			// produces the policy JSON. Cleanup release removes this test.
-			cloudEndpoint = &ngrokv1.CloudEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "legacy-policy-endpoint",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1.CloudEndpointSpec{
-					URL: "https://legacy-policy.internal",
-					TrafficPolicy: &ngrokv1.CloudEndpointTrafficPolicyCfg{
-						Policy: json.RawMessage(`{"on_http_request":[{"name":"legacy"}]}`),
-					},
-				},
-			}
-			Expect(k8sClient.Create(ctx, cloudEndpoint)).To(Succeed())
-
-			var endpointID string
-			Eventually(func(g Gomega) {
-				obj := &ngrokv1.CloudEndpoint{}
-				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(cloudEndpoint), obj)).To(Succeed())
-				g.Expect(obj.Status.ID).NotTo(BeEmpty())
-				endpointID = obj.Status.ID
-			}, timeout, interval).Should(Succeed())
-
-			endpoint, err := mockClientset.Endpoints().Get(context.Background(), endpointID)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(endpoint.TrafficPolicy).To(ContainSubstring("legacy"))
-		})
-
 		It("should handle endpoint deletion", func(ctx SpecContext) {
 			cloudEndpoint = &ngrokv1.CloudEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "delete-endpoint",
-					Namespace: namespace,
-				},
+				Name:      "delete-endpoint",
+				Namespace: namespace,
 				Spec: ngrokv1.CloudEndpointSpec{
 					URL:         fmt.Sprintf("https://delete-%s.internal", rand.String(8)),
 					Description: "Endpoint to delete",
@@ -348,10 +261,8 @@ var _ = Describe("CloudEndpoint Controller", func() {
 			mockClientset.Endpoints().(*nmockapi.EndpointsClient).SetCreateError(errors.New("API error"))
 
 			cloudEndpoint = &ngrokv1.CloudEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "error-endpoint",
-					Namespace: namespace,
-				},
+				Name:      "error-endpoint",
+				Namespace: namespace,
 				Spec: ngrokv1.CloudEndpointSpec{
 					URL:         "https://error.internal",
 					Description: "Error endpoint",
@@ -378,80 +289,15 @@ var _ = Describe("CloudEndpoint Controller", func() {
 		})
 	})
 
-	// R1 of the two-release CloudEndpoint trafficpolicy field migration.
-	// These cases assert the legacy/canonical coexistence semantics needed
-	// for rollback safety: legacy + canonical together is the recommended
-	// R1 manifest shape during the deprecation window. Cleanup release
-	// must delete every R1-prefixed case in this Context.
 	Context("Traffic policy validation", func() {
-		It("R1: trafficPolicyName + trafficPolicy.targetRef coexist, canonical wins", func(ctx SpecContext) {
-			// The controller must handle the case where a user has set
-			// both top-level fields. Canonical wins; the legacy is
-			// ignored. Note: this combination is NOT rollback-safe to
-			// pre-0.24 (the prior controller rejects coexistence) — the
-			// migration guide recommends keeping `trafficPolicyName`
-			// alone until the rollback floor moves past 0.24.
-			canonicalPolicy := &ngrokv1.TrafficPolicy{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "canonical-policy",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1.TrafficPolicySpec{
-					Policy: []byte(`{"on_http_request":[{"name":"canonical"}]}`),
-				},
-			}
-			Expect(k8sClient.Create(ctx, canonicalPolicy)).To(Succeed())
-
-			cloudEndpoint = &ngrokv1.CloudEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "both-fields-endpoint",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1.CloudEndpointSpec{
-					URL:               "https://both-fields.internal",
-					Description:       "Both legacy and canonical fields set",
-					Metadata:          commonv1alpha1.MetadataFromLegacyString("{}"),
-					TrafficPolicyName: "ignored-legacy-name",
-					TrafficPolicy: &ngrokv1.CloudEndpointTrafficPolicyCfg{
-						Reference: &ngrokv1.K8sObjectRef{Name: "canonical-policy"},
-					},
-				},
-			}
-
-			Expect(k8sClient.Create(ctx, cloudEndpoint)).To(Succeed())
-
-			By("Verifying the canonical policy was attached and the legacy field ignored")
-			var endpointID string
-			Eventually(func(g Gomega) {
-				obj := &ngrokv1.CloudEndpoint{}
-				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(cloudEndpoint), obj)).To(Succeed())
-				g.Expect(obj.Status.ID).NotTo(BeEmpty())
-				endpointID = obj.Status.ID
-
-				tpCond := findCloudEndpointCondition(obj.Status.Conditions, ConditionTrafficPolicy)
-				g.Expect(tpCond).NotTo(BeNil())
-				g.Expect(tpCond.Status).To(Equal(metav1.ConditionTrue))
-			}, timeout, interval).Should(Succeed())
-
-			endpoint, err := mockClientset.Endpoints().Get(context.Background(), endpointID)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(endpoint.TrafficPolicy).To(ContainSubstring("canonical"))
-		})
-
 		It("rejects spec.trafficPolicy.inline + spec.trafficPolicy.targetRef at admission", func() {
-			// Both canonical fields together is ambiguous — not a
-			// migration scenario. The CEL rule on
-			// CloudEndpointTrafficPolicyCfg rejects this. `policy` may
-			// coexist with either canonical field during R1; only the
-			// inline+targetRef union is rejected.
+			// Both endpoint kinds use the shared TrafficPolicyCfg union.
 			cloudEndpoint = &ngrokv1.CloudEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "invalid-tp-union-endpoint",
-					Namespace: namespace,
-				},
+				Name:      "invalid-tp-union-endpoint",
+				Namespace: namespace,
 				Spec: ngrokv1.CloudEndpointSpec{
 					URL: "https://invalid-tp-union.internal",
-					TrafficPolicy: &ngrokv1.CloudEndpointTrafficPolicyCfg{
+					TrafficPolicy: &ngrokv1.TrafficPolicyCfg{
 						Inline:    json.RawMessage(`{"on_http_request":[]}`),
 						Reference: &ngrokv1.K8sObjectRef{Name: "policy"},
 					},
@@ -460,152 +306,30 @@ var _ = Describe("CloudEndpoint Controller", func() {
 
 			err := k8sClient.Create(context.Background(), cloudEndpoint)
 			Expect(err).To(HaveOccurred())
-			Expect(err.Error()).To(ContainSubstring("inline and spec.trafficPolicy.targetRef cannot both be set"))
+			Expect(err.Error()).To(ContainSubstring("exactly one of inline or targetRef must be set on trafficPolicy"))
 		})
 
-		It("R1: trafficPolicy.policy + trafficPolicy.inline coexist (rollback-safe), canonical wins", func(ctx SpecContext) {
-			// Inline form of the recommended R1 manifest shape: keep
-			// the deprecated nested `policy` field for rollback while
-			// the R1+ operator uses the new `inline` field.
+		It("rejects an empty spec.trafficPolicy at admission", func(ctx SpecContext) {
 			cloudEndpoint = &ngrokv1.CloudEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "policy-and-inline-endpoint",
-					Namespace: namespace,
-				},
+				Name:      "empty-tp-endpoint",
+				Namespace: namespace,
 				Spec: ngrokv1.CloudEndpointSpec{
-					URL: "https://policy-and-inline.internal",
-					TrafficPolicy: &ngrokv1.CloudEndpointTrafficPolicyCfg{
-						Inline: json.RawMessage(`{"on_http_request":[{"name":"canonical-inline"}]}`),
-						Policy: json.RawMessage(`{"on_http_request":[{"name":"legacy-policy"}]}`),
-					},
+					URL:           "https://empty-tp.internal",
+					TrafficPolicy: &ngrokv1.TrafficPolicyCfg{},
 				},
 			}
 
-			Expect(k8sClient.Create(ctx, cloudEndpoint)).To(Succeed())
-
-			var endpointID string
-			Eventually(func(g Gomega) {
-				obj := &ngrokv1.CloudEndpoint{}
-				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(cloudEndpoint), obj)).To(Succeed())
-				g.Expect(obj.Status.ID).NotTo(BeEmpty())
-				endpointID = obj.Status.ID
-			}, timeout, interval).Should(Succeed())
-
-			endpoint, err := mockClientset.Endpoints().Get(context.Background(), endpointID)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(endpoint.TrafficPolicy).To(ContainSubstring("canonical-inline"))
-			Expect(endpoint.TrafficPolicy).NotTo(ContainSubstring("legacy-policy"))
-		})
-
-		It("R1: empty trafficPolicy:{} alongside trafficPolicyName falls back to the legacy field", func(ctx SpecContext) {
-			// Templating systems often emit an empty object for absent
-			// optional fields. The controller must not let a stray
-			// `trafficPolicy: {}` silently detach a policy that the user
-			// declared via the legacy `trafficPolicyName` field.
-			legacyPolicy := &ngrokv1.TrafficPolicy{
-				ObjectMeta: metav1.ObjectMeta{Name: "fallback-legacy", Namespace: namespace},
-				Spec:       ngrokv1.TrafficPolicySpec{Policy: []byte(`{"on_http_request":[{"name":"fallback-rule"}]}`)},
-			}
-			Expect(k8sClient.Create(ctx, legacyPolicy)).To(Succeed())
-
-			cloudEndpoint = &ngrokv1.CloudEndpoint{
-				ObjectMeta: metav1.ObjectMeta{Name: "fallback-endpoint", Namespace: namespace},
-				Spec: ngrokv1.CloudEndpointSpec{
-					URL:               "https://fallback.internal",
-					TrafficPolicyName: "fallback-legacy",
-					// Empty struct mimics a templating system emitting `{}`.
-					TrafficPolicy: &ngrokv1.CloudEndpointTrafficPolicyCfg{},
-				},
-			}
-
-			Expect(k8sClient.Create(ctx, cloudEndpoint)).To(Succeed())
-
-			var endpointID string
-			Eventually(func(g Gomega) {
-				obj := &ngrokv1.CloudEndpoint{}
-				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(cloudEndpoint), obj)).To(Succeed())
-				g.Expect(obj.Status.ID).NotTo(BeEmpty())
-				endpointID = obj.Status.ID
-
-				tpCond := findCloudEndpointCondition(obj.Status.Conditions, ConditionTrafficPolicy)
-				g.Expect(tpCond).NotTo(BeNil())
-				g.Expect(tpCond.Status).To(Equal(metav1.ConditionTrue))
-			}, timeout, interval).Should(Succeed())
-
-			endpoint, err := mockClientset.Endpoints().Get(context.Background(), endpointID)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(endpoint.TrafficPolicy).To(ContainSubstring("fallback-rule"))
-		})
-
-		It("R1: transitioning an endpoint from legacy trafficPolicyName to canonical targetRef updates the attached policy", func(ctx SpecContext) {
-			// Mirrors the user's actual R1 migration path: start with
-			// the legacy-only shape, then add the canonical field
-			// (still keeping the legacy for rollback). The attached
-			// policy must reflect the canonical field after the update.
-			legacyPolicy := &ngrokv1.TrafficPolicy{
-				ObjectMeta: metav1.ObjectMeta{Name: "transition-legacy", Namespace: namespace},
-				Spec:       ngrokv1.TrafficPolicySpec{Policy: []byte(`{"on_http_request":[{"name":"from-legacy"}]}`)},
-			}
-			Expect(k8sClient.Create(ctx, legacyPolicy)).To(Succeed())
-
-			canonicalPolicy := &ngrokv1.TrafficPolicy{
-				ObjectMeta: metav1.ObjectMeta{Name: "transition-canonical", Namespace: namespace},
-				Spec:       ngrokv1.TrafficPolicySpec{Policy: []byte(`{"on_http_request":[{"name":"from-canonical"}]}`)},
-			}
-			Expect(k8sClient.Create(ctx, canonicalPolicy)).To(Succeed())
-
-			cloudEndpoint = &ngrokv1.CloudEndpoint{
-				ObjectMeta: metav1.ObjectMeta{Name: "transition-endpoint", Namespace: namespace},
-				Spec: ngrokv1.CloudEndpointSpec{
-					URL:               "https://transition.internal",
-					TrafficPolicyName: "transition-legacy",
-				},
-			}
-
-			By("Creating with the legacy-only shape")
-			Expect(k8sClient.Create(ctx, cloudEndpoint)).To(Succeed())
-
-			var endpointID string
-			Eventually(func(g Gomega) {
-				obj := &ngrokv1.CloudEndpoint{}
-				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(cloudEndpoint), obj)).To(Succeed())
-				g.Expect(obj.Status.ID).NotTo(BeEmpty())
-				endpointID = obj.Status.ID
-			}, timeout, interval).Should(Succeed())
-
-			Eventually(func(g Gomega) {
-				endpoint, err := mockClientset.Endpoints().Get(context.Background(), endpointID)
-				g.Expect(err).NotTo(HaveOccurred())
-				g.Expect(endpoint.TrafficPolicy).To(ContainSubstring("from-legacy"))
-			}, timeout, interval).Should(Succeed())
-
-			By("Adding the canonical field alongside the legacy one (rollback-safe migration step)")
-			Eventually(func(g Gomega) {
-				obj := &ngrokv1.CloudEndpoint{}
-				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(cloudEndpoint), obj)).To(Succeed())
-				obj.Spec.TrafficPolicy = &ngrokv1.CloudEndpointTrafficPolicyCfg{
-					Reference: &ngrokv1.K8sObjectRef{Name: "transition-canonical"},
-				}
-				g.Expect(k8sClient.Update(ctx, obj)).To(Succeed())
-			}, timeout, interval).Should(Succeed())
-
-			By("Verifying the canonical policy wins and the legacy is ignored")
-			Eventually(func(g Gomega) {
-				endpoint, err := mockClientset.Endpoints().Get(context.Background(), endpointID)
-				g.Expect(err).NotTo(HaveOccurred())
-				g.Expect(endpoint.TrafficPolicy).To(ContainSubstring("from-canonical"))
-				g.Expect(endpoint.TrafficPolicy).NotTo(ContainSubstring("from-legacy"))
-			}, timeout, interval).Should(Succeed())
+			err := k8sClient.Create(ctx, cloudEndpoint)
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).To(ContainSubstring("exactly one of inline or targetRef must be set on trafficPolicy"))
 		})
 	})
 
 	Context("Metadata format", func() {
 		It("should serialize map-form metadata to a sorted JSON object string for the ngrok API", func(ctx SpecContext) {
 			cloudEndpoint = &ngrokv1.CloudEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "metadata-map-endpoint",
-					Namespace: namespace,
-				},
+				Name:      "metadata-map-endpoint",
+				Namespace: namespace,
 				Spec: ngrokv1.CloudEndpointSpec{
 					URL:      "https://metadata-map.internal",
 					Metadata: commonv1alpha1.MetadataFromMap(map[string]string{"team": "platform", "owned-by": "ngrok-operator"}),
@@ -631,10 +355,8 @@ var _ = Describe("CloudEndpoint Controller", func() {
 		// once the raw JSON string form is no longer accepted.
 		It("should pass legacy string-form metadata through to the ngrok API verbatim", func(ctx SpecContext) {
 			cloudEndpoint = &ngrokv1.CloudEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "metadata-legacy-endpoint",
-					Namespace: namespace,
-				},
+				Name:      "metadata-legacy-endpoint",
+				Namespace: namespace,
 				Spec: ngrokv1.CloudEndpointSpec{
 					URL:      "https://metadata-legacy.internal",
 					Metadata: commonv1alpha1.MetadataFromLegacyString(`{"owned-by":"ngrok-operator"}`),
@@ -661,10 +383,8 @@ var _ = Describe("CloudEndpoint Controller", func() {
 	Context("Endpoint updates", func() {
 		It("should successfully update endpoint description and metadata", func(ctx SpecContext) {
 			cloudEndpoint = &ngrokv1.CloudEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "update-endpoint",
-					Namespace: namespace,
-				},
+				Name:      "update-endpoint",
+				Namespace: namespace,
 				Spec: ngrokv1.CloudEndpointSpec{
 					URL:         "https://update-test.internal",
 					Description: "Original description",
@@ -707,10 +427,8 @@ var _ = Describe("CloudEndpoint Controller", func() {
 		It("should successfully update traffic policy", func(ctx SpecContext) {
 			// Create initial traffic policy
 			trafficPolicy1 := &ngrokv1.TrafficPolicy{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "policy-v1",
-					Namespace: namespace,
-				},
+				Name:      "policy-v1",
+				Namespace: namespace,
 				Spec: ngrokv1.TrafficPolicySpec{
 					Policy: []byte(`{"on_http_request":[{"name":"log"}]}`),
 				},
@@ -718,15 +436,15 @@ var _ = Describe("CloudEndpoint Controller", func() {
 			Expect(k8sClient.Create(ctx, trafficPolicy1)).To(Succeed())
 
 			cloudEndpoint = &ngrokv1.CloudEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "policy-update-endpoint",
-					Namespace: namespace,
-				},
+				Name:      "policy-update-endpoint",
+				Namespace: namespace,
 				Spec: ngrokv1.CloudEndpointSpec{
-					URL:               "https://policy-update.internal",
-					Description:       "Endpoint with updatable policy",
-					Metadata:          commonv1alpha1.MetadataFromLegacyString("{}"),
-					TrafficPolicyName: "policy-v1",
+					URL:         "https://policy-update.internal",
+					Description: "Endpoint with updatable policy",
+					Metadata:    commonv1alpha1.MetadataFromLegacyString("{}"),
+					TrafficPolicy: &ngrokv1.TrafficPolicyCfg{
+						Reference: &ngrokv1.K8sObjectRef{Name: "policy-v1"},
+					},
 				},
 			}
 
@@ -744,10 +462,8 @@ var _ = Describe("CloudEndpoint Controller", func() {
 
 			By("Creating new traffic policy")
 			trafficPolicy2 := &ngrokv1.TrafficPolicy{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "policy-v2",
-					Namespace: namespace,
-				},
+				Name:      "policy-v2",
+				Namespace: namespace,
 				Spec: ngrokv1.TrafficPolicySpec{
 					Policy: []byte(`{"on_http_request":[{"name":"rate-limit"}]}`),
 				},
@@ -759,7 +475,9 @@ var _ = Describe("CloudEndpoint Controller", func() {
 				obj := &ngrokv1.CloudEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(cloudEndpoint), obj)).To(Succeed())
 
-				obj.Spec.TrafficPolicyName = "policy-v2" //nolint:staticcheck // test of deprecated field
+				obj.Spec.TrafficPolicy = &ngrokv1.TrafficPolicyCfg{
+					Reference: &ngrokv1.K8sObjectRef{Name: "policy-v2"},
+				}
 				g.Expect(k8sClient.Update(ctx, obj)).To(Succeed())
 			}, timeout, interval).Should(Succeed())
 
@@ -773,10 +491,8 @@ var _ = Describe("CloudEndpoint Controller", func() {
 
 		It("should recreate endpoint when update returns 404", func(ctx SpecContext) {
 			cloudEndpoint = &ngrokv1.CloudEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "recreate-endpoint",
-					Namespace: namespace,
-				},
+				Name:      "recreate-endpoint",
+				Namespace: namespace,
 				Spec: ngrokv1.CloudEndpointSpec{
 					URL:         "https://recreate-test.internal",
 					Description: "Endpoint to recreate",
@@ -824,97 +540,10 @@ var _ = Describe("CloudEndpoint Controller", func() {
 			}, timeout, interval).Should(Succeed())
 		})
 
-		It("should recreate a legacy trafficPolicyName endpoint when update returns 404", func(ctx SpecContext) {
-			// Regression test: update()'s 404 fallback used to call
-			// resolveTrafficPolicy a second time on the same object in the
-			// same reconcile — a wasted extra TrafficPolicy CR fetch and a
-			// duplicate DeprecatedField event (see
-			// TestUpdate_RecreateOn404_DoesNotDoubleNormalizeLegacyPolicy in
-			// cloudendpoint_controller_unit_test.go for the event-count
-			// assertion). createWithPolicy now reuses the policy resolved
-			// once in update(), so the recreated endpoint must still carry
-			// the correct policy content.
-			trafficPolicy := &ngrokv1.TrafficPolicy{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "recreate-legacy-policy",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1.TrafficPolicySpec{
-					Policy: []byte(`{"on_http_request":[{"name":"recreate-legacy"}]}`),
-				},
-			}
-			Expect(k8sClient.Create(ctx, trafficPolicy)).To(Succeed())
-
-			cloudEndpoint = &ngrokv1.CloudEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "recreate-legacy-endpoint",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1.CloudEndpointSpec{
-					URL:               "https://recreate-legacy.internal",
-					TrafficPolicyName: "recreate-legacy-policy",
-				},
-			}
-
-			By("Creating the CloudEndpoint with deprecated trafficPolicyName")
-			Expect(k8sClient.Create(ctx, cloudEndpoint)).To(Succeed())
-
-			var originalID string
-			Eventually(func(g Gomega) {
-				obj := &ngrokv1.CloudEndpoint{}
-				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(cloudEndpoint), obj)).To(Succeed())
-				g.Expect(obj.Status.ID).NotTo(BeEmpty())
-				originalID = obj.Status.ID
-			}, timeout, interval).Should(Succeed())
-
-			By("Manually deleting the endpoint from mock to simulate 404")
-			Expect(mockClientset.Endpoints().Delete(context.Background(), originalID)).To(Succeed())
-
-			By("Updating the CloudEndpoint spec to trigger reconcile")
-			Eventually(func(g Gomega) {
-				obj := &ngrokv1.CloudEndpoint{}
-				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(cloudEndpoint), obj)).To(Succeed())
-
-				obj.Spec.Description = "Updated after deletion"
-				g.Expect(k8sClient.Update(ctx, obj)).To(Succeed())
-			}, timeout, interval).Should(Succeed())
-
-			By("Verifying the recreated endpoint still carries the legacy-resolved policy")
-			Eventually(func(g Gomega) {
-				obj := &ngrokv1.CloudEndpoint{}
-				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(cloudEndpoint), obj)).To(Succeed())
-				g.Expect(obj.Status.ID).NotTo(BeEmpty())
-
-				endpoint, err := mockClientset.Endpoints().Get(context.Background(), obj.Status.ID)
-				g.Expect(err).NotTo(HaveOccurred())
-				g.Expect(endpoint.Description).To(Equal("Updated after deletion"))
-				g.Expect(endpoint.TrafficPolicy).To(ContainSubstring("recreate-legacy"))
-
-				// Regression: the ReconcileStatus call made to clear the
-				// stale Status.ID above decodes the un-normalized Spec back
-				// into the object, which used to make MarkApplied silently
-				// skip setting this condition for a trafficPolicyName-only
-				// endpoint even though the policy really was applied.
-				tpCond := findCloudEndpointCondition(obj.Status.Conditions, ConditionTrafficPolicy)
-				g.Expect(tpCond).NotTo(BeNil())
-				g.Expect(tpCond.Status).To(Equal(metav1.ConditionTrue))
-			}, timeout, interval).Should(Succeed())
-
-			// The event emitted by a second, redundant resolveTrafficPolicy
-			// call on this path is covered at the unit level
-			// (TestUpdate_RecreateOn404_DoesNotDoubleNormalizeLegacyPolicy in
-			// cloudendpoint_controller_unit_test.go) — the real event API
-			// aggregates repeated (reason, regarding) events within a short
-			// window and keeps only the first Note, so it can't distinguish
-			// the misleading second message from here.
-		})
-
 		It("should update URL successfully", func(ctx SpecContext) {
 			cloudEndpoint = &ngrokv1.CloudEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "url-update-endpoint",
-					Namespace: namespace,
-				},
+				Name:      "url-update-endpoint",
+				Namespace: namespace,
 				Spec: ngrokv1.CloudEndpointSpec{
 					URL:         "https://original-url.internal",
 					Description: "Endpoint with updatable URL",
@@ -953,10 +582,8 @@ var _ = Describe("CloudEndpoint Controller", func() {
 
 		It("should handle update errors gracefully", func(ctx SpecContext) {
 			cloudEndpoint = &ngrokv1.CloudEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "update-error-endpoint",
-					Namespace: namespace,
-				},
+				Name:      "update-error-endpoint",
+				Namespace: namespace,
 				Spec: ngrokv1.CloudEndpointSpec{
 					URL:         "https://update-error.internal",
 					Description: "Endpoint for error testing",
@@ -1005,10 +632,8 @@ var _ = Describe("CloudEndpoint Controller", func() {
 	Context("Domain handling", func() {
 		It("should skip domain creation for Kubernetes-bound endpoint", func(ctx SpecContext) {
 			cloudEndpoint = &ngrokv1.CloudEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "k8s-bound-endpoint",
-					Namespace: namespace,
-				},
+				Name:      "k8s-bound-endpoint",
+				Namespace: namespace,
 				Spec: ngrokv1.CloudEndpointSpec{
 					URL:      "http://aws.demo",
 					Bindings: []string{"kubernetes"},
@@ -1061,10 +686,8 @@ var _ = Describe("CloudEndpoint Controller", func() {
 		It("should clear stale domainRef for internal domain endpoint", func(ctx SpecContext) {
 			staleDomainName := "stale-domain-ref"
 			cloudEndpoint = &ngrokv1.CloudEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "internal-with-stale-ref",
-					Namespace: namespace,
-				},
+				Name:      "internal-with-stale-ref",
+				Namespace: namespace,
 				Spec: ngrokv1.CloudEndpointSpec{
 					URL: "http://test.internal",
 				},
@@ -1094,10 +717,8 @@ var _ = Describe("CloudEndpoint Controller", func() {
 
 		It("should create endpoint even when domain is not ready", func(ctx SpecContext) {
 			cloudEndpoint = &ngrokv1.CloudEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-endpoint",
-					Namespace: namespace,
-				},
+				Name:      "test-endpoint",
+				Namespace: namespace,
 				Spec: ngrokv1.CloudEndpointSpec{
 					URL: "http://example.com",
 				},
@@ -1186,10 +807,8 @@ var _ = Describe("CloudEndpoint Controller", func() {
 
 		It("should not call the ngrok API update while domain is not ready", func(ctx SpecContext) {
 			cloudEndpoint = &ngrokv1.CloudEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "no-unnecessary-updates",
-					Namespace: namespace,
-				},
+				Name:      "no-unnecessary-updates",
+				Namespace: namespace,
 				Spec: ngrokv1.CloudEndpointSpec{
 					URL: "http://no-update-spam.example.com",
 				},
@@ -1219,20 +838,16 @@ var _ = Describe("CloudEndpoint Controller", func() {
 			// Use different URLs to avoid pooling issues in mock
 			endpoints := []*ngrokv1.CloudEndpoint{
 				{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "k8s-endpoint-1",
-						Namespace: namespace,
-					},
+					Name:      "k8s-endpoint-1",
+					Namespace: namespace,
 					Spec: ngrokv1.CloudEndpointSpec{
 						URL:      "http://aws1.demo",
 						Bindings: []string{"kubernetes"},
 					},
 				},
 				{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "k8s-endpoint-2",
-						Namespace: namespace,
-					},
+					Name:      "k8s-endpoint-2",
+					Namespace: namespace,
 					Spec: ngrokv1.CloudEndpointSpec{
 						URL:      "http://aws2.demo",
 						Bindings: []string{"kubernetes"},
@@ -1363,10 +978,8 @@ var _ = Describe("CloudEndpoint Controller", func() {
 		It("should reject endpoint with multiple bindings", func() {
 			// This should be caught by k8s validation (MaxItems=1), so we expect the Create to fail
 			cloudEndpoint := &ngrokv1.CloudEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "invalid-multiple-bindings",
-					Namespace: namespace,
-				},
+				Name:      "invalid-multiple-bindings",
+				Namespace: namespace,
 				Spec: ngrokv1.CloudEndpointSpec{
 					URL:      "http://test.demo",
 					Bindings: []string{"public", "kubernetes"}, // Multiple bindings should be rejected
@@ -1383,10 +996,8 @@ var _ = Describe("CloudEndpoint Controller", func() {
 
 		It("should accept endpoint with single binding", func(ctx SpecContext) {
 			cloudEndpoint := &ngrokv1.CloudEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "valid-single-binding",
-					Namespace: namespace,
-				},
+				Name:      "valid-single-binding",
+				Namespace: namespace,
 				Spec: ngrokv1.CloudEndpointSpec{
 					URL:      "http://test-internal.demo",
 					Bindings: []string{"internal"}, // Single binding is valid
