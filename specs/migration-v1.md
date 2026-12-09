@@ -113,7 +113,9 @@ Steps:
    superseded the legacy one. `kubectl get domains` shows the legacy kind
    while both exist, so use `domains.ngrok.com` and
    `domains.ingress.k8s.ngrok.com`. See
-   [the twin rules](crd-group-migration.md#twin-rules-r1); 1.0 drops them ([Legacy Domains](controllers/domain.md#legacy-domains)).
+   [the twin rules](crd-group-migration.md#twin-rules-r1). 1.0 removes the
+   twin rules and stops reconciling legacy Domains; 1.1 removes the legacy
+   CRD ([Legacy Domains](controllers/domain.md#legacy-domains)).
 5. The deprecated CRDs are removed over two later releases; see
    [CRD Group Migration](crd-group-migration.md#release-plan). 1.0 stops
    reconciling legacy objects and strips their finalizers, and 1.1 removes the

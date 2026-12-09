@@ -210,8 +210,9 @@ rules:
   - list
   - watch
 # --- ingress.k8s.ngrok.com ---
-# Legacy Domains are no longer reconciled. internal/legacy (K8SOP-365) still
-# strips ngrok finalizers from them; this rule goes with it in 1.1.
+# Legacy Domains are no longer reconciled. The legacy finalizer sweeper
+# (internal/legacy, K8SOP-365) still strips ngrok finalizers from them.
+# LEGACY-domain-kind: drop with the legacy CRD in 1.1.
 - apiGroups:
   - ingress.k8s.ngrok.com
   resources:

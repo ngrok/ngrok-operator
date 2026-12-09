@@ -66,8 +66,8 @@ spec:
         description: |-
           Domain is the Schema for the domains API
 
-          Deprecated: use the canonical ngrok.com/v1 Domain. This kind is still
-          served and reconciled for one migration release; see
+          Deprecated: use the canonical ngrok.com/v1 Domain. Since 1.0 this kind is
+          still served but no longer reconciled; see
           docs/developer-guide/passivity-shims.md.
         properties:
           apiVersion:

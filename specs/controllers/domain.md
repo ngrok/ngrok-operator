@@ -151,8 +151,11 @@ is removed from the account the domain reserves itself on the next check.
 
 ## Legacy Domains
 
-`ingress.k8s.ngrok.com/v1alpha1` Domains are inert in 1.0: nothing watches or
-writes them, and the operator creates only `ngrok.com/v1` Domains. The legacy
-finalizer sweeper (`internal/legacy`) removes the operator's finalizer from
-them so they can be deleted. A v1 Domain for the same hostname re-finds the
-reservation by hostname.
+<!-- LEGACY-domain-kind: delete this section in 1.1. -->
+
+From 1.0, the operator no longer reconciles `ingress.k8s.ngrok.com/v1alpha1`
+Domains, and it creates only `ngrok.com/v1` Domains. The legacy finalizer
+sweeper (`internal/legacy`) removes the operator's finalizer from them so they
+can be deleted. A v1 Domain for the same hostname re-finds the reservation by
+hostname. The legacy CRD is still installed in 1.0; 1.1 removes it, together
+with any legacy Domains still stored under it.

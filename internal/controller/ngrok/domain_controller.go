@@ -144,6 +144,11 @@ func (r *DomainReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctr
 				return ctrl.Result{}, err
 			}
 		}
+		// A deleting Domain can be gone as soon as its finalizer is removed, so
+		// a status write here would 404. Nothing left to do for it.
+		if basecontroller.IsDelete(domain) {
+			return ctrl.Result{}, nil
+		}
 		domainpkg.UpdateConditions(domain, nil, errors.New(".internal domains do not need to be reserved. You can safely delete this Domain CR if you wish"))
 		return ctrl.Result{}, r.controller.ReconcileStatus(ctx, domain, nil)
 	}

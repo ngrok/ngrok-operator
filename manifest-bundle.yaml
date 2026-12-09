@@ -408,8 +408,8 @@ spec:
         description: |-
           Domain is the Schema for the domains API
 
-          Deprecated: use the canonical ngrok.com/v1 Domain. This kind is still
-          served and reconciled for one migration release; see
+          Deprecated: use the canonical ngrok.com/v1 Domain. Since 1.0 this kind is
+          still served but no longer reconciled; see
           docs/developer-guide/passivity-shims.md.
         properties:
           apiVersion:
@@ -1515,7 +1515,6 @@ kind: CustomResourceDefinition
 metadata:
   annotations:
     controller-gen.kubebuilder.io/version: v0.23.0
-    helm.sh/resource-policy: keep
   name: domains.ngrok.com
 spec:
   group: ngrok.com
@@ -4151,8 +4150,9 @@ rules:
   - list
   - watch
 # --- ingress.k8s.ngrok.com ---
-# Legacy Domains are no longer reconciled. internal/legacy (K8SOP-365) still
-# strips ngrok finalizers from them; this rule goes with it in 1.1.
+# Legacy Domains are no longer reconciled. The legacy finalizer sweeper
+# (internal/legacy, K8SOP-365) still strips ngrok finalizers from them.
+# LEGACY-domain-kind: drop with the legacy CRD in 1.1.
 - apiGroups:
   - ingress.k8s.ngrok.com
   resources:
@@ -4769,7 +4769,7 @@ rules:
   - domains/status
   verbs:
   - get
-# LEGACY-domain-kind: BEGIN — drop these two rule blocks at cleanup. The role
+# LEGACY-domain-kind: BEGIN — drop these two rule blocks in 1.1. The role
 # keeps its name, so bindings to it keep working.
 - apiGroups:
   - ingress.k8s.ngrok.com
@@ -4820,7 +4820,7 @@ rules:
   - domains/status
   verbs:
   - get
-# LEGACY-domain-kind: BEGIN — drop these two rule blocks at cleanup. The role
+# LEGACY-domain-kind: BEGIN — drop these two rule blocks in 1.1. The role
 # keeps its name, so bindings to it keep working.
 - apiGroups:
   - ingress.k8s.ngrok.com
@@ -5613,7 +5613,7 @@ metadata:
   name: ngrok-operator-manager
   namespace: ngrok-operator
   annotations:
-    checksum/controller-role: 7978ea09d832e553ededaac756db87d3fb17df2669e6a377dd89e5b437d70be4
+    checksum/controller-role: 51945a0cb72d24518e932b7b450fa8fe2a489c5e67d1cc5621c4ff3db67ad137
     checksum/rbac: 3c010fd2cf6a534cc29d1483b4abeb16710dfc185eded3d7ac57e5c3289e4ea2
 spec:
   replicas: 1
@@ -5628,7 +5628,7 @@ spec:
         prometheus.io/path: /metrics
         prometheus.io/port: '8080'
         prometheus.io/scrape: 'true'
-        checksum/controller-role: 7978ea09d832e553ededaac756db87d3fb17df2669e6a377dd89e5b437d70be4
+        checksum/controller-role: 51945a0cb72d24518e932b7b450fa8fe2a489c5e67d1cc5621c4ff3db67ad137
         checksum/rbac: 3c010fd2cf6a534cc29d1483b4abeb16710dfc185eded3d7ac57e5c3289e4ea2
         checksum/secret: 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
       labels:

@@ -866,33 +866,35 @@ resource, see the KubernetesOperator section below.
     legacy rules tagged.
   - **Users** re-stamp the Domains they created, with the `jq` snippet in
     the 0.25 upgrade guide.
-- **R2 — 1.0** (see the spec, K8SOP-360): the pair reconciler is gone.
+- **R2 — 1.0** (see the spec, K8SOP-360): 1.0 removes the pair reconciler.
   `DomainReconciler` is back on `BaseController`, as in 0.24, and reconciles
   only the v1 Domain; the code reads like 0.24's with the v1 types, plus the
   changes made since that aren't about the migration (wildcard coverage,
   server-side filtering, pushing the spec on adoption, the 413 adoption). The
   shared legacy finalizer sweeper strips finalizers from legacy Domains. No
   late adoption for Domain: a re-stamped v1 Domain re-finds its reservation by
-  hostname, and a legacy-only Domain is inert. Removed:
+  hostname, and nothing reconciles a legacy-only Domain. Removed in 1.0:
   - The kind-agnostic layer: `internal/domain/resource.go`,
     `resource_legacy.go`, `lookup.go` and `ensure.go`. Conditions stay in
     `internal/domain/conditions.go` (the manager reads them, and the
     controller package imports `internal/domain`) but take `*ngrokv1.Domain`.
     Readers and writers use `ngrokv1.Domain` directly again: the driver's
     `applyDomains` is `CreateOrPatch` and `getOrCreateDomain` is a Get then a
-    Create, as in 0.24. The `WithAPIReader` options went with `EnsureV1`.
+    Create, as in 0.24. The `WithAPIReader` options were removed with
+    `EnsureV1`.
   - The twin logic and migration events in `domain_controller.go`; the legacy
     watches, storeFed entries, seed and list cases, store field and drain
     entry; the operator-role rule blocks; the migration tests and the
-    chainsaw `domain-migration` test; the SA1019 exclusion and the `PROJECT`
-    entry.
-  - The api-manager role keeps `get;list;watch;patch` on legacy `domains` for
-    the sweeper.
-  - Still left: the legacy Go type `api/ingress/v1alpha1/domain_types.go` and
-    the `ingressv1alpha1.AddToScheme` calls go once IPPolicy is done too, in
-    the closing PR. controller-gen then stops emitting
-    `ingress.k8s.ngrok.com_domains.yaml`, but the CRD stays installed in 1.0:
-    keep that template as a static file behind `ngrok-crds.legacy.install`.
+    chainsaw `domain-migration` test; the SA1019 exclusion.
+  - The `helm.sh/resource-policy: keep` marker on the `domains.ngrok.com`
+    CRD. Helm deletes that CRD on uninstall again.
+- **Kept in 1.0, removed in 1.1** (all tagged `LEGACY-domain-kind`):
+  - The legacy Go type `api/ingress/v1alpha1/domain_types.go`, its
+    `addKnownTypes` entries and the `ingressv1alpha1.AddToScheme` calls. Every
+    kind keeps its alpha Go types until 1.1, so no 1.0 PR removes them.
+  - The legacy CRD and the legacy `PROJECT` entry (now without a controller).
+  - The api-manager role's `get;list;watch;patch` on legacy `domains`, which
+    the finalizer sweeper uses, and the sweeper's Domain entry.
 - **R3 — 1.1:** delete the static legacy CRD template and the remaining legacy
   RBAC (the tagged rules in the `domain-{editor,viewer}` roles), together with
   the other kinds.

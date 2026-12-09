@@ -9,6 +9,17 @@ multigroup: true
 projectName: ngrok-operator
 repo: github.com/ngrok/ngrok-operator
 resources:
+# LEGACY-domain-kind: delete this scaffold entry in 1.1; the canonical
+# replacement is the ngrok.com/v1 Domain entry below. No controller: since 1.0
+# nothing reconciles the legacy kind.
+- api:
+    crdVersion: v1
+    namespaced: true
+  domain: k8s.ngrok.com
+  group: ingress
+  kind: Domain
+  path: github.com/ngrok/ngrok-operator/api/ingress/v1alpha1
+  version: v1alpha1
 - api:
     crdVersion: v1
     namespaced: true

@@ -4,7 +4,7 @@ Should match all-options snapshot:
     kind: Deployment
     metadata:
       annotations:
-        checksum/controller-role: e4a8c392687b808303e8806b2075176bf32ab6feddf9fe4c7d4717bc17c57635
+        checksum/controller-role: b4f9b36556c41bdb3fafdcfc9d66396e231d01b9697201dabb61b2db196aeaf6
         checksum/rbac: 133c53d32600d926996f00745a08c48b776ffd5eb0a899e65f9bc0326702d9c0
       labels:
         app.kubernetes.io/component: controller
@@ -26,7 +26,7 @@ Should match all-options snapshot:
       template:
         metadata:
           annotations:
-            checksum/controller-role: e4a8c392687b808303e8806b2075176bf32ab6feddf9fe4c7d4717bc17c57635
+            checksum/controller-role: b4f9b36556c41bdb3fafdcfc9d66396e231d01b9697201dabb61b2db196aeaf6
             checksum/rbac: 133c53d32600d926996f00745a08c48b776ffd5eb0a899e65f9bc0326702d9c0
             checksum/secret: 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
             prometheus.io/path: /metrics
@@ -655,7 +655,7 @@ Should match default snapshot:
     kind: Deployment
     metadata:
       annotations:
-        checksum/controller-role: e4a8c392687b808303e8806b2075176bf32ab6feddf9fe4c7d4717bc17c57635
+        checksum/controller-role: b4f9b36556c41bdb3fafdcfc9d66396e231d01b9697201dabb61b2db196aeaf6
         checksum/rbac: 133c53d32600d926996f00745a08c48b776ffd5eb0a899e65f9bc0326702d9c0
       labels:
         app.kubernetes.io/component: controller
@@ -677,7 +677,7 @@ Should match default snapshot:
       template:
         metadata:
           annotations:
-            checksum/controller-role: e4a8c392687b808303e8806b2075176bf32ab6feddf9fe4c7d4717bc17c57635
+            checksum/controller-role: b4f9b36556c41bdb3fafdcfc9d66396e231d01b9697201dabb61b2db196aeaf6
             checksum/rbac: 133c53d32600d926996f00745a08c48b776ffd5eb0a899e65f9bc0326702d9c0
             checksum/secret: 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
             prometheus.io/path: /metrics
