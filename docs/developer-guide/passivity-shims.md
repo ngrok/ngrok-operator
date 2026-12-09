@@ -1137,45 +1137,18 @@ resource, see the KubernetesOperator section below.
   - `internal/drain`: drains the legacy kind before v1.
   - RBAC: `ngrok.com` `cloudendpoints` rules in the api-manager role and the
     `cloudendpoint-{editor,viewer}` roles, next to the tagged legacy rules.
-- **R2 (1.0):** the pair reconciler goes back to a single-kind reconcile on
-  the v1 kind.
-  - Delete the legacy `Watches` and indexes, `cloudEndpointPair`'s legacy half,
-    `adopt`, `adoptOverDeadID`, `syncPassive`, `setPassive`, the twin check, and
-    the legacy deletes in the managerdriver and the Service controller
-    (including the name reuse and status fallback).
-  - Add one-way late adoption: a v1 CloudEndpoint with no ID reads the
-    same-named legacy object as `unstructured` and adopts `status.id`, so a late
-    re-stamp keeps its endpoint. The kind-agnostic finalizer sweeper strips the
-    legacy finalizers. Both are in the
-    [R2 plan](../../specs/crd-group-migration.md#r2-10).
-  - An unmigrated legacy CloudEndpoint keeps running unmanaged (orphaned) until
-    re-stamped. An Ingress- or Gateway-generated legacy CloudEndpoint outlives
-    its source once the managerdriver's deletes are gone. As for
-    AgentEndpoint, R2 must decide who deletes legacy objects that carry a
-    controller-name label: the sweeper only strips finalizers.
-- **R3 (1.1):** the legacy CRD, its RBAC and late adoption are deleted.
-- **Sweep:** `git grep 'LEGACY-cloudendpoint-kind'` and delete the rest:
-  - [ ] `api/ngrok/v1alpha1/cloudendpoint_types.go` (with its accessors
-    block) and its CRD (`make generate manifests`), and the keep annotation on
-    the `cloudendpoints.ngrok.com` CRD.
-  - [ ] `internal/controller/ngrok/cloudendpoint_controller.go`: the legacy
-    `Watches` and RBAC markers, `adopt`, `adoptID`, `adoptOverDeadID`,
-    `remoteGone`, `syncPassive`, `setPassive`, `isOperatorManagedCloudEndpoint`,
-    `twinOf`, the twin decision, and the legacy halves of `cloudEndpointPair`,
-    `writeStatus`, and `listCloudEndpoints`. `cloudendpoint_twin_test.go` and
-    the tagged `Describe` blocks in the controller tests go too.
-  - [ ] `internal/cloudendpoint`: the legacy assertion, `ReasonSupersededByV1`,
-    and the legacy diff-test entry. The `Resource` interface stays.
-  - [ ] `internal/controller/service/controller.go`: the legacy index, the
-    legacy half of `serviceCloudEndpointReconciler`, and its test context.
-  - [ ] `pkg/managerdriver`: `listLegacyCloudEndpointsForController` and the
-    legacy block in `applyCloudEndpoints`.
-  - [ ] `internal/drain`: the legacy handler entry and the twin test.
-  - [ ] Helm: the tagged rule blocks, then `make helm-update-snapshots` and
-    regenerate `manifest-bundle.yaml`.
-  - [ ] `tests/chainsaw/cloudendpoint-migration/`.
-  - [ ] `.golangci.yml`: the `SA1019 ... CloudEndpoint is deprecated`
-    exclusion.
+- **R2 (1.0, K8SOP-364):** the controller is 0.24's again, on
+  `BaseController` and the v1 kind, plus the changes made since that aren't
+  about the migration. `internal/cloudendpoint` is gone except `MetadataEqual`,
+  now `metadataEqual` beside `endpointNeedsUpdate`. The managerdriver and the
+  Service controller no longer touch legacy CloudEndpoints, and the drainer
+  drops its legacy entry. No late adoption: a v1 CloudEndpoint created on 1.0
+  gets a new endpoint. Leftover legacy CloudEndpoints, operator-generated ones
+  included, go inert once the sweeper strips their finalizers. The api-manager
+  role keeps `get;list;watch;patch` on legacy `cloudendpoints` for the sweeper.
+  The v1 CRD drops `helm.sh/resource-policy: keep`.
+- **R3 (1.1):** the legacy Go type, its CRD and the remaining legacy RBAC are
+  deleted.
 
 ## Per-shim catalog: user-facing key compatibility (read-side only)
 

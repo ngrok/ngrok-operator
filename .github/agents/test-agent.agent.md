@@ -170,10 +170,10 @@ kginkgo.ConsistentlyExpectResourceVersionNotToChange(ctx, myObject)
 
 // Eventually-consistent assertions
 kginkgo.EventuallyWithObject(ctx, myObject, func(g Gomega, fetched client.Object) { ... })
-kginkgo.EventuallyWithCloudEndpoint(ctx, clep, func(g Gomega, fetched *ngrokv1alpha1.CloudEndpoint) { ... })
-kginkgo.EventuallyWithCloudEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1alpha1.CloudEndpoint) { ... })
+kginkgo.EventuallyWithCloudEndpoint(ctx, clep, func(g Gomega, fetched *ngrokv1.CloudEndpoint) { ... })
+kginkgo.EventuallyWithCloudEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1.CloudEndpoint) { ... })
 kginkgo.EventuallyWithAgentEndpoints(ctx, namespace, func(g Gomega, aeps []ngrokv1alpha1.AgentEndpoint) { ... })
-kginkgo.EventuallyWithCloudAndAgentEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1alpha1.CloudEndpoint, aeps []ngrokv1alpha1.AgentEndpoint) { ... })
+kginkgo.EventuallyWithCloudAndAgentEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1.CloudEndpoint, aeps []ngrokv1alpha1.AgentEndpoint) { ... })
 kginkgo.EventuallyExpectNoEndpoints(ctx, namespace)
 kginkgo.EventuallyWithGatewayClass(ctx, gwc, func(g Gomega, fetched *gatewayv1.GatewayClass) { ... })
 kginkgo.EventuallyWithGateway(ctx, gw, func(g Gomega, fetched *gatewayv1.Gateway) { ... })
