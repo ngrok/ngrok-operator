@@ -39,12 +39,6 @@ func (d *Driver) SyncEndpoints(ctx context.Context, c client.Client) error {
 		d.log.Error(err, "error listing agent endpoints")
 		return err
 	}
-	// LEGACY-agentendpoint-kind: delete at cleanup.
-	legacyAgentEndpoints, err := d.listLegacyAgentEndpointsForController(ctx, c)
-	if err != nil {
-		d.log.Error(err, "error listing legacy agent endpoints")
-		return err
-	}
 
 	currentCloudEndpoints, err := d.listCloudEndpointsForController(ctx, c)
 	if err != nil {
@@ -59,7 +53,7 @@ func (d *Driver) SyncEndpoints(ctx context.Context, c client.Client) error {
 	}
 	// LEGACY-PREFIX-MIGRATION: END
 
-	if err := d.applyAgentEndpoints(ctx, c, translationResult.AgentEndpoints, currentAgentEndpoints, legacyAgentEndpoints); err != nil {
+	if err := d.applyAgentEndpoints(ctx, c, translationResult.AgentEndpoints, currentAgentEndpoints); err != nil {
 		d.log.Error(err, "applying agent endpoints")
 		return err
 	}
@@ -71,32 +65,7 @@ func (d *Driver) SyncEndpoints(ctx context.Context, c client.Client) error {
 	return nil
 }
 
-// applyAgentEndpoints makes the operator's ngrok.com/v1 AgentEndpoints match
-// desired, and deletes the operator's legacy AgentEndpoints that are no longer
-// desired.
-//
-// A legacy AgentEndpoint that is still desired is left alone: its v1 twin of
-// the same name takes over the tunnel, and a helm rollback to a release that
-// only knows the legacy kind finds it intact. One that is no longer desired is
-// deleted together with its v1 twin, as a release that only knew the legacy
-// kind would have done. Otherwise it would take the tunnel back once its twin
-// is gone.
-func (d *Driver) applyAgentEndpoints(ctx context.Context, c client.Client, desired map[types.NamespacedName]*ngrokv1.AgentEndpoint, current []ngrokv1.AgentEndpoint, legacy []ngrokv1alpha1.AgentEndpoint) error {
-	// LEGACY-agentendpoint-kind: BEGIN
-	for _, legacyAEP := range legacy {
-		if d.shouldBeSkippedInApply(&legacyAEP) {
-			continue
-		}
-		if _, exists := desired[client.ObjectKeyFromObject(&legacyAEP)]; exists {
-			continue
-		}
-		if err := c.Delete(ctx, &legacyAEP); client.IgnoreNotFound(err) != nil {
-			d.log.Error(err, "error deleting legacy agent endpoint", "legacy agent endpoint", client.ObjectKeyFromObject(&legacyAEP))
-			return err
-		}
-	}
-	// LEGACY-agentendpoint-kind: END
-
+func (d *Driver) applyAgentEndpoints(ctx context.Context, c client.Client, desired map[types.NamespacedName]*ngrokv1.AgentEndpoint, current []ngrokv1.AgentEndpoint) error {
 	// update or delete agent endpoints we don't need anymore
 	for _, currAEP := range current {
 

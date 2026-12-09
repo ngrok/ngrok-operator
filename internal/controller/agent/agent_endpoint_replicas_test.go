@@ -8,10 +8,12 @@ import (
 	. "github.com/onsi/gomega"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/client-go/kubernetes/scheme"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
+	"sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/ngrok/ngrok-operator/internal/controller/labels"
@@ -58,6 +60,14 @@ var _ = Describe("AgentEndpoint with several agent replicas", func() {
 			DomainManager:        dm,
 			TrafficPolicyManager: trafficpolicypkg.NewManager(k8sClient, recorder),
 		}
+		// The other replica's manager is never started. The test drives its
+		// reconciler by hand, so it sees the delete only as a missing object.
+		otherMgr, err := ctrl.NewManager(cfg, ctrl.Options{
+			Scheme:  scheme.Scheme,
+			Metrics: server.Options{BindAddress: "0"},
+		})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(other.SetupWithManagerNamed(otherMgr, "other-replica")).To(Succeed())
 
 		aep := &ngrokv1.AgentEndpoint{
 			Name:      name,

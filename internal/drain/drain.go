@@ -106,10 +106,6 @@ func (d *Drainer) DrainAll(ctx context.Context) (*DrainResult, error) {
 		// without an ngrok call and the v1 delete removes the endpoint once.
 		{"CloudEndpoint (ngrok.k8s.ngrok.com/v1alpha1)", &ngrokv1alpha1.CloudEndpointList{}, false, d.drainOperatorResource},
 		{"CloudEndpoint", &ngrokv1.CloudEndpointList{}, false, d.drainOperatorResource},
-		// LEGACY-agentendpoint-kind: delete the legacy AgentEndpoint entry at
-		// cleanup. It stays ahead of the v1 entry so that, for a twin pair
-		// sharing a tunnel, the v1 delete is the one that closes it.
-		{"AgentEndpoint (ngrok.k8s.ngrok.com/v1alpha1)", &ngrokv1alpha1.AgentEndpointList{}, false, d.drainOperatorResource},
 		{"AgentEndpoint", &ngrokv1.AgentEndpointList{}, false, d.drainOperatorResource},
 		{"Domain", &ngrokv1.DomainList{}, false, d.drainOperatorResource},
 		// LEGACY-ippolicy-kind: delete the legacy IPPolicy entry at cleanup. It
@@ -188,7 +184,7 @@ func (d *Drainer) waitForDeletion(ctx context.Context, obj client.Object, key ty
 
 	// Objects are drained one at a time and a controller usually finishes a
 	// delete well within one interval, so the interval sets the drain rate.
-	// Keep it short: a twin pair of AgentEndpoints is two objects.
+	// Keep it short: an uninstall can drain hundreds of AgentEndpoints.
 	return wait.PollUntilContextTimeout(ctx, 100*time.Millisecond, 60*time.Second, true, func(ctx context.Context) (bool, error) {
 		// We need a fresh object for each Get call
 		fresh := obj.DeepCopyObject().(client.Object)

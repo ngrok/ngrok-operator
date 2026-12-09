@@ -193,8 +193,8 @@ func startOperator(ctx context.Context, opts apiManagerOpts) error {
 
 	// create default kubernetes config and clientset
 	k8sConfig := ctrl.GetConfigOrDie()
-	// Log each API warning once. Every write to a deprecated kind, such as a
-	// legacy AgentEndpoint, returns the same deprecation warning.
+	// Log each API warning once. Every write to a deprecated kind, such as the
+	// legacy finalizer sweeper's patches, returns the same deprecation warning.
 	k8sConfig.WarningHandlerWithContext = ctrllog.NewKubeAPIWarningLogger(ctrllog.KubeAPIWarningLoggerOptions{Deduplicate: true})
 	k8sClient, err := client.New(k8sConfig, client.Options{Scheme: scheme})
 	if err != nil {
