@@ -163,24 +163,6 @@ var _ = Describe("EndpointsClient", func() {
 		})
 	})
 
-	Describe("Calls()", func() {
-		It("records Create, Update and Delete calls in order", func(ctx SpecContext) {
-			ep, err := endpointsClient.Create(ctx, &ngrok.EndpointCreate{URL: "http://calls.example.com"})
-			Expect(err).NotTo(HaveOccurred())
-			_, err = endpointsClient.Update(ctx, &ngrok.EndpointUpdate{ID: ep.ID, Url: new("http://calls.example.com")})
-			Expect(err).NotTo(HaveOccurred())
-			Expect(endpointsClient.Delete(ctx, ep.ID)).To(Succeed())
-			Expect(endpointsClient.Delete(ctx, ep.ID)).NotTo(Succeed())
-
-			Expect(endpointsClient.Calls()).To(Equal([]nmockapi.EndpointCall{
-				{Method: "Create", URL: "http://calls.example.com"},
-				{Method: "Update", ID: ep.ID, URL: "http://calls.example.com"},
-				{Method: "Delete", ID: ep.ID, URL: "http://calls.example.com"},
-				{Method: "Delete", ID: ep.ID},
-			}))
-		})
-	})
-
 	Describe("Delete()", func() {
 		var (
 			id  string

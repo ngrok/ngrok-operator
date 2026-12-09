@@ -26,8 +26,10 @@ package ngrok
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"time"
 
@@ -210,7 +212,7 @@ func (r *CloudEndpointReconciler) create(ctx context.Context, clep *ngrokv1.Clou
 // reuse the policy it already resolved instead of calling
 // TrafficPolicyManager.Resolve a second time on the same reconcile.
 func (r *CloudEndpointReconciler) createWithPolicy(ctx context.Context, clep *ngrokv1.CloudEndpoint, domainResult *domainpkg.DomainResult, policy string) error {
-	metadata := commonv1alpha1.MetadataAPIString(clep.Spec.Metadata)
+	metadata := commonv1alpha1.MetadataAPIString(commonv1alpha1.MetadataFromMap(clep.Spec.Metadata))
 	createParams := &ngrok.EndpointCreate{
 		Type:           "cloud",
 		URL:            clep.Spec.URL,
@@ -265,7 +267,7 @@ func (r *CloudEndpointReconciler) update(ctx context.Context, clep *ngrokv1.Clou
 		return r.recordWriteSuccess(ctx, clep, currentEndpoint, domainResult, "CloudEndpoint updated successfully")
 	}
 
-	metadata := commonv1alpha1.MetadataAPIString(clep.Spec.Metadata)
+	metadata := commonv1alpha1.MetadataAPIString(commonv1alpha1.MetadataFromMap(clep.Spec.Metadata))
 	updateParams := &ngrok.EndpointUpdate{
 		ID:             clep.Status.ID,
 		Url:            &clep.Spec.URL,
@@ -388,7 +390,7 @@ func endpointNeedsUpdate(current *ngrok.Endpoint, spec ngrokv1.CloudEndpointSpec
 	if current.Description != spec.Description {
 		return true
 	}
-	if current.Metadata != commonv1alpha1.MetadataAPIString(spec.Metadata) {
+	if !metadataEqual(current.Metadata, commonv1alpha1.MetadataAPIString(commonv1alpha1.MetadataFromMap(spec.Metadata))) {
 		return true
 	}
 	if current.TrafficPolicy != policy {
@@ -401,4 +403,19 @@ func endpointNeedsUpdate(current *ngrok.Endpoint, spec ngrokv1.CloudEndpointSpec
 		return true
 	}
 	return false
+}
+
+// metadataEqual compares two metadata API strings semantically: when both are
+// JSON objects their decoded contents are compared, so key order and
+// whitespace don't matter. Anything else (legacy free text, empty) is compared
+// byte for byte.
+func metadataEqual(a, b string) bool {
+	if a == b {
+		return true
+	}
+	var ma, mb map[string]any
+	if json.Unmarshal([]byte(a), &ma) != nil || json.Unmarshal([]byte(b), &mb) != nil {
+		return false
+	}
+	return reflect.DeepEqual(ma, mb)
 }

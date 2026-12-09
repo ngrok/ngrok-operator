@@ -8,20 +8,3 @@ spec:
   rules:
     - cidr: 203.0.113.0/24
       action: allow
----
-apiVersion: ngrok.k8s.ngrok.com/v1alpha1
-kind: CloudEndpoint
-metadata:
-  name: sweep
-spec:
-  url: https://legacy-finalizer-sweep.internal
-  description: legacy-finalizer-sweep
-  # .internal cloud endpoints need a traffic policy (ERR_NGROK_18015).
-  trafficPolicy:
-    inline:
-      on_http_request:
-        - actions:
-            - type: custom-response
-              config:
-                status_code: 200
-                content: ok

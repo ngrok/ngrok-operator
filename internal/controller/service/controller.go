@@ -30,7 +30,6 @@ import (
 	"maps"
 	"net/url"
 	"reflect"
-	"slices"
 	"strconv"
 	"time"
 
@@ -169,16 +168,21 @@ func (r *ServiceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 				predicate.ResourceVersionChangedPredicate{},
 			),
 		))
-		if err := mgr.GetFieldIndexer().IndexField(context.Background(), o, OwnerReferencePath, serviceOwnerUID); err != nil {
+		err := mgr.GetFieldIndexer().IndexField(context.Background(), o, OwnerReferencePath, func(obj client.Object) []string {
+			owner := metav1.GetControllerOf(obj)
+			if owner == nil {
+				return nil
+			}
+
+			if owner.APIVersion != coreGVStr || owner.Kind != "Service" {
+				return nil
+			}
+
+			return []string{string(owner.UID)}
+		})
+		if err != nil {
 			return err
 		}
-	}
-
-	// LEGACY-cloudendpoint-kind: delete at cleanup.
-	// Legacy CloudEndpoints aren't watched, only listed by owner when the v1
-	// one is created or the Service stops wanting one.
-	if err := mgr.GetFieldIndexer().IndexField(context.Background(), &ngrokv1alpha1.CloudEndpoint{}, OwnerReferencePath, serviceOwnerUID); err != nil {
-		return err
 	}
 
 	// Index the services by the traffic policy they reference
@@ -195,20 +199,6 @@ func (r *ServiceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	}
 
 	return controller.Complete(r)
-}
-
-// serviceOwnerUID indexes an object by the UID of the Service that controls it.
-func serviceOwnerUID(obj client.Object) []string {
-	owner := metav1.GetControllerOf(obj)
-	if owner == nil {
-		return nil
-	}
-
-	if owner.APIVersion != coreGVStr || owner.Kind != "Service" {
-		return nil
-	}
-
-	return []string{string(owner.UID)}
 }
 
 // This reconcile function is called by the controller-runtime manager.
@@ -230,9 +220,8 @@ func (r *ServiceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		newServiceAgentEndpointReconciler(),
 	}
 
-	// Loads each reconciler's view of what the Service owns, which Reconcile
-	// below works from.
-	if _, err := subResourceReconcilers.GetOwnedResources(ctx, r.Client, svc); err != nil {
+	ownedResources, err := subResourceReconcilers.GetOwnedResources(ctx, r.Client, svc)
+	if err != nil {
 		log.Error(err, "Failed to get owned resources")
 		return ctrl.Result{}, err
 	}
@@ -245,7 +234,7 @@ func (r *ServiceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		}
 
 		// re-fetch owned resources after cleanup
-		ownedResources, err := subResourceReconcilers.GetOwnedResources(ctx, r.Client, svc)
+		ownedResources, err = subResourceReconcilers.GetOwnedResources(ctx, r.Client, svc)
 		if err != nil {
 			log.Error(err, "Failed to get owned resources")
 			return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
@@ -265,14 +254,15 @@ func (r *ServiceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	}
 
 	if !shouldHandleService(svc) {
-		// We need to check if the service is being changed from a LoadBalancer to something else.
-		// If it is, we need to clean up any resources that are using it. This runs even when
-		// the Service owns no v1 endpoints: legacy ones from an earlier release can be left
-		// when the v1 ones were never built.
-		log.Info("Service is not of type LoadBalancer, performing cleanup...")
-		if err := subResourceReconcilers.Reconcile(ctx, r.Client, nil); err != nil {
-			log.Error(err, "Failed to cleanup owned resources")
-			return ctrl.Result{}, err
+		if len(ownedResources) > 0 {
+			log.Info("Service is not of type LoadBalancer, performing cleanup...")
+			// We need to check if the service is being changed from a LoadBalancer to something else.
+			// If it is, we need to clean up any resources that are using it.
+			err = subResourceReconcilers.Reconcile(ctx, r.Client, nil)
+			if err != nil {
+				log.Error(err, "Failed to cleanup owned resources")
+				return ctrl.Result{}, err
+			}
 		}
 
 		// Once we clean up the Cloud/Agent Endpoints, we can remove the finalizer if it exists. We don't
@@ -327,7 +317,7 @@ func (r *ServiceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	}
 
 	// Refetch owned resources after reconciliation and update the service's status
-	ownedResources, err := subResourceReconcilers.GetOwnedResources(ctx, r.Client, svc)
+	ownedResources, err = subResourceReconcilers.GetOwnedResources(ctx, r.Client, svc)
 	if err != nil {
 		log.Error(err, "Failed to get owned resources")
 		return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
@@ -835,7 +825,7 @@ func (r *baseSubresourceReconciler[T, PT]) UpdateServiceStatus(ctx context.Conte
 }
 
 func newServiceCloudEndpointReconciler() serviceSubresourceReconciler {
-	return &serviceCloudEndpointReconciler{
+	return &baseSubresourceReconciler[ngrokv1.CloudEndpoint, *ngrokv1.CloudEndpoint]{
 		listOwned: func(ctx context.Context, c client.Client, opts ...client.ListOption) ([]ngrokv1.CloudEndpoint, error) {
 			endpoints := &ngrokv1.CloudEndpointList{}
 			if err := c.List(ctx, endpoints, opts...); err != nil {
@@ -855,139 +845,6 @@ func newServiceCloudEndpointReconciler() serviceSubresourceReconciler {
 			return updateStatus(ctx, c, svc, endpoint)
 		},
 	}
-}
-
-// serviceCloudEndpointReconciler manages a Service's ngrok.com/v1
-// CloudEndpoint, and the legacy CloudEndpoints an earlier release created for
-// it. The embedded baseSubresourceReconciler does the usual work on the v1
-// objects. This wrapper names the first v1 CloudEndpoint after a legacy one,
-// so the two are twins, deletes the legacy CloudEndpoints that are no longer
-// needed, and reports the load balancer status through the legacy twin until
-// the v1 one has a domainRef. A Service can have several legacy
-// CloudEndpoints (a rollback adds one), so Reconcile picks which one the v1
-// CloudEndpoint takes over.
-//
-// LEGACY-cloudendpoint-kind: at cleanup, replace with the plain
-// baseSubresourceReconciler it embeds.
-type serviceCloudEndpointReconciler struct {
-	baseSubresourceReconciler[ngrokv1.CloudEndpoint, *ngrokv1.CloudEndpoint]
-
-	legacy []ngrokv1alpha1.CloudEndpoint
-}
-
-// GetOwnedResources returns the Service's v1 CloudEndpoints. The legacy ones
-// are kept aside and don't count towards what the Service waits on. The v1
-// CloudEndpoint is the status source; UpdateServiceStatus reads its legacy
-// twin only until the v1 one has a domainRef. A Service with no v1
-// CloudEndpoint gets no status update and keeps the status it had.
-func (r *serviceCloudEndpointReconciler) GetOwnedResources(ctx context.Context, c client.Client, svc *corev1.Service) ([]client.Object, error) {
-	owned, err := r.baseSubresourceReconciler.GetOwnedResources(ctx, c, svc)
-	if err != nil {
-		return nil, err
-	}
-
-	legacy := &ngrokv1alpha1.CloudEndpointList{}
-	if err := c.List(ctx, legacy,
-		client.InNamespace(svc.Namespace),
-		client.MatchingFields{OwnerReferencePath: string(svc.UID)},
-	); err != nil {
-		return nil, err
-	}
-	r.legacy = legacy.Items
-	return owned, nil
-}
-
-// UpdateServiceStatus reports through the legacy twin of a v1 CloudEndpoint
-// that has no domainRef yet. The twin serves the same Domain, so a TLS
-// Service keeps its load balancer status while the v1 CloudEndpoint takes
-// over, instead of clearing it until the v1 one is reconciled.
-func (r *serviceCloudEndpointReconciler) UpdateServiceStatus(ctx context.Context, c client.Client, svc *corev1.Service, o client.Object) error {
-	clep, ok := o.(*ngrokv1.CloudEndpoint)
-	if !ok {
-		return nil
-	}
-	if clep.GetDomainRef() == nil {
-		for i := range r.legacy {
-			if twin := &r.legacy[i]; twin.Name == clep.Name && twin.GetDomainRef() != nil {
-				return updateStatus(ctx, c, svc, twin)
-			}
-		}
-	}
-	return updateStatus(ctx, c, svc, clep)
-}
-
-// Reconcile hands the Service's legacy CloudEndpoint over to a v1 one. The
-// first v1 CloudEndpoint takes the legacy one's name, so the two are twins
-// and the v1 one takes over its endpoint. The twin is left alone while the
-// Service still wants a CloudEndpoint, and deleted with the v1 one when it
-// doesn't. Any other legacy CloudEndpoint, such as one a rolled-back release
-// created next to an existing v1 one, has no twin and would serve a second
-// endpoint on the same URL, so it is deleted.
-func (r *serviceCloudEndpointReconciler) Reconcile(ctx context.Context, c client.Client, objects []client.Object) error {
-	// Find the CloudEndpoint the Service wants, and where it sits in objects.
-	// objects is nil when the Service no longer wants any.
-	var desired []*ngrokv1.CloudEndpoint
-	at := -1
-	for i, o := range objects {
-		if clep, ok := o.(*ngrokv1.CloudEndpoint); ok {
-			desired = append(desired, clep)
-			at = i
-		}
-	}
-
-	// Pick the name of the legacy CloudEndpoint to keep as the v1 one's
-	// twin. It stays empty, so every legacy CloudEndpoint is deleted below,
-	// when the Service wants no CloudEndpoint.
-	twin := ""
-	switch {
-	case len(desired) != 1:
-	case len(r.owned) == 1:
-		// The v1 CloudEndpoint exists already. Its legacy twin, if any, has
-		// the same name.
-		twin = r.owned[0].Name
-	case len(r.owned) == 0 && len(r.legacy) > 0:
-		// The first v1 CloudEndpoint for a Service from an earlier release.
-		// The desired one has only a GenerateName, so the base reconciler
-		// would create it under a new random name with no twin, and a new
-		// endpoint. Give it a legacy one's name instead. The other
-		// subresource reconcilers read objects concurrently, so rename a
-		// copy.
-		twin = pickLegacyCloudEndpointTwin(r.legacy)
-		named := desired[0].DeepCopy()
-		named.Name = twin
-		named.GenerateName = ""
-		objects = slices.Clone(objects)
-		objects[at] = named
-	}
-
-	// Delete every legacy CloudEndpoint except the twin.
-	for i := range r.legacy {
-		if r.legacy[i].Name == twin {
-			continue
-		}
-		if err := c.Delete(ctx, &r.legacy[i]); client.IgnoreNotFound(err) != nil {
-			return err
-		}
-	}
-
-	return r.baseSubresourceReconciler.Reconcile(ctx, c, objects)
-}
-
-// pickLegacyCloudEndpointTwin chooses which of several legacy CloudEndpoints
-// the first v1 one takes over: one holding an endpoint ID, so the live
-// endpoint is adopted rather than recreated, then the lowest name.
-//
-// LEGACY-cloudendpoint-kind: delete at cleanup.
-func pickLegacyCloudEndpointTwin(legacy []ngrokv1alpha1.CloudEndpoint) string {
-	best := &legacy[0]
-	for i := 1; i < len(legacy); i++ {
-		c := &legacy[i]
-		cID, bestID := c.Status.ID != "", best.Status.ID != ""
-		if (cID && !bestID) || (cID == bestID && c.Name < best.Name) {
-			best = c
-		}
-	}
-	return best.Name
 }
 
 func newServiceAgentEndpointReconciler() serviceSubresourceReconciler {

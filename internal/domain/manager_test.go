@@ -390,10 +390,10 @@ func TestManager_EnsureDomainExists_SkipsKubernetesBinding(t *testing.T) {
 		},
 		{
 			name: "CloudEndpoint",
-			endpoint: &ngrokv1alpha1.CloudEndpoint{
+			endpoint: &ngrokv1.CloudEndpoint{
 				Name: "k8s-bound-endpoint", Namespace: "default",
-				Spec:   ngrokv1alpha1.CloudEndpointSpec{URL: "http://aws.demo", Bindings: []string{"kubernetes"}},
-				Status: ngrokv1alpha1.CloudEndpointStatus{Conditions: []metav1.Condition{}},
+				Spec:   ngrokv1.CloudEndpointSpec{URL: "http://aws.demo", Bindings: []string{"kubernetes"}},
+				Status: ngrokv1.CloudEndpointStatus{Conditions: []metav1.Condition{}},
 			},
 		},
 	}
@@ -430,10 +430,10 @@ func TestManager_EnsureDomainExists_SkipsInternalBinding(t *testing.T) {
 		},
 		{
 			name: "CloudEndpoint",
-			endpoint: &ngrokv1alpha1.CloudEndpoint{
+			endpoint: &ngrokv1.CloudEndpoint{
 				Name: "internal-bound-endpoint", Namespace: "default",
-				Spec:   ngrokv1alpha1.CloudEndpointSpec{URL: "http://internal.demo", Bindings: []string{"internal"}},
-				Status: ngrokv1alpha1.CloudEndpointStatus{Conditions: []metav1.Condition{}},
+				Spec:   ngrokv1.CloudEndpointSpec{URL: "http://internal.demo", Bindings: []string{"internal"}},
+				Status: ngrokv1.CloudEndpointStatus{Conditions: []metav1.Condition{}},
 			},
 		},
 	}
@@ -478,18 +478,18 @@ func TestManager_EnsureDomainExists_SkipsTCPURLs(t *testing.T) {
 		},
 		{
 			name: "CloudEndpoint with tcp ngrok URL",
-			endpoint: &ngrokv1alpha1.CloudEndpoint{
+			endpoint: &ngrokv1.CloudEndpoint{
 				Name: "tcp-endpoint", Namespace: "default",
-				Spec:   ngrokv1alpha1.CloudEndpointSpec{URL: "tcp://1.tcp.ngrok.io:12345"},
-				Status: ngrokv1alpha1.CloudEndpointStatus{Conditions: []metav1.Condition{}},
+				Spec:   ngrokv1.CloudEndpointSpec{URL: "tcp://1.tcp.ngrok.io:12345"},
+				Status: ngrokv1.CloudEndpointStatus{Conditions: []metav1.Condition{}},
 			},
 		},
 		{
 			name: "CloudEndpoint with custom tcp URL",
-			endpoint: &ngrokv1alpha1.CloudEndpoint{
+			endpoint: &ngrokv1.CloudEndpoint{
 				Name: "tcp-custom-endpoint", Namespace: "default",
-				Spec:   ngrokv1alpha1.CloudEndpointSpec{URL: "tcp://custom.example.com:8080"},
-				Status: ngrokv1alpha1.CloudEndpointStatus{Conditions: []metav1.Condition{}},
+				Spec:   ngrokv1.CloudEndpointSpec{URL: "tcp://custom.example.com:8080"},
+				Status: ngrokv1.CloudEndpointStatus{Conditions: []metav1.Condition{}},
 			},
 		},
 	}
