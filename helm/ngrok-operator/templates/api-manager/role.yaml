@@ -256,35 +256,17 @@ rules:
 # `watchNamespace`), so they live in bindings-cluster-role.yaml rather than this
 # watchNamespace-following Role.
 # --- ngrok.k8s.ngrok.com ---
-# LEGACY-agentendpoint-kind: BEGIN — drop these three rule blocks at cleanup.
+# LEGACY-agentendpoint-kind: drop with the legacy CRD in 1.1.
+# Only internal/legacy reads these now, to strip ngrok finalizers (K8SOP-365).
 - apiGroups:
   - ngrok.k8s.ngrok.com
   resources:
   - agentendpoints
   verbs:
-  - create
-  - delete
   - get
   - list
   - patch
-  - update
   - watch
-- apiGroups:
-  - ngrok.k8s.ngrok.com
-  resources:
-  - agentendpoints/finalizers
-  verbs:
-  - patch
-  - update
-- apiGroups:
-  - ngrok.k8s.ngrok.com
-  resources:
-  - agentendpoints/status
-  verbs:
-  - get
-  - patch
-  - update
-# LEGACY-agentendpoint-kind: END
 # LEGACY-cloudendpoint-kind: BEGIN — drop these three rule blocks at cleanup.
 - apiGroups:
   - ngrok.k8s.ngrok.com
