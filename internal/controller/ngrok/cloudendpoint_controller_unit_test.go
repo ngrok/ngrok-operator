@@ -228,3 +228,28 @@ func TestIndexCloudEndpointTrafficPolicyRefs(t *testing.T) {
 		})
 	}
 }
+
+func TestMetadataEqual(t *testing.T) {
+	tests := []struct {
+		name string
+		a, b string
+		want bool
+	}{
+		{"both empty", "", "", true},
+		{"identical objects", `{"a":"1"}`, `{"a":"1"}`, true},
+		{"reordered keys", `{"a":"1","b":"2"}`, `{"b":"2","a":"1"}`, true},
+		{"whitespace differs", `{"a":"1"}`, `{ "a": "1" }`, true},
+		{"different value", `{"a":"1"}`, `{"a":"2"}`, false},
+		{"extra key", `{"a":"1"}`, `{"a":"1","b":"2"}`, false},
+		{"empty vs object", "", `{"a":"1"}`, false},
+		{"identical free text", "free text", "free text", true},
+		{"different free text", "free text", "other text", false},
+		{"free text vs object", "free text", `{"a":"1"}`, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, metadataEqual(tt.a, tt.b))
+			assert.Equal(t, tt.want, metadataEqual(tt.b, tt.a))
+		})
+	}
+}
