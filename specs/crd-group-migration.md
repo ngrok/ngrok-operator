@@ -225,7 +225,7 @@ between kinds must be listed under [Exceptions](#exceptions).
     deleted without being migrated loses its ID and leaves its remote
     resource in place.
   - Skips a GVK that is not installed (NoMatch) instead of failing.
-  - RBAC: list, watch and patch on the legacy groups.
+  - RBAC: get, list, watch and patch on the legacy groups.
   - The 0.25 pair reconcilers stop adding the finalizer to legacy objects in
     the same change, so the two never fight over it. Until the pair
     reconcilers are deleted, deleting a legacy object with no v1 twin leaves
