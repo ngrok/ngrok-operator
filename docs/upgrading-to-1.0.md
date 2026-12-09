@@ -139,6 +139,59 @@ Both commands print nothing once every reference names `TrafficPolicy` in
 `ngrok.com`. References by name alone, such as the `ngrok.com/traffic-policy`
 annotation and endpoint `trafficPolicy.targetRef`, need no change.
 
+## Kubernetes bindings is removed
+
+1.0 removes Kubernetes bindings. That covers the `BoundEndpoint` controller
+and poller, the bindings-forwarder Deployment, and the `kubernetes` binding
+support in the operator's ngrok registration. Endpoints started with `--binding kubernetes`
+are no longer projected into the cluster. Use
+[private endpoints](../specs/features/private-endpoints.md)
+(`ngrok.features.privateEndpoints.enabled`) instead. The endpoint owner
+starts a private endpoint on a `*.ngrok.direct` URL instead of
+`--binding kubernetes`. Pods then call `https://my-svc.ngrok.direct` instead
+of `http://my-svc.my-ns`.
+
+### Remove the bindings Helm values
+
+The chart fails to render while `ngrok.features.bindings` or
+`components.bindingsForwarder` is set, even to `enabled: false`. Delete both
+from your values before upgrading.
+
+The KubernetesOperator's `spec.binding` and `status.bindingsIngressEndpoint`
+fields and the `bindings` value of `spec.enabledFeatures` are gone from
+`ngrok.com/v1`. The operator writes its own KubernetesOperator, so there is
+nothing to change by hand.
+
+### Clean up what bindings left behind
+
+Upgrading deletes no Services. Each `BoundEndpoint` had two of them. One has
+the endpoint's name and lives in the target namespace. The other lives in the
+operator namespace.
+Both stop working when the bindings-forwarder is removed. Once nothing calls
+the old `my-svc.my-ns` names, delete them. These labels are set only on
+Services the bindings feature created:
+
+```bash
+kubectl delete service -A -l ngrok.com/endpoint-binding-name
+kubectl delete service -A -l bindings.k8s.ngrok.com/endpoint-binding-name
+```
+
+The second command covers Services last written before 0.24 and may find
+nothing.
+
+Also delete the bindings TLS Secret in the operator namespace:
+
+```bash
+kubectl delete secret -n <operator-namespace> ngrok-operator-default-tls --ignore-not-found
+```
+
+`BoundEndpoint` objects stay until 1.1 removes their CRD. 1.0 strips their
+finalizers (see below), so you can also delete them now:
+
+```bash
+kubectl delete boundendpoints.bindings.k8s.ngrok.com -n <operator-namespace> --all
+```
+
 ## Legacy objects lose their ngrok finalizers
 
 1.0 no longer reconciles the deprecated `v1alpha1` kinds:
@@ -147,11 +200,13 @@ annotation and endpoint `trafficPolicy.targetRef`, need no change.
 | --- | --- |
 | `ngrok.k8s.ngrok.com/v1alpha1` | AgentEndpoint, CloudEndpoint, KubernetesOperator, NgrokTrafficPolicy |
 | `ingress.k8s.ngrok.com/v1alpha1` | Domain, IPPolicy |
+| `bindings.k8s.ngrok.com/v1alpha1` | BoundEndpoint |
 
 When 1.0 starts, the api-manager removes the operator's finalizers
 (`ngrok.com/finalizer` and the older `k8s.ngrok.com/finalizer`) from every
 object of these kinds that it watches, and it keeps removing them for as long
-as it runs. This is what lets 1.1 delete the legacy CRDs without objects
+as it runs. It watches BoundEndpoints in the operator namespace, where the
+bindings poller created them. This is what lets 1.1 delete the legacy CRDs without objects
 getting stuck in `Terminating`.
 
 What this means for you:
@@ -169,8 +224,6 @@ What this means for you:
   dashboard or with the ngrok API, and update anything that referenced its ID.
   To keep the ID, roll back to 0.25 and migrate there.
 - **Other finalizers are left alone.** Only the two ngrok keys are removed.
-- **`BoundEndpoint` and `BindingConfiguration` are not affected.** They have no
-  `ngrok.com/v1` version and stay until bindings is removed.
 
 1.0 relies on every legacy object having been migrated first (see
 [Before you upgrade](#before-you-upgrade-migrate-every-legacy-object-while-on-025)).
@@ -197,7 +250,8 @@ for res in \
   kubernetesoperators.ngrok.k8s.ngrok.com \
   ngroktrafficpolicies.ngrok.k8s.ngrok.com \
   domains.ingress.k8s.ngrok.com \
-  ippolicies.ingress.k8s.ngrok.com
+  ippolicies.ingress.k8s.ngrok.com \
+  boundendpoints.bindings.k8s.ngrok.com
 do
   crd=$(kubectl get crd "$res" --ignore-not-found -o name) \
     || { echo "ERROR: cannot read CRD $res"; continue; }
@@ -232,7 +286,8 @@ for res in \
   kubernetesoperators.ngrok.k8s.ngrok.com \
   ngroktrafficpolicies.ngrok.k8s.ngrok.com \
   domains.ingress.k8s.ngrok.com \
-  ippolicies.ingress.k8s.ngrok.com
+  ippolicies.ingress.k8s.ngrok.com \
+  boundendpoints.bindings.k8s.ngrok.com
 do
   crd=$(kubectl get crd "$res" --ignore-not-found -o name) \
     || { echo "ERROR: cannot read CRD $res"; continue; }

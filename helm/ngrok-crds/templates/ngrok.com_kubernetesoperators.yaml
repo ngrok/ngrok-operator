@@ -27,13 +27,6 @@ spec:
     - jsonPath: .status.enabledFeatures
       name: Enabled Features
       type: string
-    - jsonPath: .spec.binding.endpointSelectors
-      name: Endpoint Selectors
-      type: string
-    - jsonPath: .spec.binding.ingressEndpoint
-      name: Binding Ingress Endpoint
-      priority: 2
-      type: string
     - description: Age
       jsonPath: .metadata.creationTimestamp
       name: Age
@@ -75,30 +68,6 @@ spec:
             type: object
           spec:
             properties:
-              binding:
-                description: Configuration for the binding feature of this Kubernetes
-                  Operator
-                properties:
-                  endpointSelectors:
-                    description: EndpointSelectors is a list of cel expression that
-                      determine which kubernetes-bound Endpoints will be created by
-                      the operator
-                    items:
-                      type: string
-                    type: array
-                  ingressEndpoint:
-                    description: The public ingress endpoint for this Kubernetes Operator
-                    type: string
-                  tlsSecretName:
-                    default: default-tls
-                    description: TlsSecretName is the name of the k8s secret that
-                      contains the TLS private/public keys to use for the ngrok forwarding
-                      endpoint
-                    type: string
-                required:
-                - endpointSelectors
-                - tlsSecretName
-                type: object
               deployment:
                 description: Deployment information of this Kubernetes Operator
                 properties:
@@ -135,7 +104,6 @@ spec:
                   enum:
                   - ingress
                   - gateway
-                  - bindings
                   type: string
                 type: array
               metadata:
@@ -157,11 +125,6 @@ spec:
           status:
             description: KubernetesOperatorStatus defines the observed state of KubernetesOperator
             properties:
-              bindingsIngressEndpoint:
-                description: |-
-                  BindingsIngressEndpoint is the URL that the operator will use to talk
-                  to the ngrok edge when forwarding traffic for k8s-bound endpoints
-                type: string
               conditions:
                 description: |-
                   Conditions describe the current state of the KubernetesOperator.

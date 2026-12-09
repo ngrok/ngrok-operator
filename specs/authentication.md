@@ -92,13 +92,6 @@ The pods that need the credential mount their own key as `NGROK_ACCESS_TOKEN`:
 - The **agent-manager** uses it for establishing agent tunnels.
 - The **private-endpoint-forwarder**, when private endpoints are enabled, uses it to authenticate private dial.
 
-The **bindings-forwarder** does not receive it. Its data path authenticates with the mTLS client certificate described below. It becomes a credential consumer when its egress moves to private dial, which is access token-only; the credential gets plumbed in as part of that work.
-
-
-## mTLS for Bindings
-
-When the bindings feature is enabled, the operator generates a self-signed TLS certificate and creates a Certificate Signing Request (CSR) with the ngrok API. This certificate is stored in a Secret (default name: `default-tls`) in the operator's namespace and is used for mTLS communication between the bindings forwarder and ngrok's ingress endpoint.
-
 ## One-Click Demo Mode
 
 When `ngrok.features.oneClickDemoMode.enabled: true` is set, the operator does not connect to the ngrok API or reconcile resources; it reports as Ready and waits. The api-manager pod does not mount the credential in this mode, so no Secret is required for it to start.

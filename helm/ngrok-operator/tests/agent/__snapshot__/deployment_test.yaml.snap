@@ -69,8 +69,6 @@ Should match snapshot:
                       fieldPath: metadata.namespace
                 - name: HELM_RELEASE_NAME
                   value: RELEASE-NAME
-                - name: NGROK_OPERATOR__FEATURES__BINDINGS__ENABLED
-                  value: "false"
                 - name: NGROK_OPERATOR__FEATURES__GATEWAY__DISABLE_REFERENCE_GRANTS
                   value: "false"
                 - name: NGROK_OPERATOR__FEATURES__GATEWAY__ENABLED

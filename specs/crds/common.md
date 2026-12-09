@@ -6,7 +6,7 @@ All ngrok-operator CRDs belong to a single API group `ngrok.com` at version `v1`
 
 | API Group   | Version | CRDs                                                                             |
 |-------------|---------|----------------------------------------------------------------------------------|
-| `ngrok.com` | `v1`    | AgentEndpoint, CloudEndpoint, KubernetesOperator, TrafficPolicy, Domain, IPPolicy, BoundEndpoint |
+| `ngrok.com` | `v1`    | AgentEndpoint, CloudEndpoint, KubernetesOperator, TrafficPolicy, Domain, IPPolicy |
 
 See [migration-v1.md](../migration-v1.md) for the upgrade path from `v1alpha1` to `v1`.
 
@@ -82,7 +82,7 @@ Controllers set owner references on child resources they create. For example, th
 
 ## Status Reflects ngrok API State
 
-For CRDs that correspond to ngrok API resources (AgentEndpoint, CloudEndpoint, Domain, IPPolicy, KubernetesOperator, BoundEndpoint), status fields reflect the state returned by the ngrok API after reconciliation. `TrafficPolicy` is an exception — it has no corresponding ngrok API resource and its status reflects local validation only.
+For CRDs that correspond to ngrok API resources (AgentEndpoint, CloudEndpoint, Domain, IPPolicy, KubernetesOperator), status fields reflect the state returned by the ngrok API after reconciliation. `TrafficPolicy` is an exception — it has no corresponding ngrok API resource and its status reflects local validation only.
 
 ## Default Field Values
 

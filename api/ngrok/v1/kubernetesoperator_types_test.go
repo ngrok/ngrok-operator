@@ -10,11 +10,11 @@ import (
 )
 
 func TestKubernetesOperatorStatusEnabledFeaturesMarshalsAsArray(t *testing.T) {
-	status := KubernetesOperatorStatus{EnabledFeatures: []string{"ingress", "bindings"}}
+	status := KubernetesOperatorStatus{EnabledFeatures: []string{"ingress", "gateway"}}
 
 	data, err := json.Marshal(status)
 	require.NoError(t, err)
-	assert.Contains(t, string(data), `"enabledFeatures":["ingress","bindings"]`)
+	assert.Contains(t, string(data), `"enabledFeatures":["ingress","gateway"]`)
 }
 
 func TestKubernetesOperatorSpecMetadataRoundTrips(t *testing.T) {

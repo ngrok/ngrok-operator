@@ -64,8 +64,6 @@ forwarder deployment uses the private endpoints token and cluster DNS:
                     secretKeyRef:
                       key: PRIVATE_ENDPOINTS_ACCESS_TOKEN
                       name: RELEASE-NAME-ngrok-operator-credentials
-                - name: NGROK_OPERATOR__FEATURES__BINDINGS__ENABLED
-                  value: "false"
                 - name: NGROK_OPERATOR__FEATURES__GATEWAY__DISABLE_REFERENCE_GRANTS
                   value: "false"
                 - name: NGROK_OPERATOR__FEATURES__GATEWAY__ENABLED

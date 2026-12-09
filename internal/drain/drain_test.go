@@ -43,7 +43,6 @@ import (
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 	gatewayv1alpha2 "sigs.k8s.io/gateway-api/apis/v1alpha2"
 
-	bindingsv1alpha1 "github.com/ngrok/ngrok-operator/api/bindings/v1alpha1"
 	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
@@ -237,7 +236,6 @@ func TestDrainer_DrainUserCreatedResources_NoControllerLabels(t *testing.T) {
 	require.NoError(t, ingressv1alpha1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
-	require.NoError(t, bindingsv1alpha1.AddToScheme(scheme))
 	require.NoError(t, gatewayv1.Install(scheme))
 	require.NoError(t, gatewayv1alpha2.Install(scheme))
 
@@ -308,7 +306,6 @@ func TestDrainer_SkipsResourcesWithoutFinalizer(t *testing.T) {
 	require.NoError(t, ingressv1alpha1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
-	require.NoError(t, bindingsv1alpha1.AddToScheme(scheme))
 	require.NoError(t, gatewayv1.Install(scheme))
 	require.NoError(t, gatewayv1alpha2.Install(scheme))
 
@@ -564,7 +561,6 @@ func TestDrainer_IPPolicyTwins(t *testing.T) {
 	require.NoError(t, ingressv1alpha1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
-	require.NoError(t, bindingsv1alpha1.AddToScheme(scheme))
 	require.NoError(t, gatewayv1.Install(scheme))
 	require.NoError(t, gatewayv1alpha2.Install(scheme))
 
@@ -622,7 +618,6 @@ func TestDrainer_AgentEndpointTwins(t *testing.T) {
 	require.NoError(t, ingressv1alpha1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
-	require.NoError(t, bindingsv1alpha1.AddToScheme(scheme))
 	require.NoError(t, gatewayv1.Install(scheme))
 	require.NoError(t, gatewayv1alpha2.Install(scheme))
 
@@ -674,7 +669,6 @@ func TestDrainer_CloudEndpointTwins(t *testing.T) {
 	require.NoError(t, ingressv1alpha1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
-	require.NoError(t, bindingsv1alpha1.AddToScheme(scheme))
 	require.NoError(t, gatewayv1.Install(scheme))
 	require.NoError(t, gatewayv1alpha2.Install(scheme))
 

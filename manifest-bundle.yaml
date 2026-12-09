@@ -408,8 +408,8 @@ spec:
         description: |-
           Domain is the Schema for the domains API
 
-          Deprecated: use the canonical ngrok.com/v1 Domain. Since 1.0 this kind is
-          still served but no longer reconciled; see
+          Deprecated: use the canonical ngrok.com/v1 Domain. This kind is still
+          served and reconciled for one migration release; see
           docs/developer-guide/passivity-shims.md.
         properties:
           apiVersion:
@@ -1074,7 +1074,8 @@ spec:
                   targetRef:
                     description: |-
                       Reference to a TrafficPolicy resource to attach to the Endpoint. The
-                      referenced TrafficPolicy must live in the same namespace as the endpoint.
+                      referenced NgrokTrafficPolicy must live in the same namespace as the
+                      endpoint.
                     properties:
                       name:
                         description: The name of the Kubernetes resource being referenced
@@ -1364,7 +1365,7 @@ spec:
               trafficPolicy:
                 description: |-
                   TrafficPolicy attached to this CloudEndpoint, either inline or by reference
-                  to a TrafficPolicy resource in the same namespace as the endpoint.
+                  to an NgrokTrafficPolicy resource in the same namespace as the endpoint.
                 properties:
                   inline:
                     description: |-
@@ -1375,7 +1376,8 @@ spec:
                   targetRef:
                     description: |-
                       Reference to a TrafficPolicy resource to attach to the Endpoint. The
-                      referenced TrafficPolicy must live in the same namespace as the endpoint.
+                      referenced NgrokTrafficPolicy must live in the same namespace as the
+                      endpoint.
                     properties:
                       name:
                         description: The name of the Kubernetes resource being referenced
@@ -1513,6 +1515,7 @@ kind: CustomResourceDefinition
 metadata:
   annotations:
     controller-gen.kubebuilder.io/version: v0.23.0
+    helm.sh/resource-policy: keep
   name: domains.ngrok.com
 spec:
   group: ngrok.com
@@ -2089,13 +2092,6 @@ spec:
     - jsonPath: .status.enabledFeatures
       name: Enabled Features
       type: string
-    - jsonPath: .spec.binding.endpointSelectors
-      name: Endpoint Selectors
-      type: string
-    - jsonPath: .spec.binding.ingressEndpoint
-      name: Binding Ingress Endpoint
-      priority: 2
-      type: string
     - description: Age
       jsonPath: .metadata.creationTimestamp
       name: Age
@@ -2137,30 +2133,6 @@ spec:
             type: object
           spec:
             properties:
-              binding:
-                description: Configuration for the binding feature of this Kubernetes
-                  Operator
-                properties:
-                  endpointSelectors:
-                    description: EndpointSelectors is a list of cel expression that
-                      determine which kubernetes-bound Endpoints will be created by
-                      the operator
-                    items:
-                      type: string
-                    type: array
-                  ingressEndpoint:
-                    description: The public ingress endpoint for this Kubernetes Operator
-                    type: string
-                  tlsSecretName:
-                    default: default-tls
-                    description: TlsSecretName is the name of the k8s secret that
-                      contains the TLS private/public keys to use for the ngrok forwarding
-                      endpoint
-                    type: string
-                required:
-                - endpointSelectors
-                - tlsSecretName
-                type: object
               deployment:
                 description: Deployment information of this Kubernetes Operator
                 properties:
@@ -2197,7 +2169,6 @@ spec:
                   enum:
                   - ingress
                   - gateway
-                  - bindings
                   type: string
                 type: array
               metadata:
@@ -2219,11 +2190,6 @@ spec:
           status:
             description: KubernetesOperatorStatus defines the observed state of KubernetesOperator
             properties:
-              bindingsIngressEndpoint:
-                description: |-
-                  BindingsIngressEndpoint is the URL that the operator will use to talk
-                  to the ngrok edge when forwarding traffic for k8s-bound endpoints
-                type: string
               conditions:
                 description: |-
                   Conditions describe the current state of the KubernetesOperator.
@@ -2523,6 +2489,7 @@ kind: CustomResourceDefinition
 metadata:
   annotations:
     controller-gen.kubebuilder.io/version: v0.23.0
+    helm.sh/resource-policy: keep
   name: trafficpolicies.ngrok.com
 spec:
   group: ngrok.com
@@ -2864,7 +2831,8 @@ spec:
                   targetRef:
                     description: |-
                       Reference to a TrafficPolicy resource to attach to the Endpoint. The
-                      referenced TrafficPolicy must live in the same namespace as the endpoint.
+                      referenced NgrokTrafficPolicy must live in the same namespace as the
+                      endpoint.
                     properties:
                       name:
                         description: The name of the Kubernetes resource being referenced
@@ -3171,7 +3139,8 @@ spec:
                   targetRef:
                     description: |-
                       Reference to a TrafficPolicy resource to attach to the Endpoint. The
-                      referenced TrafficPolicy must live in the same namespace as the endpoint.
+                      referenced NgrokTrafficPolicy must live in the same namespace as the
+                      endpoint.
                     properties:
                       name:
                         description: The name of the Kubernetes resource being referenced
@@ -3771,6 +3740,20 @@ rules:
   - get
   - list
   - watch
+# LEGACY-domain-kind: BEGIN — drop this rule block at cleanup.
+- apiGroups:
+  - ingress.k8s.ngrok.com
+  resources:
+  - domains
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+# LEGACY-domain-kind: END
 # AgentEndpoints create ngrok.com/v1 Domains for their hostnames.
 - apiGroups:
   - ngrok.com
@@ -3842,7 +3825,17 @@ rules:
 # state via a release-namespace-pinned cache scope; its rules live in
 # release-namespace-role.yaml.
 
-# ngrok.com/v1 TrafficPolicy rule
+# LEGACY-trafficpolicy-kind: BEGIN — drop this rule block at cleanup.
+- apiGroups:
+  - ngrok.k8s.ngrok.com
+  resources:
+  - ngroktrafficpolicies
+  verbs:
+  - get
+  - list
+  - watch
+# LEGACY-trafficpolicy-kind: END
+# Canonical ngrok.com/v1 TrafficPolicy rule
 - apiGroups:
   - ngrok.com
   resources:
@@ -3850,81 +3843,6 @@ rules:
   verbs:
   - get
   - list
-  - watch
-
----
-# Source: ngrok-operator/templates/api-manager/bindings-cluster-role.yaml
-# Bindings RBAC: cluster-wide rules required by the BoundEndpoint controller
-# (binding poller) that runs in api-manager. These rules are always cluster-wide
-# regardless of `watchNamespace` because:
-#
-#  - BoundEndpoint CRs are reconciled cluster-wide.
-#  - The poller creates Kubernetes Services in any namespace based on the
-#    BoundEndpoint's top-level domain, so cross-namespace Service write access
-#    is required.
-#
-# This is symmetric with the bindings-forwarder ClusterRole for cluster-wide
-# Pod watches — both binding components have a cluster-wide footprint by design.
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
-metadata:
-  name: ngrok-operator-bindings-cluster-role
-rules:
-- apiGroups:
-  - bindings.k8s.ngrok.com
-  resources:
-  - boundendpoints
-  verbs:
-  - create
-  - delete
-  - get
-  - list
-  - patch
-  - update
-  - watch
-- apiGroups:
-  - bindings.k8s.ngrok.com
-  resources:
-  - boundendpoints/finalizers
-  verbs:
-  - patch
-  - update
-- apiGroups:
-  - bindings.k8s.ngrok.com
-  resources:
-  - boundendpoints/status
-  verbs:
-  - get
-  - patch
-  - update
-- apiGroups:
-  - ""
-  resources:
-  - services
-  verbs:
-  - create
-  - delete
-  - get
-  - list
-  - patch
-  - update
-  - watch
-- apiGroups:
-  - ""
-  resources:
-  - services/finalizers
-  verbs:
-  - patch
-  - update
-- apiGroups:
-  - ""
-  resources:
-  - services/status
-  verbs:
-  - get
-  - list
-  - patch
-  - update
   - watch
 
 ---
@@ -4134,18 +4052,35 @@ rules:
   - list
   - watch
 # --- ingress.k8s.ngrok.com ---
-# Legacy Domains are no longer reconciled. The legacy finalizer sweeper
-# (internal/legacy, K8SOP-365) still strips ngrok finalizers from them.
-# LEGACY-domain-kind: drop with the legacy CRD in 1.1.
+# LEGACY-domain-kind: BEGIN — drop these three rule blocks at cleanup.
 - apiGroups:
   - ingress.k8s.ngrok.com
   resources:
   - domains
   verbs:
+  - create
+  - delete
   - get
   - list
   - patch
+  - update
   - watch
+- apiGroups:
+  - ingress.k8s.ngrok.com
+  resources:
+  - domains/finalizers
+  verbs:
+  - patch
+  - update
+- apiGroups:
+  - ingress.k8s.ngrok.com
+  resources:
+  - domains/status
+  verbs:
+  - get
+  - patch
+  - update
+# LEGACY-domain-kind: END
 # LEGACY-ippolicy-kind: BEGIN — drop these three rule blocks at cleanup.
 - apiGroups:
   - ingress.k8s.ngrok.com
@@ -4174,11 +4109,6 @@ rules:
   - patch
   - update
 # LEGACY-ippolicy-kind: END
-# --- bindings.k8s.ngrok.com ---
-# BoundEndpoint rules require a ClusterRole (the binding poller reconciles
-# BoundEndpoints and creates Services in any namespace, independent of
-# `watchNamespace`), so they live in bindings-cluster-role.yaml rather than this
-# watchNamespace-following Role.
 # --- ngrok.k8s.ngrok.com ---
 # LEGACY-agentendpoint-kind: BEGIN — drop these three rule blocks at cleanup.
 - apiGroups:
@@ -4243,8 +4173,8 @@ rules:
 # namespace, independent of `watchNamespace`. Its rules live in
 # release-namespace-role.yaml.
 
-# LEGACY-trafficpolicy-kind: drop with the NgrokTrafficPolicy CRD in 1.1.
-# Only internal/legacy reads these now, to strip ngrok finalizers (K8SOP-365).
+# LEGACY-trafficpolicy-kind: BEGIN — drop these two rule blocks at cleanup.
+# patch lets internal/legacy strip ngrok finalizers (K8SOP-365).
 - apiGroups:
   - ngrok.k8s.ngrok.com
   resources:
@@ -4254,14 +4184,25 @@ rules:
   - list
   - patch
   - watch
+- apiGroups:
+  - ngrok.k8s.ngrok.com
+  resources:
+  - ngroktrafficpolicies/status
+  verbs:
+  - get
+  - patch
+  - update
+# LEGACY-trafficpolicy-kind: END
 # --- ngrok.com ---
-# ngrok.com/v1 TrafficPolicy rules: read verbs on the resource itself, write
+# Canonical ngrok.com/v1 TrafficPolicy rules. These mirror the legacy
+# ngroktrafficpolicies pair above: read verbs on the resource itself, write
 # verbs only on the status subresource. The api-manager reads traffic policies
 # and reports conditions on them; it never creates or deletes them.
 #
 # list/watch are load-bearing — TrafficPolicyReconciler does For(&TrafficPolicy{}),
 # both endpoint controllers Watches() it, and driver.Seed lists it. Without them
-# the informer cache cannot start and traffic policies silently stop working.
+# the informer cache cannot start and the canonical kind silently stops working
+# while the deprecated kind keeps going.
 - apiGroups:
   - ngrok.com
   resources:
@@ -4742,7 +4683,7 @@ rules:
   - domains/status
   verbs:
   - get
-# LEGACY-domain-kind: BEGIN — drop these two rule blocks in 1.1. The role
+# LEGACY-domain-kind: BEGIN — drop these two rule blocks at cleanup. The role
 # keeps its name, so bindings to it keep working.
 - apiGroups:
   - ingress.k8s.ngrok.com
@@ -4793,7 +4734,7 @@ rules:
   - domains/status
   verbs:
   - get
-# LEGACY-domain-kind: BEGIN — drop these two rule blocks in 1.1. The role
+# LEGACY-domain-kind: BEGIN — drop these two rule blocks at cleanup. The role
 # keeps its name, so bindings to it keep working.
 - apiGroups:
   - ingress.k8s.ngrok.com
@@ -5219,21 +5160,6 @@ subjects:
   namespace: ngrok-operator
 
 ---
-# Source: ngrok-operator/templates/api-manager/bindings-cluster-role.yaml
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRoleBinding
-metadata:
-  name: ngrok-operator-bindings-cluster-rolebinding
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: ngrok-operator-bindings-cluster-role
-subjects:
-- kind: ServiceAccount
-  name: ngrok-operator
-  namespace: ngrok-operator
-
----
 # Source: ngrok-operator/templates/api-manager/rolebinding.yaml
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -5320,33 +5246,14 @@ rules:
 #  - KubernetesOperator is a singleton CR that the api-manager creates and
 #    reconciles for its own state; it always lives where the operator is
 #    installed (`POD_NAMESPACE`).
-#  - The TLS Secret created by `findOrCreateTLSSecret` is written to
-#    `r.K8sOpNamespace` (= release namespace), so secret writes are confined
-#    to that namespace even when the rest of the api-manager Role is namespaced
-#    to a different `watchNamespace`.
-#
-# Read access to Secrets is granted both here (so the operator can always read
-# its own TLS Secret in the release namespace, even when `watchNamespace` points
-# elsewhere — `CreateOrUpdate` does a Get before deciding to create) AND in the
-# watchNamespace-following api-manager Role/ClusterRole (for user-referenced
-# TLS material on Ingress/Gateway in the watched namespace).
+#  - BoundEndpoints were created here by the bindings poller, removed in 1.0.
+#    The legacy finalizer sweeper strips their finalizers.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: ngrok-operator-operator-state-role
   namespace: ngrok-operator
 rules:
-- apiGroups:
-  - ""
-  resources:
-  - secrets
-  verbs:
-  - create
-  - get
-  - list
-  - patch
-  - update
-  - watch
 - apiGroups:
   - ngrok.com
   resources:
@@ -5375,16 +5282,25 @@ rules:
   - update
 # LEGACY-kubernetesoperator-kind: drop with the legacy CRD in 1.1. The
 # finalizer sweeper (internal/legacy) strips the operator's finalizer from the
-# legacy KubernetesOperator.
+# legacy KubernetesOperator. Its Get reads the cache, so no get.
 - apiGroups:
   - ngrok.k8s.ngrok.com
   resources:
   - kubernetesoperators
   verbs:
-  - get
   - list
   - patch
   - watch
+# LEGACY-boundendpoint-kind: BEGIN — drop in 1.1 with the BoundEndpoint CRD.
+- apiGroups:
+  - bindings.k8s.ngrok.com
+  resources:
+  - boundendpoints
+  verbs:
+  - list
+  - patch
+  - watch
+# LEGACY-boundendpoint-kind: END
 
 ---
 # Source: ngrok-operator/templates/agent/release-namespace-role.yaml
@@ -5450,7 +5366,7 @@ metadata:
   name: ngrok-operator-agent
   namespace: ngrok-operator
   annotations:
-    checksum/rbac: 9518d7945c14f43b2e59fd94efa05180e4fcfe1c4cf95e64ecb893e622d8e848
+    checksum/rbac: d42dc584ad96f196402a59bae6f301f62a6ccb3daa906dc4df6d31698fec0c74
 spec:
   replicas: 1
   selector:
@@ -5464,7 +5380,7 @@ spec:
         prometheus.io/path: /metrics
         prometheus.io/port: '8080'
         prometheus.io/scrape: 'true'
-        checksum/rbac: 9518d7945c14f43b2e59fd94efa05180e4fcfe1c4cf95e64ecb893e622d8e848
+        checksum/rbac: d42dc584ad96f196402a59bae6f301f62a6ccb3daa906dc4df6d31698fec0c74
         checksum/secret: 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
       labels:
         app.kubernetes.io/name: ngrok-operator
@@ -5513,8 +5429,6 @@ spec:
               fieldPath: metadata.namespace
         - name: HELM_RELEASE_NAME
           value: "ngrok-operator"
-        - name: NGROK_OPERATOR__FEATURES__BINDINGS__ENABLED
-          value: "false"
         - name: NGROK_OPERATOR__FEATURES__GATEWAY__DISABLE_REFERENCE_GRANTS
           value: "false"
         - name: NGROK_OPERATOR__FEATURES__GATEWAY__ENABLED
@@ -5556,7 +5470,7 @@ metadata:
   name: ngrok-operator-manager
   namespace: ngrok-operator
   annotations:
-    checksum/controller-role: e52c4d8718b0756f4d6459a5f04d171e4e782ea48e056d940fe3808d2d07e9a9
+    checksum/controller-role: dc09189b723fc590b2557af5af1774b5d4c314d7ec716a2759ce0fc13bf72281
     checksum/rbac: 3c010fd2cf6a534cc29d1483b4abeb16710dfc185eded3d7ac57e5c3289e4ea2
 spec:
   replicas: 1
@@ -5571,7 +5485,7 @@ spec:
         prometheus.io/path: /metrics
         prometheus.io/port: '8080'
         prometheus.io/scrape: 'true'
-        checksum/controller-role: e52c4d8718b0756f4d6459a5f04d171e4e782ea48e056d940fe3808d2d07e9a9
+        checksum/controller-role: dc09189b723fc590b2557af5af1774b5d4c314d7ec716a2759ce0fc13bf72281
         checksum/rbac: 3c010fd2cf6a534cc29d1483b4abeb16710dfc185eded3d7ac57e5c3289e4ea2
         checksum/secret: 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
       labels:
@@ -5622,8 +5536,6 @@ spec:
               fieldPath: metadata.namespace
         - name: HELM_RELEASE_NAME
           value: "ngrok-operator"
-        - name: NGROK_OPERATOR__FEATURES__BINDINGS__ENABLED
-          value: "false"
         - name: NGROK_OPERATOR__FEATURES__GATEWAY__DISABLE_REFERENCE_GRANTS
           value: "false"
         - name: NGROK_OPERATOR__FEATURES__GATEWAY__ENABLED

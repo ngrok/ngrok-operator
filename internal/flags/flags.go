@@ -57,15 +57,10 @@ var (
 	IngressWatchNamespace         = String("features-ingress-watch-namespace", "NGROK_OPERATOR__FEATURES__INGRESS__WATCH_NAMESPACE", "", "Namespace to watch for Ingress and AgentEndpoint resources. Defaults to all namespaces.")
 	GatewayEnabled                = Bool("features-gateway-enabled", "NGROK_OPERATOR__FEATURES__GATEWAY__ENABLED", true, "When true, enables support for Gateway API if the CRDs are detected. When false, Gateway API support will not be enabled")
 	GatewayDisableReferenceGrants = Bool("features-gateway-disable-reference-grants", "NGROK_OPERATOR__FEATURES__GATEWAY__DISABLE_REFERENCE_GRANTS", false, "Opts-out of requiring ReferenceGrants for cross namespace references in Gateway API config")
-	BindingsEnabled               = Bool("features-bindings-enabled", "NGROK_OPERATOR__FEATURES__BINDINGS__ENABLED", false, "Enables the Endpoint Bindings controller")
-	BindingsEndpointSelectors     = List("features-bindings-endpoint-selectors", "NGROK_OPERATOR__FEATURES__BINDINGS__ENDPOINT_SELECTORS", []string{"true"}, "CEL expressions selecting the endpoints to project into this cluster, as a YAML or JSON list")
-	BindingsServiceAnnotations    = Map("features-bindings-service-annotations", "NGROK_OPERATOR__FEATURES__BINDINGS__SERVICE_ANNOTATIONS", "Service Annotations to propagate to the target service, as a YAML or JSON map")
-	BindingsServiceLabels         = Map("features-bindings-service-labels", "NGROK_OPERATOR__FEATURES__BINDINGS__SERVICE_LABELS", "Service Labels to propagate to the target service, as a YAML or JSON map")
 	PrivateEndpointsEnabled       = Bool("features-private-endpoints-enabled", "NGROK_OPERATOR__FEATURES__PRIVATE_ENDPOINTS__ENABLED", false, "Mirrors ngrok private endpoints into PrivateEndpoint resources for in-cluster access")
 	PrivateEndpointsQUICServer    = String("features-private-endpoints-private-dial-quic-server", "NGROK_OPERATOR__FEATURES__PRIVATE_ENDPOINTS__PRIVATE_DIAL_QUIC_SERVER", "quic.connect-endpoint.ngrok.com:443", "Private dial server (host:port) the private endpoint forwarder dials over HTTP/3 (QUIC, UDP/443)")
 	PrivateEndpointsH2Server      = String("features-private-endpoints-private-dial-h2-server", "NGROK_OPERATOR__FEATURES__PRIVATE_ENDPOINTS__PRIVATE_DIAL_H2_SERVER", "h2.connect-endpoint.ngrok.com:443", "Private dial server (host:port) the private endpoint forwarder dials over HTTP/2 (TLS, TCP/443)")
 	PrivateEndpointsDialProtocol  = String("features-private-endpoints-private-dial-protocol", "NGROK_OPERATOR__FEATURES__PRIVATE_ENDPOINTS__PRIVATE_DIAL_PROTOCOL", "auto", "Private dial transport: auto races QUIC against HTTP/2 and keeps the first to connect; quic or h2 uses only that one")
-	BindingsIngressEndpoint       = String("features-bindings-ingress-endpoint", "NGROK_OPERATOR__FEATURES__BINDINGS__INGRESS_ENDPOINT", "kubernetes-binding-ingress.ngrok.io:443", "The endpoint the bindings forwarder connects to")
 	DefaultDomainReclaimPolicy    = String("features-domains-default-reclaim-policy", "NGROK_OPERATOR__FEATURES__DOMAINS__DEFAULT_RECLAIM_POLICY", string(ngrokv1.DomainReclaimPolicyDelete), "The default domain reclaim policy to apply to created domains")
 	DrainPolicy                   = String("features-cleanup-drain-policy", "NGROK_OPERATOR__FEATURES__CLEANUP__DRAIN_POLICY", string(ngrokv1.DrainPolicyRetain), "Policy for draining resources during uninstall: Delete or Retain")
 	OneClickDemoMode              = Bool("features-one-click-demo-mode-enabled", "NGROK_OPERATOR__FEATURES__ONE_CLICK_DEMO_MODE__ENABLED", false, "Run the operator in one-click-demo mode (Ready, but not running)")
@@ -95,15 +90,6 @@ func String(name, env, def, usage string) func(*pflag.FlagSet, *string) {
 func Bool(name, env string, def bool, usage string) func(*pflag.FlagSet, *bool) {
 	return func(fs *pflag.FlagSet, p *bool) {
 		fs.BoolVar(p, name, def, usage)
-		withEnv(fs, name, env)
-	}
-}
-
-// List defines a list setting, written as a YAML or JSON list. See String.
-func List(name, env string, def []string, usage string) func(*pflag.FlagSet, *[]string) {
-	return func(fs *pflag.FlagSet, p *[]string) {
-		*p = def
-		fs.Var(&yamlValue[[]string]{p, "list"}, name, usage)
 		withEnv(fs, name, env)
 	}
 }

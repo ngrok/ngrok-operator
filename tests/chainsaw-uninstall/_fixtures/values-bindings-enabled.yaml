@@ -1,9 +1,0 @@
-# Values overlay to enable bindings feature
-# Use with: --values ../_fixtures/values-bindings-enabled.yaml
-
-ngrok:
-  features:
-    bindings:
-      enabled: true
-      endpointSelectors:
-        - "true"  # Accept all kubernetes-bound endpoints

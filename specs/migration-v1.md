@@ -24,8 +24,10 @@ The `Ngrok` prefix was redundant once the group is `ngrok.com`. The spec is
 unchanged, so migrating an object is a manifest re-stamp — see
 [Upgrade Path](#upgrade-path).
 
-BoundEndpoint does not move. It stays in `bindings.k8s.ngrok.com/v1alpha1`
-because private dial replaces bindings; see
+BoundEndpoint does not move. The Kubernetes bindings feature that used it was
+removed in 1.0. The CRD stays in `bindings.k8s.ngrok.com/v1alpha1` as an inert
+leftover, and the 1.0 finalizer sweeper strips its finalizers. 1.1 deletes it
+with the other legacy CRDs. See
 [CRD Group Migration](crd-group-migration.md) ("Out of scope").
 
 ## Status Field Changes
@@ -128,7 +130,7 @@ Steps:
 
 | Resource      | Removed field       | Replacement         | Notes |
 |---------------|---------------------|---------------------|-------|
-| BoundEndpoint | `spec.endpointURI`  | `spec.endpointURL`  | `endpointURL` is now required. `endpointURI` was deprecated in favor of `endpointURL` (same format) and the dual-read fallback has been removed. BoundEndpoints are created by the operator's poller, which has written `endpointURL` since the rename, so user action is only needed for manually created resources. |
+| BoundEndpoint | `spec.endpointURI`  | `spec.endpointURL`  | `endpointURL` is now required. `endpointURI` was deprecated in favor of `endpointURL` (same format) and the dual-read fallback has been removed. BoundEndpoints were created by the operator's poller, which wrote `endpointURL` since the rename, so user action is only needed for manually created resources. |
 | Domain        | `status.region`, `spec.region` | — | Region selection for reserved domains is deprecated in the ngrok API; both fields are removed. |
 | Domain        | `Progressing` condition | —               | Was only set to True in a rare certificate-provisioning error path and never reset to False. Use the `Ready`, `CertificateReady`, and `DNSConfigured` conditions instead. |
 | IPPolicy      | `status.rules`      | `spec.rules`        | Never populated by the controller; rule state is reflected by the `IPPolicyRulesConfigured` condition. |
