@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -9,6 +10,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
@@ -83,5 +85,46 @@ var _ = Describe("AgentEndpoint with several agent replicas", func() {
 		_, err = other.Reconcile(ctx, ctrl.Request{NamespacedName: key})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(otherDriver.DeleteCalls).To(ContainElement(agent.DeleteCall{Name: tunnel}))
+	})
+
+	It("keeps the tunnel when only its cache has lost the object", func(ctx SpecContext) {
+		namespace := "replicas-" + RandomString(8)
+		Expect(k8sClient.Create(ctx, &corev1.Namespace{Name: namespace})).To(Succeed())
+		DeferCleanup(func(ctx SpecContext) {
+			Expect(k8sClient.Delete(ctx, &corev1.Namespace{Name: namespace})).To(Succeed())
+		})
+
+		aep := &ngrokv1.AgentEndpoint{
+			Name:      name,
+			Namespace: namespace,
+			Spec: ngrokv1.AgentEndpointSpec{
+				URL:      url,
+				Upstream: ngrokv1.EndpointUpstream{URL: "http://svc:80"},
+			},
+		}
+		Expect(k8sClient.Create(ctx, aep)).To(Succeed())
+
+		// A cache that hasn't seen the object yet reports NotFound, but the API
+		// server still has it.
+		apiClient, err := client.NewWithWatch(cfg, client.Options{Scheme: scheme.Scheme})
+		Expect(err).NotTo(HaveOccurred())
+		staleCache := interceptor.NewClient(apiClient, interceptor.Funcs{
+			Get: func(_ context.Context, _ client.WithWatch, key client.ObjectKey, _ client.Object, _ ...client.GetOption) error {
+				return apierrors.NewNotFound(ngrokv1.GroupVersion.WithResource("agentendpoints").GroupResource(), key.Name)
+			},
+		})
+		// Reconcile stops at the NotFound check and never reaches
+		// BaseController, so this reconciler needs no SetupWithManager.
+		driver := agent.NewMockAgentDriver()
+		r := &AgentEndpointReconciler{
+			Client:      staleCache,
+			APIReader:   k8sClient,
+			Log:         logf.Log.WithName("stale-replica"),
+			AgentDriver: driver,
+		}
+
+		_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(aep)})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(driver.DeleteCalls).To(BeEmpty())
 	})
 })

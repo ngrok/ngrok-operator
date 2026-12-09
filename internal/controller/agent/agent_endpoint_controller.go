@@ -42,6 +42,7 @@ import (
 	"github.com/ngrok/ngrok-operator/internal/util"
 	"github.com/ngrok/ngrok-operator/pkg/agent"
 	v1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -92,6 +93,11 @@ func secretIndexKey(namespace string, ref ngrokv1.K8sObjectRef) string {
 type AgentEndpointReconciler struct {
 	client.Client
 
+	// APIReader reads from the API server, bypassing the cache. It is used
+	// only to re-check an AgentEndpoint right before closing its orphaned
+	// tunnel. Defaults to the manager's API reader.
+	APIReader client.Reader
+
 	Log         logr.Logger
 	Scheme      *runtime.Scheme
 	Recorder    events.EventRecorder
@@ -120,6 +126,9 @@ func (r *AgentEndpointReconciler) SetupWithManager(mgr ctrl.Manager) error {
 func (r *AgentEndpointReconciler) SetupWithManagerNamed(mgr ctrl.Manager, controllerName string) error {
 	if r.AgentDriver == nil {
 		return errors.New("AgentDriver is nil")
+	}
+	if r.APIReader == nil {
+		r.APIReader = mgr.GetAPIReader()
 	}
 
 	// Initialize domain manager if not already set
@@ -236,7 +245,26 @@ func (r *AgentEndpointReconciler) SetupWithManagerNamed(mgr ctrl.Manager, contro
 // For more details, check Reconcile and its Result here:
 // - https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.13.1/pkg/reconcile
 func (r *AgentEndpointReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+	if err := r.Client.Get(ctx, req.NamespacedName, new(ngrokv1.AgentEndpoint)); apierrors.IsNotFound(err) {
+		return ctrl.Result{}, r.closeOrphanedTunnel(ctx, req.NamespacedName)
+	}
 	return r.controller.Reconcile(ctx, req, new(ngrokv1.AgentEndpoint))
+}
+
+// closeOrphanedTunnel closes the agent endpoint of an AgentEndpoint that no
+// longer exists. Every agent replica binds every AgentEndpoint, but only the
+// replica that removes the finalizer closes its tunnel in delete; the others
+// get here. The object is re-read from the API server first, since the cache
+// can be older, and the tunnel is kept if it still exists.
+func (r *AgentEndpointReconciler) closeOrphanedTunnel(ctx context.Context, key client.ObjectKey) error {
+	err := r.APIReader.Get(ctx, key, new(ngrokv1.AgentEndpoint))
+	if !apierrors.IsNotFound(err) {
+		if err != nil {
+			return fmt.Errorf("re-reading %s before closing its agent endpoint: %w", key, err)
+		}
+		return nil
+	}
+	return r.AgentDriver.DeleteAgentEndpoint(ctx, fmt.Sprintf("%s/%s", key.Namespace, key.Name))
 }
 
 func (r *AgentEndpointReconciler) update(ctx context.Context, endpoint *ngrokv1.AgentEndpoint) error {
