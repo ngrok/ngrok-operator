@@ -611,17 +611,20 @@ concept during the migration window and let the controller resolve either.
   `ResolveTrafficPolicy` or `TrafficPolicyLookup`. Ingress backend `resource`
   refs and HTTPRoute `ExtensionRef` filters accept only kind `TrafficPolicy`
   in group `ngrok.com`. The old kind and group are rejected with an error
-  that names the new ones, not aliased. The legacy rule blocks in the agent
-  and api-manager roles, the `SA1019` lint exclusion and the `PROJECT` entry
-  are deleted. `EventDeprecatedAPIGroup` stays in `internal/trafficpolicy`
-  because the Domain, AgentEndpoint and CloudEndpoint twin reconcilers still
+  that names the new ones, not aliased. The agent role's legacy rule block,
+  the `SA1019` lint exclusion and the `PROJECT` entry are deleted. The
+  api-manager role keeps its legacy rule for the finalizer
+  sweeper (`internal/legacy`), tagged to drop in 1.1.
+  `EventDeprecatedAPIGroup` stays in `internal/trafficpolicy` because the
+  Domain, IPPolicy, AgentEndpoint and CloudEndpoint twin reconcilers still
   emit it.
 - **CRD removal (1.1, K8SOP-354):** delete
   `api/ngrok/v1alpha1/ngroktrafficpolicy_types.go` and its
   `groupversion_info.go` entries, the generated
   `ngrok.k8s.ngrok.com_ngroktrafficpolicies.yaml` CRD, the
   `ngroktrafficpolicy-{editor,viewer}.yaml` crd-access templates and their
-  entries in `tests/rbac/crd-access_test.yaml`. These are the remaining
+  entries in `tests/rbac/crd-access_test.yaml`, and the api-manager sweeper
+  rule. These are the remaining
   `LEGACY-trafficpolicy-kind` hits after 1.0.
 
 #### Why we don't shortcut the TrafficPolicy kind + group migration
