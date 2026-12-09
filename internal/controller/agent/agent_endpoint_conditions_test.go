@@ -14,9 +14,11 @@ import (
 // Helper function to create a test AgentEndpoint
 func createTestAgentEndpoint(name, namespace string) *ngrokv1.AgentEndpoint {
 	return &ngrokv1.AgentEndpoint{
-		Name:       name,
-		Namespace:  namespace,
-		Generation: 1,
+		ObjectMeta: metav1.ObjectMeta{
+			Name:       name,
+			Namespace:  namespace,
+			Generation: 1,
+		},
 		Status: ngrokv1.AgentEndpointStatus{
 			Conditions: []metav1.Condition{},
 		},
