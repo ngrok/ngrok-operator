@@ -337,6 +337,7 @@ rules:
 # release-namespace-role.yaml.
 
 # LEGACY-trafficpolicy-kind: BEGIN — drop these two rule blocks at cleanup.
+# patch lets internal/legacy strip ngrok finalizers (K8SOP-365).
 - apiGroups:
   - ngrok.k8s.ngrok.com
   resources:
@@ -344,6 +345,7 @@ rules:
   verbs:
   - get
   - list
+  - patch
   - watch
 - apiGroups:
   - ngrok.k8s.ngrok.com

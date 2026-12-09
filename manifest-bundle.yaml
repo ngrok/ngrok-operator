@@ -6,10 +6,10 @@ metadata:
   name: ngrok-operator-agent
   namespace: ngrok-operator
   labels:
-    helm.sh/chart: ngrok-operator-0.24.0
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: controller
@@ -22,10 +22,10 @@ metadata:
   name: ngrok-operator
   namespace: ngrok-operator
   labels:
-    helm.sh/chart: ngrok-operator-0.24.0
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: controller
@@ -4292,6 +4292,7 @@ rules:
 # release-namespace-role.yaml.
 
 # LEGACY-trafficpolicy-kind: BEGIN — drop these two rule blocks at cleanup.
+# patch lets internal/legacy strip ngrok finalizers (K8SOP-365).
 - apiGroups:
   - ngrok.k8s.ngrok.com
   resources:
@@ -4299,6 +4300,7 @@ rules:
   verbs:
   - get
   - list
+  - patch
   - watch
 - apiGroups:
   - ngrok.k8s.ngrok.com
@@ -4510,10 +4512,10 @@ metadata:
   name: ngrok-operator-agentendpoint-editor-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
@@ -4564,10 +4566,10 @@ metadata:
   name: ngrok-operator-agentendpoint-viewer-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
@@ -4610,10 +4612,10 @@ metadata:
   name: ngrok-operator-boundendpoint-editor-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
@@ -4644,10 +4646,10 @@ metadata:
   name: ngrok-operator-boundendpoint-viewer-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
@@ -4674,10 +4676,10 @@ metadata:
   name: ngrok-operator-cloudendpoint-editor-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
@@ -4728,10 +4730,10 @@ metadata:
   name: ngrok-operator-cloudendpoint-viewer-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
@@ -4774,10 +4776,10 @@ metadata:
   name: ngrok-operator-domain-editor-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
@@ -4829,10 +4831,10 @@ metadata:
   name: ngrok-operator-domain-viewer-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
@@ -4876,10 +4878,10 @@ metadata:
   name: ngrok-operator-ippolicy-editor-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
@@ -4930,10 +4932,10 @@ metadata:
   name: ngrok-operator-ippolicy-viewer-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
@@ -4976,10 +4978,10 @@ metadata:
   name: ngrok-operator-kubernetesoperator-editor-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
@@ -5030,10 +5032,10 @@ metadata:
   name: ngrok-operator-kubernetesoperator-viewer-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
@@ -5076,10 +5078,10 @@ metadata:
   name: ngrok-operator-ngroktrafficpolicy-editor-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
@@ -5110,10 +5112,10 @@ metadata:
   name: ngrok-operator-ngroktrafficpolicy-viewer-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
@@ -5140,10 +5142,10 @@ metadata:
   name: ngrok-operator-privateendpoint-editor-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
@@ -5174,10 +5176,10 @@ metadata:
   name: ngrok-operator-privateendpoint-viewer-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
@@ -5204,10 +5206,10 @@ metadata:
   name: ngrok-operator-trafficpolicy-editor-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
@@ -5238,10 +5240,10 @@ metadata:
   name: ngrok-operator-trafficpolicy-viewer-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
@@ -5527,10 +5529,10 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   labels:
-    helm.sh/chart: ngrok-operator-0.24.0
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: agent
@@ -5576,7 +5578,7 @@ spec:
       serviceAccountName: ngrok-operator-agent
       containers:
       - name: agent
-        image: docker.io/ngrok/ngrok-operator:0.22.0
+        image: docker.io/ngrok/ngrok-operator:0.23.0
         imagePullPolicy: IfNotPresent
         command:
         - /ngrok-operator
@@ -5633,17 +5635,17 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   labels:
-    helm.sh/chart: ngrok-operator-0.24.0
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: controller
   name: ngrok-operator-manager
   namespace: ngrok-operator
   annotations:
-    checksum/controller-role: 44be246409f47ffa72ac713e736967e8becad16195856f4a2c5caf8ad42e1def
+    checksum/controller-role: 5267911f197f58db667e998825334b10007b02ae91932017dcd66fd98907e72a
     checksum/rbac: 3c010fd2cf6a534cc29d1483b4abeb16710dfc185eded3d7ac57e5c3289e4ea2
 spec:
   replicas: 1
@@ -5658,7 +5660,7 @@ spec:
         prometheus.io/path: /metrics
         prometheus.io/port: '8080'
         prometheus.io/scrape: 'true'
-        checksum/controller-role: 44be246409f47ffa72ac713e736967e8becad16195856f4a2c5caf8ad42e1def
+        checksum/controller-role: 5267911f197f58db667e998825334b10007b02ae91932017dcd66fd98907e72a
         checksum/rbac: 3c010fd2cf6a534cc29d1483b4abeb16710dfc185eded3d7ac57e5c3289e4ea2
         checksum/secret: 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
       labels:
@@ -5684,7 +5686,7 @@ spec:
       serviceAccountName: ngrok-operator
       containers:
       - name: ngrok-operator
-        image: docker.io/ngrok/ngrok-operator:0.22.0
+        image: docker.io/ngrok/ngrok-operator:0.23.0
         imagePullPolicy: IfNotPresent
         command:
         - /ngrok-operator
@@ -5742,10 +5744,10 @@ apiVersion: networking.k8s.io/v1
 kind: IngressClass
 metadata:
   labels:
-    helm.sh/chart: ngrok-operator-0.24.0
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: controller
@@ -5760,10 +5762,10 @@ metadata:
   name: ngrok-operator-cleanup
   namespace: ngrok-operator
   labels:
-    helm.sh/chart: ngrok-operator-0.24.0
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
   annotations:
@@ -5779,10 +5781,10 @@ metadata:
   name: ngrok-operator-cleanup
   namespace: ngrok-operator
   labels:
-    helm.sh/chart: ngrok-operator-0.24.0
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
   annotations:
@@ -5820,10 +5822,10 @@ metadata:
   name: ngrok-operator-cleanup
   namespace: ngrok-operator
   labels:
-    helm.sh/chart: ngrok-operator-0.24.0
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
   annotations:
@@ -5847,10 +5849,10 @@ metadata:
   name: ngrok-operator-cleanup
   namespace: ngrok-operator
   labels:
-    helm.sh/chart: ngrok-operator-0.24.0
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
   annotations:

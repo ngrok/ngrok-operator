@@ -46,7 +46,7 @@ The secret key a component reads its access token from.
 
 Each component reads its own key, so each can be given a token scoped to
 only the permissions it needs. The key holds the component's own token
-when one is set, and the shared credentials.accessToken otherwise.
+when one is set, and the shared ngrok.credentials.accessToken otherwise.
 
 Note that both deployments annotate the same checksum over the whole rendered
 secret, so changing any token restarts every component that holds one.
@@ -205,6 +205,7 @@ log value inherits the shared one.
 */}}
 {{- define "ngrok-operator.componentConfig" -}}
 {{- $component := index .context.Values.components .component -}}
+{{- /* values.schema.json rejects these keys first. This is what is left when schema validation is skipped, and it names where they belong. */ -}}
 {{- range $key := list "ngrok" "features" -}}
 {{- if hasKey $component $key -}}
 {{- fail (printf "components.%s.%s is not supported: ngrok settings apply to every component. Set them under ngrok instead." $.component $key) -}}

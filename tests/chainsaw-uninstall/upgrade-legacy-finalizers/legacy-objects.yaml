@@ -1,0 +1,98 @@
+# K8SOP-365: delete this scenario with internal/legacy in 1.1.
+# One legacy object per kind that 0.25 reconciles, twice: "twin" gets an
+# ngrok.com/v1 twin before the upgrade, "solo" never does.
+# KubernetesOperator and NgrokTrafficPolicy are created by script, since 0.25
+# never adds their finalizer.
+apiVersion: ngrok.k8s.ngrok.com/v1alpha1
+kind: CloudEndpoint
+metadata:
+  name: upgrade-legacy-twin
+spec:
+  url: https://upgrade-legacy-ce-twin.internal
+  description: upgrade-legacy-finalizers
+  # .internal cloud endpoints need a traffic policy (ERR_NGROK_18015).
+  trafficPolicy:
+    inline:
+      on_http_request:
+        - actions:
+            - type: custom-response
+              config:
+                status_code: 200
+                content: ok
+---
+apiVersion: ngrok.k8s.ngrok.com/v1alpha1
+kind: CloudEndpoint
+metadata:
+  name: upgrade-legacy-solo
+spec:
+  url: https://upgrade-legacy-ce-solo.internal
+  description: upgrade-legacy-finalizers
+  # .internal cloud endpoints need a traffic policy (ERR_NGROK_18015).
+  trafficPolicy:
+    inline:
+      on_http_request:
+        - actions:
+            - type: custom-response
+              config:
+                status_code: 200
+                content: ok
+---
+apiVersion: ngrok.k8s.ngrok.com/v1alpha1
+kind: AgentEndpoint
+metadata:
+  name: upgrade-legacy-twin
+spec:
+  url: http://upgrade-legacy-ae-twin.internal
+  bindings:
+    - internal
+  upstream:
+    url: http://localhost:8080
+  description: upgrade-legacy-finalizers
+---
+apiVersion: ngrok.k8s.ngrok.com/v1alpha1
+kind: AgentEndpoint
+metadata:
+  name: upgrade-legacy-solo
+spec:
+  url: http://upgrade-legacy-ae-solo.internal
+  bindings:
+    - internal
+  upstream:
+    url: http://localhost:8080
+  description: upgrade-legacy-finalizers
+---
+apiVersion: ingress.k8s.ngrok.com/v1alpha1
+kind: IPPolicy
+metadata:
+  name: upgrade-legacy-twin
+spec:
+  description: upgrade-legacy-finalizers
+  rules:
+    - cidr: 203.0.113.0/24
+      action: allow
+---
+apiVersion: ingress.k8s.ngrok.com/v1alpha1
+kind: IPPolicy
+metadata:
+  name: upgrade-legacy-solo
+spec:
+  description: upgrade-legacy-finalizers
+  rules:
+    - cidr: 198.51.100.0/24
+      action: allow
+---
+apiVersion: ingress.k8s.ngrok.com/v1alpha1
+kind: Domain
+metadata:
+  name: upgrade-legacy-twin
+spec:
+  domain: (join('', ['k8sop-upgrade-twin', $ngrokDomainSuffix]))
+  description: upgrade-legacy-finalizers
+---
+apiVersion: ingress.k8s.ngrok.com/v1alpha1
+kind: Domain
+metadata:
+  name: upgrade-legacy-solo
+spec:
+  domain: (join('', ['k8sop-upgrade-solo', $ngrokDomainSuffix]))
+  description: upgrade-legacy-finalizers

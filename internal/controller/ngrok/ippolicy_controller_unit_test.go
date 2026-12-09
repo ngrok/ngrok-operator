@@ -235,7 +235,7 @@ func TestIPPolicyPair_OnlyLegacyIsTheWriter(t *testing.T) {
 
 	legacy := get(t, env.kube, &ingressv1alpha1.IPPolicy{})
 	require.NotEmpty(t, legacy.GetID())
-	assert.True(t, util.HasFinalizer(legacy))
+	assert.False(t, util.HasFinalizer(legacy), "legacy objects never get a finalizer (K8SOP-365)")
 	assert.Equal(t, ippolicy.ReasonIPPolicyActive, readyReason(t, legacy))
 	assert.Equal(t, 1, remoteCount(t, policies))
 }

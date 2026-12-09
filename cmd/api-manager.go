@@ -68,6 +68,7 @@ import (
 	servicecontroller "github.com/ngrok/ngrok-operator/internal/controller/service"
 	"github.com/ngrok/ngrok-operator/internal/drain"
 	"github.com/ngrok/ngrok-operator/internal/flags"
+	"github.com/ngrok/ngrok-operator/internal/legacy"
 	"github.com/ngrok/ngrok-operator/internal/ngrokapi"
 	pe "github.com/ngrok/ngrok-operator/internal/privateendpoints"
 	"github.com/ngrok/ngrok-operator/internal/version"
@@ -425,6 +426,17 @@ func runNormalMode(ctx context.Context, opts apiManagerOpts, k8sClient client.Cl
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "KubernetesOperator")
 		os.Exit(1)
+	}
+
+	// Always register the legacy finalizer sweeper. It strips ngrok finalizers
+	// from v1alpha1 objects so 1.1 can delete the legacy CRDs, and skips any
+	// legacy CRD that isn't installed. It runs during drain too: removing
+	// finalizers only helps a drain finish.
+	if err := (&legacy.FinalizerSweeper{
+		Client: mgr.GetClient(),
+		Log:    ctrl.Log.WithName("controllers").WithName("LegacyFinalizerSweeper"),
+	}).SetupWithManager(mgr); err != nil {
+		return fmt.Errorf("unable to create legacy finalizer sweeper: %w", err)
 	}
 
 	// register healthchecks

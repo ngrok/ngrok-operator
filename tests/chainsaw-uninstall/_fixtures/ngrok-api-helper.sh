@@ -9,6 +9,8 @@
 #   ngrok-api-helper.sh endpoint delete-matching <pattern>
 #   ngrok-api-helper.sh k8sop exists <id>
 #   ngrok-api-helper.sh k8sop absent <id>
+#   ngrok-api-helper.sh api exists <path>
+#   ngrok-api-helper.sh api delete <path>
 #
 # Environment:
 #   NGROK_ACCESS_TOKEN - Required for ngrok API access
@@ -224,6 +226,50 @@ k8sop_absent() {
 }
 
 # ============================================================
+# Generic API functions, by path (e.g. /ip_policies/ipp_123)
+# ============================================================
+
+# api_status prints the HTTP status of a GET on path.
+api_status() {
+    local path="${1:?Missing API path argument}"
+    curl -s -o /dev/null -w '%{http_code}' -X GET \
+        -H "Authorization: Bearer ${NGROK_ACCESS_TOKEN}" \
+        -H "Ngrok-Version: 2" \
+        "${NGROK_API_URL}${path}"
+}
+
+api_exists() {
+    local path="${1:?Missing API path argument}"
+    local status
+    status=$(api_status "$path")
+    if [ "$status" = "200" ]; then
+        log_success "$path exists"
+        return 0
+    fi
+    log_error "$path: got HTTP $status, want 200"
+    return 1
+}
+
+# api_delete deletes path. A resource that is already gone counts as deleted.
+api_delete() {
+    local path="${1:?Missing API path argument}"
+    local status
+    status=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE \
+        -H "Authorization: Bearer ${NGROK_ACCESS_TOKEN}" \
+        -H "Ngrok-Version: 2" \
+        "${NGROK_API_URL}${path}")
+    case "$status" in
+        204|404)
+            log_success "$path deleted (HTTP $status)"
+            ;;
+        *)
+            log_error "deleting $path: got HTTP $status"
+            return 1
+            ;;
+    esac
+}
+
+# ============================================================
 # Main command handling
 # ============================================================
 
@@ -254,6 +300,18 @@ case "${1:-help}" in
         esac
         ;;
 
+    api)
+        case "${2:-}" in
+            exists) api_exists "${3:-}" ;;
+            delete) api_delete "${3:-}" ;;
+            *)
+                log_error "Unknown api command: ${2:-}"
+                echo "Usage: $0 api {exists|delete} <path>"
+                exit 1
+                ;;
+        esac
+        ;;
+
     help|--help|-h)
         echo "Usage: $0 <resource> <command> [args]"
         echo ""
@@ -266,6 +324,10 @@ case "${1:-help}" in
         echo "KubernetesOperator commands:"
         echo "  k8sop exists <id>                 Assert KubernetesOperator exists in ngrok API"
         echo "  k8sop absent <id>                 Assert KubernetesOperator is gone from ngrok API"
+        echo ""
+        echo "Generic commands (path such as /ip_policies/<id>):"
+        echo "  api exists <path>                 Assert GET <path> returns 200"
+        echo "  api delete <path>                 Delete <path>; already gone is fine"
         echo ""
         echo "Environment:"
         echo "  NGROK_ACCESS_TOKEN     Required for ngrok API access"

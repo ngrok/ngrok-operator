@@ -77,6 +77,7 @@ SCENARIO ?= delete-policy-bundled-crds
 
 .PHONY: e2e-uninstall
 e2e-uninstall: _helm_setup ## Run uninstall e2e test. Usage: make e2e-uninstall SCENARIO=<scenario> [DEBUG=1]
+	CHAINSAW_NGROK_DOMAIN_SUFFIX=$(CHAINSAW_NGROK_DOMAIN_SUFFIX) \
 	chainsaw test $(UNINSTALL_TEST_DIR)/$(SCENARIO) \
 		--namespace $(UNINSTALL_NAMESPACE) \
 		--cleanup-timeout 2m \
