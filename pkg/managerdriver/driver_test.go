@@ -294,6 +294,44 @@ var _ = Describe("Driver", func() {
 			})
 		})
 
+		Context("When a CloudEndpoint the operator doesn't manage has a generated name", func() {
+			It("Leaves it alone and finishes the sync", func(ctx SpecContext) {
+				// "example" serves three hosts, so none can collapse into an
+				// AgentEndpoint and each host gets a CloudEndpoint.
+				i1 := testutils.NewTestIngressV1WithHosts("test-ingress", "test-namespace", "a.example.com", "b.example.com", "c.example.com")
+				ic1 := testutils.NewTestIngressClass("test-ingress-class", true, true)
+				s := testutils.NewTestServiceV1("example", "test-namespace")
+				obs := []runtime.Object{ic1, i1, s}
+				for _, obj := range obs {
+					Expect(driver.store.Update(obj)).To(Succeed())
+				}
+
+				By("learning the names of the generated CloudEndpoints")
+				probe := fake.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(obs...).Build()
+				Expect(driver.Seed(ctx, probe)).To(Succeed())
+				Expect(driver.Sync(ctx, probe)).To(Succeed())
+				generated := &ngrokv1.CloudEndpointList{}
+				Expect(probe.List(ctx, generated, client.InNamespace("test-namespace"))).To(Succeed())
+				Expect(generated.Items).To(HaveLen(3))
+
+				user := &ngrokv1.CloudEndpoint{
+					Name:      generated.Items[0].Name,
+					Namespace: "test-namespace",
+					Spec:      ngrokv1.CloudEndpointSpec{URL: "https://user.example.com"},
+				}
+				c := fake.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(append(obs, user)...).Build()
+				Expect(driver.Seed(ctx, c)).To(Succeed())
+
+				Expect(driver.Sync(ctx, c)).To(Succeed())
+				got := &ngrokv1.CloudEndpoint{}
+				Expect(c.Get(ctx, client.ObjectKeyFromObject(user), got)).To(Succeed())
+				Expect(got.Spec.URL).To(Equal("https://user.example.com"))
+				all := &ngrokv1.CloudEndpointList{}
+				Expect(c.List(ctx, all, client.InNamespace("test-namespace"))).To(Succeed())
+				Expect(all.Items).To(HaveLen(3), "the other generated CloudEndpoints are still created")
+			})
+		})
+
 		Context("When an AgentEndpoint the operator doesn't manage has the generated name", func() {
 			It("Leaves it alone and finishes the sync", func(ctx SpecContext) {
 				i1 := testutils.NewTestIngressV1("test-ingress", "test-namespace")
