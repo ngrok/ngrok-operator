@@ -4,14 +4,14 @@ description: "Sets up Nix with caching and puts tools in PATH for use in later s
 runs:
   using: "composite"
   steps:
-  - uses: nixbuild/nix-quick-install-action@9f63be77f412a248c9d9a65a4c82cf066cdf8f0c # v35
-  - uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+  - uses: nixbuild/nix-quick-install-action@v35
+  - uses: DeterminateSystems/magic-nix-cache-action@v15
   - name: Install direnv
     shell: bash
     run: |
       DIRENV_VERSION="2.37.1"
       DIRENV_SHA256="1f1b93dd6f38523fde26dfac96151ef9d31a374e3005cd3345fb93555ae0c9b5"
-      curl -sfL "https://github.com/direnv/direnv/releases/download/v${DIRENV_VERSION}/direnv.linux-amd64" -o /tmp/direnv
+      curl -sSfL --retry 5 --retry-all-errors --retry-delay 5 "https://github.com/direnv/direnv/releases/download/v${DIRENV_VERSION}/direnv.linux-amd64" -o /tmp/direnv
       echo "${DIRENV_SHA256}  /tmp/direnv" | sha256sum -c
       chmod +x /tmp/direnv
       mkdir -p "$HOME/.local/bin"

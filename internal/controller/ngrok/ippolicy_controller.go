@@ -180,8 +180,11 @@ func (r *IPPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 			return controller.CtrlResultForErr(err)
 		}
 
-		for _, p := range pair.surviving() {
-			if err := util.RegisterAndSyncFinalizer(ctx, r.Client, p); err != nil {
+		// Only v1 gets a finalizer: legacy objects never get one again, so
+		// 1.1 can delete the legacy CRD (K8SOP-365). internal/legacy strips
+		// the ones earlier releases added.
+		if v1 := pair.survivingV1(); v1 != nil {
+			if err := util.RegisterAndSyncFinalizer(ctx, r.Client, v1); err != nil {
 				return ctrl.Result{}, err
 			}
 		}

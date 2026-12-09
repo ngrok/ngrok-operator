@@ -48,7 +48,6 @@ import (
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	domainpkg "github.com/ngrok/ngrok-operator/internal/domain"
 	trafficpolicypkg "github.com/ngrok/ngrok-operator/internal/trafficpolicy"
-	"github.com/ngrok/ngrok-operator/internal/util"
 )
 
 var _ = Describe("Domain migration to ngrok.com/v1", func() {
@@ -179,7 +178,7 @@ var _ = Describe("Domain migration to ngrok.com/v1", func() {
 			Eventually(func(g Gomega) {
 				got := getLegacy(g)
 				g.Expect(readyOf(g, got.Status.Conditions).Reason).To(Equal(domainpkg.ReasonDomainActive))
-				g.Expect(got.Finalizers).To(ContainElement(util.FinalizerName))
+				g.Expect(got.Finalizers).To(BeEmpty(), "legacy Domains never get a finalizer (K8SOP-365)")
 			}, timeout, interval).Should(Succeed())
 			Expect(reservations()).To(HaveLen(1))
 			Expect(reservations()[0].Description).To(Equal("legacy"))
@@ -211,7 +210,7 @@ var _ = Describe("Domain migration to ngrok.com/v1", func() {
 				g.Expect(ready.Status).To(Equal(metav1.ConditionTrue))
 				g.Expect(ready.Reason).To(Equal(domainpkg.ReasonSupersededByV1))
 				g.Expect(got.Status.CNAMETarget).To(HaveValue(Equal("frozen.example.com")), "other status fields stay frozen")
-				g.Expect(got.Finalizers).To(ContainElement(util.FinalizerName), "the legacy Domain keeps its finalizer until it is deleted")
+				g.Expect(got.Finalizers).To(BeEmpty(), "legacy Domains never get a finalizer (K8SOP-365)")
 			}, timeout, interval).Should(Succeed())
 
 			Expect(reservations()).To(HaveLen(1), "adoption never creates a second reservation")
@@ -269,10 +268,11 @@ var _ = Describe("Domain migration to ngrok.com/v1", func() {
 				g.Expect(getV1(g).Status.ID).To(Equal(legacyID))
 			}, timeout, interval).Should(Succeed())
 
+			// With no finalizer, the legacy Domain disappears without the
+			// controller seeing its delete, so no ngrok call is made.
 			Expect(k8sClient.Delete(ctx, legacy)).To(Succeed())
 			eventuallyGone(&ingressv1alpha1.Domain{})
 
-			eventuallyEvent(legacy, "Normal", EventDomainReservationKept, legacyID)
 			Consistently(func(g Gomega) {
 				g.Expect(reservations()).To(HaveLen(1))
 			}, settle, interval).Should(Succeed())
@@ -306,7 +306,7 @@ var _ = Describe("Domain migration to ngrok.com/v1", func() {
 				got := getLegacy(g)
 				g.Expect(readyOf(g, got.Status.Conditions).Reason).To(Equal(domainpkg.ReasonDomainActive))
 				g.Expect(got.Status.ID).To(Equal(legacyID))
-				g.Expect(got.Finalizers).To(ContainElement(util.FinalizerName))
+				g.Expect(got.Finalizers).To(BeEmpty(), "legacy Domains never get a finalizer (K8SOP-365)")
 				g.Expect(reservations()[0].Description).To(Equal("legacy"), "the legacy Domain writes again")
 			}, timeout, interval).Should(Succeed())
 
@@ -369,8 +369,9 @@ var _ = Describe("Domain migration to ngrok.com/v1", func() {
 
 		// Twins are keyed by namespace/name, never by hostname: v1 is the only
 		// writer and the legacy Domain goes passive. They don't share a
-		// reservation, though, so v1 doesn't adopt the legacy ID, and deleting
-		// the legacy Domain releases its own.
+		// reservation, though, so v1 doesn't adopt the legacy ID. Deleting the
+		// legacy Domain leaves its reservation in place: legacy Domains have no
+		// finalizer, so their deletion makes no ngrok call (K8SOP-365).
 		It("treats a v1 Domain with a different hostname as a twin that shares nothing", func() {
 			otherHostname := fmt.Sprintf("other-%s.ngrok.app", rand.String(8))
 			v1 := newV1()
@@ -394,9 +395,9 @@ var _ = Describe("Domain migration to ngrok.com/v1", func() {
 			Expect(k8sClient.Delete(ctx, legacy)).To(Succeed())
 			eventuallyGone(&ingressv1alpha1.Domain{})
 
-			Eventually(func(g Gomega) {
-				g.Expect(reservations()).To(BeEmpty(), "the v1 twin doesn't hold the legacy reservation")
-			}, timeout, interval).Should(Succeed())
+			Consistently(func(g Gomega) {
+				g.Expect(reservations()).To(HaveLen(1), "deleting a legacy Domain never releases its reservation")
+			}, settle, interval).Should(Succeed())
 			Expect(reservationsFor(otherHostname)).To(HaveLen(1))
 		})
 
@@ -423,7 +424,7 @@ var _ = Describe("Domain migration to ngrok.com/v1", func() {
 	})
 
 	// A legacy Domain created after its v1 twin took over is superseded on
-	// arrival and never gets a finalizer.
+	// arrival. Legacy Domains never get a finalizer (K8SOP-365).
 	It("hands the reservation to a finalizerless legacy twin when the v1 Domain is deleted", func() {
 		v1 := newV1()
 		Expect(k8sClient.Create(ctx, v1)).To(Succeed())
@@ -447,7 +448,7 @@ var _ = Describe("Domain migration to ngrok.com/v1", func() {
 			got := getLegacy(g)
 			g.Expect(got.Status.ID).To(Equal(v1ID), "the legacy Domain picks up the same reservation")
 			g.Expect(readyOf(g, got.Status.Conditions).Reason).To(Equal(domainpkg.ReasonDomainActive))
-			g.Expect(got.Finalizers).To(ContainElement(util.FinalizerName), "the legacy Domain is the writer again")
+			g.Expect(got.Finalizers).To(BeEmpty(), "the legacy Domain is the writer again, still without a finalizer")
 		}, timeout, interval).Should(Succeed())
 		Expect(reservations()).To(HaveLen(1))
 	})

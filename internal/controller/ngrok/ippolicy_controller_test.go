@@ -10,6 +10,7 @@ import (
 	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/ngrok/ngrok-operator/internal/ippolicy"
+	"github.com/ngrok/ngrok-operator/internal/util"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -433,6 +434,10 @@ var _ = Describe("IPPolicy migration", func() {
 
 	It("keeps the remote policy when v1 is applied and legacy deleted back to back", func(ctx SpecContext) {
 		legacy := newLegacy("mig-race", "mig-race")
+		// A legacy object from 0.25 still carries the finalizer that holds it
+		// until v1 adopts its ID. This build no longer adds one, so without it
+		// the delete could land before v1 reads the legacy ID.
+		legacy.Finalizers = []string{util.FinalizerName}
 		Expect(k8sClient.Create(ctx, legacy)).To(Succeed())
 		Eventually(idOf(ctx, legacy), timeout, interval).ShouldNot(BeEmpty())
 		id := idOf(ctx, legacy)(Default)
