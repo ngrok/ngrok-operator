@@ -62,8 +62,9 @@ const (
 	ReasonTrafficPolicyError   = "TrafficPolicyError"
 )
 
-// EventDeprecatedAPIGroup is the event reason the Domain, AgentEndpoint and
-// CloudEndpoint twin reconcilers emit on a deprecated v1alpha1 object. It is
+// EventDeprecatedAPIGroup is the event reason the Domain, IPPolicy,
+// AgentEndpoint and CloudEndpoint twin reconcilers emit on a deprecated
+// v1alpha1 object. It is
 // no longer used for TrafficPolicy; delete it with the last of those kinds'
 // legacy support.
 const EventDeprecatedAPIGroup = "DeprecatedAPIGroup"
