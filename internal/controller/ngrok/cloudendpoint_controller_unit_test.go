@@ -81,6 +81,21 @@ func TestEndpointNeedsUpdate(t *testing.T) {
 			want:   true,
 		},
 		{
+			name: "metadata key order does not matter",
+			endpoint: func() *ngrok.Endpoint {
+				e := baseEndpoint()
+				e.Metadata = `{"b":"2","a":"1"}`
+				return e
+			}(),
+			spec: func() ngrokv1.CloudEndpointSpec {
+				s := baseSpec()
+				s.Metadata = map[string]string{"a": "1", "b": "2"}
+				return s
+			}(),
+			policy: basePolicy,
+			want:   false,
+		},
+		{
 			name:     "update needed when traffic policy changes",
 			endpoint: baseEndpoint(),
 			spec:     baseSpec(),
