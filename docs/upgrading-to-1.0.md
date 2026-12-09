@@ -111,9 +111,10 @@ of resolving them to the migrated policy, and logs an error for each one.
 
 - A rejected Ingress path is not served.
 - A rejected Ingress default backend skips the whole Ingress.
-- A rejected `ExtensionRef` filter is dropped, and **the route keeps serving
-  without that policy**. If the policy enforces authentication or IP
-  restrictions, the route is open until you fix the reference.
+- A rejected `ExtensionRef` filter, on a route rule or on one of its
+  `backendRefs`, is dropped, and **the route keeps serving without that
+  policy**. If the policy enforces authentication or IP restrictions, the
+  route is open until you fix the reference.
 
 Update these references while you are on 0.25, where both forms still work.
 These commands list the ones that still use the old names.
@@ -122,13 +123,15 @@ These commands list the ones that still use the old names.
 kubectl get ingress -A -o json | jq -r '
   .items[] | . as $i
   | [.spec.defaultBackend, (.spec.rules[]?.http.paths[]?.backend)][]
-  | select(.resource != null and (.resource.kind == "NgrokTrafficPolicy" or .resource.apiGroup == "ngrok.k8s.ngrok.com"))
+  | .resource | select(. != null)
+  | select((.kind | ascii_downcase) == "ngroktrafficpolicy" or ((.apiGroup // "") | ascii_downcase) == "ngrok.k8s.ngrok.com")
   | "ingress \($i.metadata.namespace)/\($i.metadata.name)"' | sort -u
 
 kubectl get httproutes -A -o json | jq -r '
   .items[] | . as $r
-  | .spec.rules[]?.filters[]?
-  | select(.type == "ExtensionRef" and (.extensionRef.kind == "NgrokTrafficPolicy" or .extensionRef.group == "ngrok.k8s.ngrok.com"))
+  | .spec.rules[]? | (.filters[]?, .backendRefs[]?.filters[]?)
+  | select(.type == "ExtensionRef") | .extensionRef
+  | select((.kind | ascii_downcase) == "ngroktrafficpolicy" or ((.group // "") | ascii_downcase) == "ngrok.k8s.ngrok.com")
   | "httproute \($r.metadata.namespace)/\($r.metadata.name)"' | sort -u
 ```
 
