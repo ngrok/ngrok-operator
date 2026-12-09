@@ -27,14 +27,6 @@ spec:
           metadata:
             name: sweep
           (status.id != null): true
-    - assert:
-        timeout: 60s
-        resource:
-          apiVersion: ngrok.k8s.ngrok.com/v1alpha1
-          kind: CloudEndpoint
-          metadata:
-            name: sweep
-          (status.id != null): true
     cleanup:
     # Hand the remote resources to v1 twins, delete the legacy objects (no
     # ngrok call), then delete the twins, which deletes the remote resources.
@@ -43,7 +35,7 @@ spec:
         content: |
           rc=0
           kubectl apply -n "$NAMESPACE" -f v1-objects.yaml || rc=1
-          for kind in ippolicies:ingress.k8s.ngrok.com cloudendpoints:ngrok.k8s.ngrok.com; do
+          for kind in ippolicies:ingress.k8s.ngrok.com; do
             res=${kind%%:*}; legacyRes="$res.${kind#*:}"
             want=$(kubectl get "$legacyRes" sweep -n "$NAMESPACE" --ignore-not-found -o jsonpath='{.status.id}') || rc=1
             if [ -n "$want" ]; then
@@ -56,11 +48,7 @@ spec:
                 # The legacy delete below won't remove it, so delete it directly.
                 echo "ERROR: $res.ngrok.com/sweep never adopted $want; deleting it through the ngrok API"
                 rc=1
-                case "$res" in
-                  ippolicies) path=/ip_policies/$want ;;
-                  cloudendpoints) path=/endpoints/$want ;;
-                esac
-                ../../chainsaw-uninstall/_fixtures/ngrok-api-helper.sh api delete "$path" || rc=1
+                ../../chainsaw-uninstall/_fixtures/ngrok-api-helper.sh api delete "/ip_policies/$want" || rc=1
               fi
             fi
             if [ -n "$(kubectl get "$legacyRes" sweep -n "$NAMESPACE" --ignore-not-found -o name)" ]; then
@@ -76,7 +64,7 @@ spec:
     - script:
         timeout: 30s
         content: |
-          for res in ippolicies.ingress.k8s.ngrok.com cloudendpoints.ngrok.k8s.ngrok.com; do
+          for res in ippolicies.ingress.k8s.ngrok.com; do
             f=$(kubectl get "$res" sweep -n "$NAMESPACE" -o jsonpath='{.metadata.finalizers}') || exit 1
             if [ -n "$f" ]; then
               echo "ERROR: $res/sweep has finalizers $f"
@@ -91,7 +79,7 @@ spec:
         timeout: 90s
         content: |
           set -e
-          for res in ippolicies.ingress.k8s.ngrok.com cloudendpoints.ngrok.k8s.ngrok.com; do
+          for res in ippolicies.ingress.k8s.ngrok.com; do
             id=$(kubectl get "$res" sweep -n "$NAMESPACE" -o jsonpath='{.status.id}')
             if [ -z "$id" ]; then
               echo "ERROR: $res/sweep has no status.id"
@@ -119,7 +107,7 @@ spec:
     # Remove the test's own finalizer even when the check fails.
     - script:
         content: |
-          for res in ippolicies.ingress.k8s.ngrok.com cloudendpoints.ngrok.k8s.ngrok.com; do
+          for res in ippolicies.ingress.k8s.ngrok.com; do
             kubectl patch "$res" sweep -n "$NAMESPACE" --type=merge -p '{"metadata":{"finalizers":null}}'
           done
 
@@ -130,7 +118,7 @@ spec:
     - script:
         timeout: 60s
         content: |
-          for kind in ippolicies:ingress.k8s.ngrok.com cloudendpoints:ngrok.k8s.ngrok.com; do
+          for kind in ippolicies:ingress.k8s.ngrok.com; do
             res=${kind%%:*}; legacyRes="$res.${kind#*:}"
             want=$(kubectl get "$legacyRes" sweep -n "$NAMESPACE" -o jsonpath='{.status.id}') || exit 1
             if [ -z "$want" ]; then

@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/ngrok/ngrok-api-go/v9"
-	commonv1alpha1 "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/stretchr/testify/assert"
 )
@@ -26,7 +25,7 @@ func TestEndpointNeedsUpdate(t *testing.T) {
 		return ngrokv1.CloudEndpointSpec{
 			URL:            "https://example.ngrok.app",
 			Description:    "Created by the ngrok-operator",
-			Metadata:       commonv1alpha1.MetadataFromLegacyString(`{"owned-by":"ngrok-operator"}`),
+			Metadata:       map[string]string{"owned-by": "ngrok-operator"},
 			Bindings:       []string{"public"},
 			PoolingEnabled: new(false),
 		}
@@ -75,7 +74,7 @@ func TestEndpointNeedsUpdate(t *testing.T) {
 			endpoint: baseEndpoint(),
 			spec: func() ngrokv1.CloudEndpointSpec {
 				s := baseSpec()
-				s.Metadata = commonv1alpha1.MetadataFromLegacyString(`{"owned-by":"someone-else"}`)
+				s.Metadata = map[string]string{"owned-by": "someone-else"}
 				return s
 			}(),
 			policy: basePolicy,
