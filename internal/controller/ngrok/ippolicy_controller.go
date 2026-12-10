@@ -406,7 +406,7 @@ func (d *IPPolicyDiff) createRule(rule ngrokv1.IPPolicyRule) *ngrok.IPPolicyRule
 		IPPolicyID:  d.policyID,
 		CIDR:        rule.CIDR,
 		Action:      new(rule.Action),
-		Metadata:    commonv1alpha1.MetadataAPIString(rule.Metadata),
+		Metadata:    commonv1alpha1.MetadataAPIString(commonv1alpha1.MetadataFromMap(rule.Metadata)),
 		Description: rule.Description,
 	}
 }
@@ -414,14 +414,14 @@ func (d *IPPolicyDiff) createRule(rule ngrokv1.IPPolicyRule) *ngrok.IPPolicyRule
 func (d *IPPolicyDiff) addUpdateIfNeeded(rule ngrokv1.IPPolicyRule, remoteRule *ngrok.IPPolicyRule) {
 	updatedNeeded := rule.CIDR == remoteRule.CIDR &&
 		rule.Action == remoteRule.Action &&
-		(commonv1alpha1.MetadataAPIString(rule.Metadata) != remoteRule.Metadata || rule.Description != remoteRule.Description)
+		(commonv1alpha1.MetadataAPIString(commonv1alpha1.MetadataFromMap(rule.Metadata)) != remoteRule.Metadata || rule.Description != remoteRule.Description)
 	if !updatedNeeded {
 		return
 	}
 
 	d.updates = append(d.updates, &ngrok.IPPolicyRuleUpdate{
 		ID:          remoteRule.ID,
-		Metadata:    new(commonv1alpha1.MetadataAPIString(rule.Metadata)),
+		Metadata:    new(commonv1alpha1.MetadataAPIString(commonv1alpha1.MetadataFromMap(rule.Metadata))),
 		Description: new(rule.Description),
 		CIDR:        new(rule.CIDR),
 	})
