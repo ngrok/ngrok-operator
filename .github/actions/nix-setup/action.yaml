@@ -4,7 +4,7 @@ description: "Sets up Nix with caching and puts tools in PATH for use in later s
 runs:
   using: "composite"
   steps:
-  - uses: nixbuild/nix-quick-install-action@v35
+  - uses: nixbuild/nix-quick-install-action@v36
   - uses: DeterminateSystems/magic-nix-cache-action@v15
   - name: Install direnv
     shell: bash
