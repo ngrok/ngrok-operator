@@ -238,7 +238,7 @@ func (r *IPPolicyReconciler) createOrUpdateIPPolicyRules(ctx context.Context, po
 }
 
 func (r *IPPolicyReconciler) getRemotePolicyRules(ctx context.Context, policyID string) ([]*ngrok.IPPolicyRule, error) {
-	iter := r.IPPolicyRulesClient.List(&ngrok.Paging{})
+	iter := r.IPPolicyRulesClient.List(&ngrok.FilteredPaging{})
 	rules := make([]*ngrok.IPPolicyRule, 0)
 
 	for iter.Next(ctx) {
