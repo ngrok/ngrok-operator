@@ -54,7 +54,9 @@
 
 ## Deprecated kind
 
-`ingress.k8s.ngrok.com/v1alpha1` `IPPolicy` is served during the migration window. Its spec has the same fields, except that `metadata` (on the policy and on each rule) also accepts the deprecated JSON-string form. The CRD is marked deprecated, so applying it prints a warning. See [the IPPolicy controller](../controllers/ippolicy.md#migration-from-ingressk8sngrokcom) for how the two kinds share one ngrok IP policy.
+<!-- LEGACY-ippolicy-kind: delete this section in 1.1. -->
+
+`ingress.k8s.ngrok.com/v1alpha1` `IPPolicy` is still served in 1.0 but no longer reconciled; 1.1 removes the CRD. Its spec has the same fields, except that `metadata` (on the policy and on each rule) also accepts the deprecated JSON-string form. The CRD is marked deprecated, so applying it prints a warning. See [Legacy IPPolicies](../controllers/ippolicy.md#legacy-ippolicies).
 
 ## Annotations
 
