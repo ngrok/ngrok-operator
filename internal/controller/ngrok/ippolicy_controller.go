@@ -112,7 +112,7 @@ func (r *IPPolicyReconciler) create(ctx context.Context, policy *ngrokv1.IPPolic
 	})
 	if err != nil {
 		setIPPolicyCreatedCondition(policy, false, ReasonIPPolicyCreationFailed, err.Error())
-		return err
+		return r.controller.ReconcileStatus(ctx, policy, err)
 	}
 
 	policy.Status.ID = remotePolicy.ID
@@ -153,7 +153,7 @@ func (r *IPPolicyReconciler) update(ctx context.Context, policy *ngrokv1.IPPolic
 		})
 		if err != nil {
 			setIPPolicyReadyCondition(policy, false, ReasonIPPolicyCreationFailed, err.Error())
-			return err
+			return r.controller.ReconcileStatus(ctx, policy, err)
 		}
 		r.Recorder.Eventf(policy, nil, v1.EventTypeNormal, "Updated", "Update", fmt.Sprintf("Updated IPPolicy %s", policy.Name))
 	}
