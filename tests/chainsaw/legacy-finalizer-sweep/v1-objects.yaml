@@ -1,16 +1,6 @@
 # The v1 twins adopt the legacy IDs, so deleting them cleans up the remote
 # resources: a legacy object's own delete no longer does (K8SOP-365).
 apiVersion: ngrok.com/v1
-kind: IPPolicy
-metadata:
-  name: sweep
-spec:
-  description: legacy-finalizer-sweep
-  rules:
-    - cidr: 203.0.113.0/24
-      action: allow
----
-apiVersion: ngrok.com/v1
 kind: CloudEndpoint
 metadata:
   name: sweep
