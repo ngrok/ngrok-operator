@@ -5,7 +5,8 @@
 # This script:
 # 1. Uninstalls any existing ngrok helm releases that might conflict
 # 2. Removes ngrok CRDs (after removing finalizers from CRs)
-# 3. Deletes specified test namespaces
+# 3. Deletes endpoints that earlier runs left in the ngrok account
+# 4. Deletes specified test namespaces
 
 set -o pipefail
 
@@ -55,6 +56,13 @@ done
 
 # Wait briefly for CRD deletion to propagate
 sleep 2
+
+echo "=== Deleting endpoints left in the ngrok account by earlier runs ==="
+# The Retain scenarios delete their CloudEndpoints from the ngrok API in their
+# last step, so a run that fails earlier leaves them behind. The next run then
+# can't create a CloudEndpoint with the same URL, and every later run fails
+# the same way. Sweep them here, before anything is installed.
+"$(dirname "$0")/ngrok-api-helper.sh" endpoint delete-matching '^[a-z]+://(uninstall-test-|bound-test-svc[.])' || true
 
 echo "=== Cleaning up resources in test namespaces ==="
 # Don't delete namespaces - chainsaw manages them
