@@ -4,6 +4,7 @@ package podidentity
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -78,5 +79,23 @@ func FromPod(pod *corev1.Pod) Identity {
 		Name:        pod.Name,
 		Namespace:   pod.Namespace,
 		Annotations: anns,
+	}
+}
+
+// Metadata gives id as the private dial metadata keys that ngrok reserves
+// for a pod identity. It always sets every key: the zero Identity sends empty
+// values, which tell ngrok that no Pod matched.
+func (id Identity) Metadata() map[string]string {
+	anns := id.Annotations
+	if anns == nil {
+		anns = map[string]string{}
+	}
+	// A map[string]string always marshals.
+	annsJSON, _ := json.Marshal(anns)
+	return map[string]string{
+		"ngrok.k8s.pod.uid":         id.UID,
+		"ngrok.k8s.pod.name":        id.Name,
+		"ngrok.k8s.pod.namespace":   id.Namespace,
+		"ngrok.k8s.pod.annotations": string(annsJSON),
 	}
 }
