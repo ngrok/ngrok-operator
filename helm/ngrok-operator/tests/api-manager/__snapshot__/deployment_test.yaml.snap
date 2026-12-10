@@ -4,7 +4,7 @@ Should match all-options snapshot:
     kind: Deployment
     metadata:
       annotations:
-        checksum/controller-role: de0d9e8b72fe67a5216a23a3c3eb2ecb1363baa8e68f22599c67fe38556fd9f9
+        checksum/controller-role: 6788f20218d07a817b7b343865c4762c2f391564f950086012b8c47728c2275a
         checksum/rbac: 133c53d32600d926996f00745a08c48b776ffd5eb0a899e65f9bc0326702d9c0
       labels:
         app.kubernetes.io/component: controller
@@ -26,7 +26,7 @@ Should match all-options snapshot:
       template:
         metadata:
           annotations:
-            checksum/controller-role: de0d9e8b72fe67a5216a23a3c3eb2ecb1363baa8e68f22599c67fe38556fd9f9
+            checksum/controller-role: 6788f20218d07a817b7b343865c4762c2f391564f950086012b8c47728c2275a
             checksum/rbac: 133c53d32600d926996f00745a08c48b776ffd5eb0a899e65f9bc0326702d9c0
             checksum/secret: 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
             prometheus.io/path: /metrics
@@ -385,27 +385,10 @@ Should match all-options snapshot:
         resources:
           - ippolicies
         verbs:
-          - delete
           - get
           - list
           - patch
-          - update
           - watch
-      - apiGroups:
-          - ingress.k8s.ngrok.com
-        resources:
-          - ippolicies/finalizers
-        verbs:
-          - patch
-          - update
-      - apiGroups:
-          - ingress.k8s.ngrok.com
-        resources:
-          - ippolicies/status
-        verbs:
-          - get
-          - patch
-          - update
       - apiGroups:
           - ngrok.k8s.ngrok.com
         resources:
@@ -647,7 +630,7 @@ Should match default snapshot:
     kind: Deployment
     metadata:
       annotations:
-        checksum/controller-role: de0d9e8b72fe67a5216a23a3c3eb2ecb1363baa8e68f22599c67fe38556fd9f9
+        checksum/controller-role: 6788f20218d07a817b7b343865c4762c2f391564f950086012b8c47728c2275a
         checksum/rbac: 133c53d32600d926996f00745a08c48b776ffd5eb0a899e65f9bc0326702d9c0
       labels:
         app.kubernetes.io/component: controller
@@ -669,7 +652,7 @@ Should match default snapshot:
       template:
         metadata:
           annotations:
-            checksum/controller-role: de0d9e8b72fe67a5216a23a3c3eb2ecb1363baa8e68f22599c67fe38556fd9f9
+            checksum/controller-role: 6788f20218d07a817b7b343865c4762c2f391564f950086012b8c47728c2275a
             checksum/rbac: 133c53d32600d926996f00745a08c48b776ffd5eb0a899e65f9bc0326702d9c0
             checksum/secret: 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
             prometheus.io/path: /metrics
@@ -1015,27 +998,10 @@ Should match default snapshot:
         resources:
           - ippolicies
         verbs:
-          - delete
           - get
           - list
           - patch
-          - update
           - watch
-      - apiGroups:
-          - ingress.k8s.ngrok.com
-        resources:
-          - ippolicies/finalizers
-        verbs:
-          - patch
-          - update
-      - apiGroups:
-          - ingress.k8s.ngrok.com
-        resources:
-          - ippolicies/status
-        verbs:
-          - get
-          - patch
-          - update
       - apiGroups:
           - ngrok.k8s.ngrok.com
         resources:
