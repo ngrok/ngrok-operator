@@ -480,7 +480,9 @@ func loadManager(k8sConfig *rest.Config, opts apiManagerOpts) (manager.Manager, 
 }
 
 // legacyKubernetesOperatorMetadata keys the cache entry for the legacy
-// KubernetesOperator by GVK, so cmd doesn't import the v1alpha1 package.
+// KubernetesOperator by GVK, so no code outside api/ names the legacy Go type.
+// The cache keys ByObject entries by GVK, so this pins the finalizer sweeper's
+// metadata watch exactly as the typed object would.
 // LEGACY-kubernetesoperator-kind: drop with the legacy CRD in 1.1.
 func legacyKubernetesOperatorMetadata() *metav1.PartialObjectMetadata {
 	obj := &metav1.PartialObjectMetadata{}

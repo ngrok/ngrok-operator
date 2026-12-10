@@ -4,8 +4,9 @@
 
 Moved from `ngrok.k8s.ngrok.com/v1alpha1` in 0.25. The operator writes only the
 `ngrok.com/v1` kind. Since 1.0 it ignores a legacy object left by an earlier
-release, apart from stripping its finalizer, and 1.1 removes the legacy CRD. See `specs/crd-group-migration.md` and
-`docs/developer-guide/passivity-shims.md` (`LEGACY-kubernetesoperator-kind`).
+release, apart from stripping its finalizer, and 1.1 removes the legacy CRD.
+See `specs/crd-group-migration.md` and `docs/developer-guide/passivity-shims.md`
+(`LEGACY-kubernetesoperator-kind`).
 
 | Property    | Value                    |
 |-------------|--------------------------|
