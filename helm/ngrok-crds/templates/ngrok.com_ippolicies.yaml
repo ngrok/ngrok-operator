@@ -4,7 +4,6 @@ kind: CustomResourceDefinition
 metadata:
   annotations:
     controller-gen.kubebuilder.io/version: v0.23.0
-    helm.sh/resource-policy: keep
   name: ippolicies.ngrok.com
 spec:
   group: ngrok.com
@@ -43,20 +42,7 @@ spec:
     name: v1
     schema:
       openAPIV3Schema:
-        description: |-
-          IPPolicy is the Schema for the ippolicies API in the canonical ngrok.com/v1
-          group. It replaces the deprecated ingress.k8s.ngrok.com/v1alpha1 IPPolicy.
-
-          LEGACY-ippolicy-kind: this is the canonical half of a dual-CRD passive
-          migration, following the same pattern used for
-          ngrok.com/v1 TrafficPolicy (see docs/developer-guide/passivity-shims.md
-          §"Per-shim catalog: TrafficPolicy CRD kind + group rename"). The deprecated
-          ingress.k8s.ngrok.com/v1alpha1 IPPolicy stays fully operable and readable
-          for the whole migration window; nothing about it changes here beyond
-          documentation and the addition of the shared ippolicy.IPPolicyResource
-          accessors. Everything that reconciles, resolves, or watches an IPPolicy
-          should be written against internal/ippolicy.IPPolicyResource so it serves
-          both kinds from one implementation, rather than duplicating logic per kind.
+        description: IPPolicy is the Schema for the ippolicies API.
         properties:
           apiVersion:
             description: |-
@@ -76,12 +62,7 @@ spec:
           metadata:
             type: object
           spec:
-            description: |-
-              IPPolicySpec defines the desired state of IPPolicy.
-
-              The spec is compatible with the deprecated
-              ingress.k8s.ngrok.com/v1alpha1 IPPolicySpec, except that spec and rule
-              metadata are typed maps rather than schemaless values.
+            description: IPPolicySpec defines the desired state of IPPolicy.
             properties:
               description:
                 default: Created by ngrok-operator
@@ -101,9 +82,7 @@ spec:
               rules:
                 description: Rules is a list of rules that belong to the policy
                 items:
-                  description: |-
-                    IPPolicyRule mirrors ingress.k8s.ngrok.com/v1alpha1 IPPolicyRule field for
-                    field, except that Metadata is a typed map rather than a schemaless value.
+                  description: IPPolicyRule is one allow or deny rule of an IPPolicy.
                   properties:
                     action:
                       enum:

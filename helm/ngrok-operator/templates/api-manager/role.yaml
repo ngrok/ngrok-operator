@@ -222,34 +222,18 @@ rules:
   - list
   - patch
   - watch
-# LEGACY-ippolicy-kind: BEGIN — drop these three rule blocks at cleanup.
+# Legacy IPPolicies are no longer reconciled. The legacy finalizer sweeper
+# (internal/legacy, K8SOP-365) still strips ngrok finalizers from them.
+# LEGACY-ippolicy-kind: drop with the legacy CRD in 1.1.
 - apiGroups:
   - ingress.k8s.ngrok.com
   resources:
   - ippolicies
   verbs:
-  - delete
   - get
   - list
   - patch
-  - update
   - watch
-- apiGroups:
-  - ingress.k8s.ngrok.com
-  resources:
-  - ippolicies/finalizers
-  verbs:
-  - patch
-  - update
-- apiGroups:
-  - ingress.k8s.ngrok.com
-  resources:
-  - ippolicies/status
-  verbs:
-  - get
-  - patch
-  - update
-# LEGACY-ippolicy-kind: END
 # --- bindings.k8s.ngrok.com ---
 # BoundEndpoint rules require a ClusterRole (the binding poller reconciles
 # BoundEndpoints and creates Services in any namespace, independent of
@@ -390,9 +374,8 @@ rules:
   - get
   - patch
   - update
-# Canonical ngrok.com/v1 IPPolicy rules. Same verbs as the legacy
-# ingress.k8s.ngrok.com ippolicies blocks above: the api-manager owns these
-# objects' finalizers and status, and manages the remote policy they describe.
+# ngrok.com/v1 IPPolicy rules: the api-manager owns these objects'
+# finalizers and status, and manages the remote policy they describe.
 - apiGroups:
   - ngrok.com
   resources:

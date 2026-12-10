@@ -50,8 +50,8 @@ var Kinds = []schema.GroupVersionKind{
 	ngrokLegacyGV.WithKind("CloudEndpoint"),
 	ngrokLegacyGV.WithKind("KubernetesOperator"),
 	ngrokLegacyGV.WithKind("NgrokTrafficPolicy"),
-	ingressLegacyGV.WithKind("Domain"), // LEGACY-domain-kind: drop in 1.1.
-	ingressLegacyGV.WithKind("IPPolicy"),
+	ingressLegacyGV.WithKind("Domain"),   // LEGACY-domain-kind: drop in 1.1.
+	ingressLegacyGV.WithKind("IPPolicy"), // LEGACY-ippolicy-kind: drop in 1.1.
 }
 
 // The sweeper only watches metadata and patches metadata.finalizers. It reads
