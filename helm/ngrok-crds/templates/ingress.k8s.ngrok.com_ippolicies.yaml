@@ -38,24 +38,21 @@ spec:
       priority: 1
       type: string
     deprecated: true
-    deprecationWarning: ingress.k8s.ngrok.com/v1alpha1 IPPolicy is deprecated; use
-      ngrok.com/v1 IPPolicy instead. Re-stamp the manifest's apiVersion and apply
-      it, wait for the new object to be Ready, then delete this one. The IP policy
-      keeps its ID.
+    deprecationWarning: 'ingress.k8s.ngrok.com/v1alpha1 IPPolicy is deprecated and
+      1.0 no longer reconciles it; use ngrok.com/v1 IPPolicy instead. Migrate on 0.25
+      before upgrading to 1.0: a v1 IPPolicy first created on 1.0 gets a new IP policy
+      ID.'
     name: v1alpha1
     schema:
       openAPIV3Schema:
         description: |-
           IPPolicy is the Schema for the ippolicies API.
 
-          Deprecated: superseded by the canonical ngrok.com/v1 IPPolicy. This kind
-          stays fully operable and readable for the whole migration window — see
-          docs/developer-guide/passivity-shims.md §"Per-shim catalog: TrafficPolicy
-          CRD kind + group rename" for the pattern this follows
-          (LEGACY-ippolicy-kind). Everything that reconciles, resolves, or watches an
-          IPPolicy should be written against internal/ippolicy.IPPolicyResource so it
-          serves both kinds from one implementation, rather than duplicating logic
-          per kind.
+          Deprecated: use the canonical ngrok.com/v1 IPPolicy. Since 1.0 this kind is
+          still served but no longer reconciled; see
+          docs/developer-guide/passivity-shims.md.
+
+          LEGACY-ippolicy-kind: 1.1 removes this type and its CRD.
         properties:
           apiVersion:
             description: |-
