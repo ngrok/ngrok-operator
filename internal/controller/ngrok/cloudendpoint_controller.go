@@ -46,7 +46,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/cloudendpoint"
@@ -145,7 +144,6 @@ func (r *CloudEndpointReconciler) SetupWithManager(mgr ctrl.Manager) error {
 
 		opts := []domainpkg.ManagerOption{
 			domainpkg.WithControllerLabels(r.ControllerLabels),
-			domainpkg.WithAPIReader(mgr.GetAPIReader()),
 		}
 
 		if r.DefaultDomainReclaimPolicy != nil {
@@ -211,11 +209,6 @@ func (r *CloudEndpointReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		).
 		Watches(
 			&ngrokv1.Domain{},
-			r.enqueueFor(r.findCloudEndpointsForDomain),
-		).
-		// LEGACY-domain-kind: delete this Watches call at cleanup.
-		Watches(
-			&ingressv1alpha1.Domain{},
 			r.enqueueFor(r.findCloudEndpointsForDomain),
 		).
 		Complete(r)
@@ -738,8 +731,9 @@ func (r *CloudEndpointReconciler) findCloudEndpointForTrafficPolicy(ctx context.
 }
 
 // findCloudEndpointsForDomain searches for any CloudEndpoint CRs that reference a particular Domain
-func (r *CloudEndpointReconciler) findCloudEndpointsForDomain(ctx context.Context, domain client.Object) []ctrl.Request {
-	if _, ok := domainpkg.HostnameOf(domain); !ok {
+func (r *CloudEndpointReconciler) findCloudEndpointsForDomain(ctx context.Context, o client.Object) []ctrl.Request {
+	domain, ok := o.(*ngrokv1.Domain)
+	if !ok {
 		return nil
 	}
 

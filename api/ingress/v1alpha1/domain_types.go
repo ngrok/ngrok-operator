@@ -185,6 +185,9 @@ type DomainStatusProvisioningJob struct {
 	RetriesAt *metav1.Time `json:"retriesAt,omitempty"`
 }
 
+// LEGACY-domain-kind: delete this type, DomainList and their specs in 1.1,
+// together with the legacy CRD.
+
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
 // +kubebuilder:deprecatedversion:warning="ingress.k8s.ngrok.com/v1alpha1 Domain is deprecated; use ngrok.com/v1 Domain instead. Re-stamp the manifest's apiVersion (spec.metadata must be a map, not a JSON string), apply it, wait for the new object to be Ready, then delete the old object."
@@ -200,8 +203,8 @@ type DomainStatusProvisioningJob struct {
 
 // Domain is the Schema for the domains API
 //
-// Deprecated: use the canonical ngrok.com/v1 Domain. This kind is still
-// served and reconciled for one migration release; see
+// Deprecated: use the canonical ngrok.com/v1 Domain. Since 1.0 this kind is
+// still served but no longer reconciled; see
 // docs/developer-guide/passivity-shims.md.
 type Domain struct {
 	metav1.TypeMeta   `json:",inline"`
@@ -228,7 +231,7 @@ type DomainList struct {
 // HyphenatedDomainNameFromURL returns the Kubernetes object name for the
 // Domain the operator creates for a hostname.
 //
-// LEGACY-domain-kind: delete at cleanup; use ngrokv1.HyphenatedDomainNameFromURL.
+// LEGACY-domain-kind: delete in 1.1; use ngrokv1.HyphenatedDomainNameFromURL.
 func HyphenatedDomainNameFromURL(domain string) string {
 	return ngrokv1.HyphenatedDomainNameFromURL(domain)
 }

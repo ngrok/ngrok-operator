@@ -923,7 +923,7 @@ var _ = Describe("DomainReconciler", func() {
 					g.Expect(readyCondition.Reason).To(Equal(domainpkg.ReasonCoveredByWildcardDomain))
 					g.Expect(readyCondition.Message).To(ContainSubstring(wildcard))
 
-					g.Expect(domainpkg.IsReady(domainpkg.FromV1(found))).To(BeTrue())
+					g.Expect(domainpkg.IsReady(found)).To(BeTrue())
 				}, timeout, interval).Should(Succeed())
 
 				// The whole point: still only the wildcard is reserved.
@@ -1136,7 +1136,7 @@ var _ = Describe("DomainReconciler", func() {
 					g.Expect(found.Status.CNAMETarget).To(BeNil(),
 						"the wildcard's CNAME target must not outlive its coverage")
 					g.Expect(found.Status.ID).To(BeEmpty())
-					g.Expect(domainpkg.IsReady(domainpkg.FromV1(found))).To(BeFalse())
+					g.Expect(domainpkg.IsReady(found)).To(BeFalse())
 				}, timeout, interval).Should(Succeed())
 			})
 		})

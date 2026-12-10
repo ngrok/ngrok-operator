@@ -50,7 +50,7 @@ var Kinds = []schema.GroupVersionKind{
 	ngrokLegacyGV.WithKind("CloudEndpoint"),
 	ngrokLegacyGV.WithKind("KubernetesOperator"),
 	ngrokLegacyGV.WithKind("NgrokTrafficPolicy"),
-	ingressLegacyGV.WithKind("Domain"),
+	ingressLegacyGV.WithKind("Domain"), // LEGACY-domain-kind: drop in 1.1.
 	ingressLegacyGV.WithKind("IPPolicy"),
 }
 

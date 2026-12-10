@@ -59,7 +59,7 @@ func TestUpdateDomainConditions_CreationError(t *testing.T) {
 	domain := createTestDomain("test-domain", "test.example.com", "rd_123")
 	createErr := errors.New("domain creation failed")
 
-	UpdateConditions(FromV1(domain), nil, createErr)
+	UpdateConditions(domain, nil, createErr)
 
 	// All conditions should be false with creation failed reason
 	readyCondition := meta.FindStatusCondition(domain.Status.Conditions, ConditionReady)
@@ -86,7 +86,7 @@ func TestUpdateDomainConditions_CreationError(t *testing.T) {
 func TestUpdateDomainConditions_NoID(t *testing.T) {
 	domain := createTestDomain("test-domain", "test.example.com", "")
 
-	UpdateConditions(FromV1(domain), nil, nil)
+	UpdateConditions(domain, nil, nil)
 
 	// All conditions should be false with invalid reason
 	readyCondition := meta.FindStatusCondition(domain.Status.Conditions, ConditionReady)
@@ -103,7 +103,7 @@ func TestUpdateDomainConditions_NgrokManagedDomain(t *testing.T) {
 		// No CertificateManagementPolicy = ngrok managed
 	}
 
-	UpdateConditions(FromV1(domain), ngrokDomain, nil)
+	UpdateConditions(domain, ngrokDomain, nil)
 
 	// All conditions should be true for ngrok managed domains
 	readyCondition := meta.FindStatusCondition(domain.Status.Conditions, ConditionReady)
@@ -135,7 +135,7 @@ func TestUpdateDomainConditions_CustomDomainWithCertificate(t *testing.T) {
 		CertificateManagementPolicy: &ngrok.ReservedDomainCertPolicy{Authority: "letsencrypt"},
 	}
 
-	UpdateConditions(FromV1(domain), ngrokDomain, nil)
+	UpdateConditions(domain, ngrokDomain, nil)
 
 	// All conditions should be true when certificate is provisioned
 	readyCondition := meta.FindStatusCondition(domain.Status.Conditions, ConditionReady)
@@ -162,7 +162,7 @@ func TestUpdateDomainConditions_CustomDomainProvisioning(t *testing.T) {
 		CertificateManagementPolicy: &ngrok.ReservedDomainCertPolicy{Authority: "letsencrypt"},
 	}
 
-	UpdateConditions(FromV1(domain), ngrokDomain, nil)
+	UpdateConditions(domain, ngrokDomain, nil)
 
 	// Domain should be created but not ready
 	createdCondition := meta.FindStatusCondition(domain.Status.Conditions, ConditionDomainCreated)
@@ -193,7 +193,7 @@ func TestUpdateDomainConditions_CustomDomainWithProvisioningJob(t *testing.T) {
 		CertificateManagementPolicy: &ngrok.ReservedDomainCertPolicy{Authority: "letsencrypt"},
 	}
 
-	UpdateConditions(FromV1(domain), ngrokDomain, nil)
+	UpdateConditions(domain, ngrokDomain, nil)
 
 	// Should include job details in message
 	readyCondition := meta.FindStatusCondition(domain.Status.Conditions, ConditionReady)
@@ -282,7 +282,7 @@ func TestCurrentProvisioningJob(t *testing.T) {
 	}
 }
 
-func TestIsReady(t *testing.T) {
+func TestIsDomainReady(t *testing.T) {
 	tests := []struct {
 		name     string
 		domain   *ngrokv1.Domain
@@ -383,7 +383,7 @@ func TestIsReady(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := IsReady(FromV1(tt.domain))
+			result := IsReady(tt.domain)
 			assert.Equal(t, tt.expected, result)
 		})
 	}
@@ -395,7 +395,7 @@ func TestUpdateDomainConditions_CoveredByWildcard_NgrokManaged(t *testing.T) {
 	// handles DNS and certificates.
 	wildcard := &ngrok.ReservedDomain{ID: "rd_wildcard", Domain: "*.example.ngrok.app"}
 
-	UpdateConditions(FromV1(domain), wildcard, nil)
+	UpdateConditions(domain, wildcard, nil)
 
 	// The empty status.ID must not be mistaken for "could not be reserved".
 	created := meta.FindStatusCondition(domain.Status.Conditions, ConditionDomainCreated)
@@ -410,7 +410,7 @@ func TestUpdateDomainConditions_CoveredByWildcard_NgrokManaged(t *testing.T) {
 	assert.Equal(t, ReasonCoveredByWildcardDomain, ready.Reason)
 	assert.Contains(t, ready.Message, "*.example.ngrok.app")
 
-	assert.True(t, IsReady(FromV1(domain)))
+	assert.True(t, IsReady(domain))
 }
 
 func TestUpdateDomainConditions_CoveredByWildcard_CustomWithCertificate(t *testing.T) {
@@ -422,12 +422,12 @@ func TestUpdateDomainConditions_CoveredByWildcard_CustomWithCertificate(t *testi
 		CertificateManagementPolicy: &ngrok.ReservedDomainCertPolicy{Authority: "letsencrypt"},
 	}
 
-	UpdateConditions(FromV1(domain), wildcard, nil)
+	UpdateConditions(domain, wildcard, nil)
 
 	ready := meta.FindStatusCondition(domain.Status.Conditions, ConditionReady)
 	require.NotNil(t, ready)
 	assert.Equal(t, metav1.ConditionTrue, ready.Status)
-	assert.True(t, IsReady(FromV1(domain)))
+	assert.True(t, IsReady(domain))
 }
 
 // A custom wildcard whose certificate has not provisioned cannot actually serve
@@ -446,7 +446,7 @@ func TestUpdateDomainConditions_CoveredByWildcard_CustomStillProvisioning(t *tes
 		CertificateManagementPolicy: &ngrok.ReservedDomainCertPolicy{Authority: "letsencrypt"},
 	}
 
-	UpdateConditions(FromV1(domain), wildcard, nil)
+	UpdateConditions(domain, wildcard, nil)
 
 	ready := meta.FindStatusCondition(domain.Status.Conditions, ConditionReady)
 	require.NotNil(t, ready)
@@ -454,7 +454,7 @@ func TestUpdateDomainConditions_CoveredByWildcard_CustomStillProvisioning(t *tes
 	assert.Equal(t, ReasonProvisioningError, ready.Reason)
 	assert.Contains(t, ready.Message, "provisioning certificate")
 
-	assert.False(t, IsReady(FromV1(domain)))
+	assert.False(t, IsReady(domain))
 }
 
 // Guards against relaxing the empty-ID check too far: without wildcard
@@ -462,20 +462,20 @@ func TestUpdateDomainConditions_CoveredByWildcard_CustomStillProvisioning(t *tes
 func TestUpdateDomainConditions_EmptyIDWithoutWildcardStillInvalid(t *testing.T) {
 	domain := createTestDomain("test-domain", "a.example.com", "")
 
-	UpdateConditions(FromV1(domain), nil, nil)
+	UpdateConditions(domain, nil, nil)
 
 	ready := meta.FindStatusCondition(domain.Status.Conditions, ConditionReady)
 	require.NotNil(t, ready)
 	assert.Equal(t, metav1.ConditionFalse, ready.Status)
 	assert.Equal(t, ReasonDomainInvalid, ready.Reason)
-	assert.False(t, IsReady(FromV1(domain)))
+	assert.False(t, IsReady(domain))
 }
 
 // Creation errors keep precedence over wildcard coverage.
 func TestUpdateDomainConditions_CreateErrorWinsOverWildcard(t *testing.T) {
 	domain := createTestDomainCoveredByWildcard("test-domain", "a.custom.xyz", "*.custom.xyz")
 
-	UpdateConditions(FromV1(domain), nil, errors.New("boom"))
+	UpdateConditions(domain, nil, errors.New("boom"))
 
 	ready := meta.FindStatusCondition(domain.Status.Conditions, ConditionReady)
 	require.NotNil(t, ready)

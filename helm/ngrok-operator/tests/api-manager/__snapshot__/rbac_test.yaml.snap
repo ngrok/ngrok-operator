@@ -206,28 +206,10 @@ should match snapshot in default mode:
         resources:
           - domains
         verbs:
-          - create
-          - delete
           - get
           - list
           - patch
-          - update
           - watch
-      - apiGroups:
-          - ingress.k8s.ngrok.com
-        resources:
-          - domains/finalizers
-        verbs:
-          - patch
-          - update
-      - apiGroups:
-          - ingress.k8s.ngrok.com
-        resources:
-          - domains/status
-        verbs:
-          - get
-          - patch
-          - update
       - apiGroups:
           - ingress.k8s.ngrok.com
         resources:
@@ -719,28 +701,10 @@ should match snapshot in namespaced mode:
         resources:
           - domains
         verbs:
-          - create
-          - delete
           - get
           - list
           - patch
-          - update
           - watch
-      - apiGroups:
-          - ingress.k8s.ngrok.com
-        resources:
-          - domains/finalizers
-        verbs:
-          - patch
-          - update
-      - apiGroups:
-          - ingress.k8s.ngrok.com
-        resources:
-          - domains/status
-        verbs:
-          - get
-          - patch
-          - update
       - apiGroups:
           - ingress.k8s.ngrok.com
         resources:

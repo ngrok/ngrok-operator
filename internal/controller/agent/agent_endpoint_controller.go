@@ -36,7 +36,6 @@ import (
 
 	"github.com/go-logr/logr"
 	common "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/controller"
@@ -241,7 +240,6 @@ func (r *AgentEndpointReconciler) SetupWithManagerNamed(mgr ctrl.Manager, contro
 
 		opts := []domainpkg.ManagerOption{
 			domainpkg.WithControllerLabels(r.ControllerLabels),
-			domainpkg.WithAPIReader(mgr.GetAPIReader()),
 		}
 
 		if r.DefaultDomainReclaimPolicy != nil {
@@ -312,11 +310,6 @@ func (r *AgentEndpointReconciler) SetupWithManagerNamed(mgr ctrl.Manager, contro
 		).
 		Watches(
 			&ngrokv1.Domain{},
-			r.enqueueFor(r.findAgentEndpointsForDomain),
-		).
-		// LEGACY-domain-kind: delete this Watches call at cleanup.
-		Watches(
-			&ingressv1alpha1.Domain{},
 			r.enqueueFor(r.findAgentEndpointsForDomain),
 		).
 		Complete(r)
@@ -732,12 +725,14 @@ func (r *AgentEndpointReconciler) findAgentEndpointForSecret(ctx context.Context
 }
 
 // findAgentEndpointsForDomain searches for any AgentEndpoint CRs that reference a particular Domain
-func (r *AgentEndpointReconciler) findAgentEndpointsForDomain(ctx context.Context, domain client.Object) []ctrl.Request {
-	// Get the domain name from the Domain CR
-	domainName, ok := domainpkg.HostnameOf(domain)
+func (r *AgentEndpointReconciler) findAgentEndpointsForDomain(ctx context.Context, o client.Object) []ctrl.Request {
+	domain, ok := o.(*ngrokv1.Domain)
 	if !ok {
 		return nil
 	}
+
+	// Get the domain name from the Domain CR
+	domainName := domain.Spec.Domain
 
 	endpoints, err := r.listAgentEndpoints(ctx, client.InNamespace(domain.GetNamespace()))
 	if err != nil {

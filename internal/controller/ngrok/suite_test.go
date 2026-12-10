@@ -210,7 +210,6 @@ var _ = BeforeSuite(func() {
 	domainClient = nmockapi.NewDomainClient()
 	err = (&DomainReconciler{
 		Client:        domainManager.GetClient(),
-		APIReader:     domainManager.GetAPIReader(),
 		Log:           logf.Log.WithName("controllers").WithName("Domain"),
 		Recorder:      domainManager.GetEventRecorder("domain-controller"),
 		Scheme:        domainManager.GetScheme(),
