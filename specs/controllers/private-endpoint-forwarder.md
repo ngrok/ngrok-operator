@@ -51,7 +51,16 @@ There is no idle timeout: a silent but live peer can hold a connection open.
 
 ## Pod Identity
 
-Before it dials, the forwarder finds the Pod whose `status.podIP` is the connection's source IP, and sends that Pod's identity on the dial (`privatedial.WithPodIdentity`). The lookup is in `internal/podidentity`.
+Before it dials, the forwarder finds the Pod whose `status.podIP` is the connection's source IP, and sends that Pod's identity in the dial metadata (`privatedial.WithMetadata`). The lookup is in `internal/podidentity`.
+
+ngrok reserves metadata keys that start with `ngrok.`. The forwarder always sends all four pod identity keys, and ngrok maps them to the `conn.k8s.pod.*` Traffic Policy variables:
+
+| Key | Value |
+|-----|-------|
+| `ngrok.k8s.pod.uid` | Pod UID |
+| `ngrok.k8s.pod.name` | Pod name |
+| `ngrok.k8s.pod.namespace` | Pod namespace |
+| `ngrok.k8s.pod.annotations` | JSON object of the kept annotations |
 
 The index leaves out Pods whose IP does not name one caller:
 
@@ -61,8 +70,8 @@ The index leaves out Pods whose IP does not name one caller:
 | Pods with the source IP | Identity sent |
 |-------------------------|---------------|
 | One | That Pod's UID, name, namespace, and its annotations with the `ngrok.com/` or `k8s.ngrok.com/` prefix. Other annotations are dropped. |
-| None | An empty identity, and a log line. ngrok then reports that no pod identity was given. |
-| More than one | An empty identity, and a log line. A wrong identity could pass a policy that no identity fails. |
+| None | Empty values, and a log line. ngrok then reports that no pod identity was given. |
+| More than one | Empty values, and a log line. A wrong identity could pass a policy that no identity fails. |
 
 A caller in a host-network Pod gets an empty identity. A policy that does not read `conn.k8s.pod.*` is not affected.
 

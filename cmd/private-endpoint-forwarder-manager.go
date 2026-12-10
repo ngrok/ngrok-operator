@@ -123,12 +123,7 @@ func runPrivateEndpointForwarder(opts privateEndpointForwarderManagerOpts) error
 		DrainTimeout: 5 * time.Second,
 		Log:          log.WithName("forward"),
 		Dial: func(ctx context.Context, address string, id podidentity.Identity) (net.Conn, error) {
-			return dialer.DialContextWithOptions(ctx, "tcp", address, privatedial.WithPodIdentity(privatedial.PodIdentity{
-				UID:         id.UID,
-				Name:        id.Name,
-				Namespace:   id.Namespace,
-				Annotations: id.Annotations,
-			}))
+			return dialer.DialContextWithOptions(ctx, "tcp", address, privatedial.WithMetadata(id.Metadata()))
 		},
 	}
 	defer forwarderReconciler.Close()

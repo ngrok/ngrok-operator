@@ -131,3 +131,37 @@ func TestFromPodKeepsOnlyNgrokAnnotations(t *testing.T) {
 		"k8s.ngrok.com/bar": "old",
 	}, FromPod(p).Annotations)
 }
+
+func TestIdentityMetadata(t *testing.T) {
+	tests := []struct {
+		name string
+		id   Identity
+		want map[string]string
+	}{
+		{
+			name: "pod found",
+			id:   Identity{UID: "6f0c", Name: "client", Namespace: "team-a", Annotations: map[string]string{"k8s.ngrok.com/team": "a"}},
+			want: map[string]string{
+				"ngrok.k8s.pod.uid":         "6f0c",
+				"ngrok.k8s.pod.name":        "client",
+				"ngrok.k8s.pod.namespace":   "team-a",
+				"ngrok.k8s.pod.annotations": `{"k8s.ngrok.com/team":"a"}`,
+			},
+		},
+		{
+			name: "no pod matched",
+			id:   Identity{},
+			want: map[string]string{
+				"ngrok.k8s.pod.uid":         "",
+				"ngrok.k8s.pod.name":        "",
+				"ngrok.k8s.pod.namespace":   "",
+				"ngrok.k8s.pod.annotations": "{}",
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, tt.id.Metadata())
+		})
+	}
+}
