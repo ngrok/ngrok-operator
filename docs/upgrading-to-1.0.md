@@ -261,3 +261,12 @@ creates for its release. A leftover `ngrok.k8s.ngrok.com/v1alpha1`
 KubernetesOperator is ignored apart from losing its finalizer, and the
 uninstall hook no longer deletes it before draining. Nothing to do if you
 upgraded through 0.25 (see [Upgrading to 0.25](upgrading-to-0.25.md)).
+
+## IPPolicy
+
+1.0 reconciles only the `ngrok.com/v1` IPPolicy. A leftover
+`ingress.k8s.ngrok.com/v1alpha1` IPPolicy is ignored apart from losing its
+finalizer: 1.0 neither updates nor deletes its ngrok IP policy. Nothing to do
+if you migrated on 0.25 (see [Upgrading to 0.25](upgrading-to-0.25.md)). A v1
+IPPolicy first created on 1.0 gets a new IP policy ID, so update any
+`restrict-ips` traffic policy that names the old `ipp_...` ID.
