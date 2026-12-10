@@ -20,15 +20,6 @@ resources:
   kind: Domain
   path: github.com/ngrok/ngrok-operator/api/ingress/v1alpha1
   version: v1alpha1
-- api:
-    crdVersion: v1
-    namespaced: true
-  controller: true
-  domain: k8s.ngrok.com
-  group: ingress
-  kind: IPPolicy
-  path: github.com/ngrok/ngrok-operator/api/ingress/v1alpha1
-  version: v1alpha1
 - controller: true
   domain: k8s.ngrok.com
   group: gateway
