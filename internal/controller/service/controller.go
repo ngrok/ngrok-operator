@@ -462,7 +462,6 @@ func (r *ServiceReconciler) buildEndpoints(ctx context.Context, svc *corev1.Serv
 
 	// If an explicit traffic policy is defined on the service, merge it with the existing traffic policy
 	// before adding the forward-internal action.
-	// TODO: We still need to handle legacy traffic policy conversion
 	policy, err := getTrafficPolicyForService(ctx, r.Client, svc)
 	if err != nil {
 		log.Error(err, "Failed to get traffic policy")
