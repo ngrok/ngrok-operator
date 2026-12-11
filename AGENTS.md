@@ -20,7 +20,7 @@ The ngrok-operator is a Kubernetes Operator that reconciles:
 - **[cmd/](cmd/)** contains three operational modes:
   - `api-manager.go` - Manages ngrok resources via ngrok API (CRDs → ngrok API)
   - `agent-manager.go` - Runs ngrok agents in-cluster for tunneling
-  - `bindings-forwarder-manager.go` - Manages service bindings and forwarding
+  - `private-endpoint-forwarder-manager.go` - Forwards in-cluster traffic to ngrok private endpoints over private dial
 
 ## Directory Map
 
@@ -32,7 +32,7 @@ internal/ngrokapi/           # ngrok API client wrappers
 internal/ir/                 # Intermediate representation (K8s → ngrok API)
 internal/store/              # State management and caching
 pkg/managerdriver/           # Manager driver implementations
-pkg/bindingsdriver/          # Bindings driver implementations
+pkg/bindingsdriver/          # Port listener driver used by the private-endpoint forwarder
 cmd/                         # CLI and manager entry points
 config/                      # Kustomize manifests (CRDs, RBAC, etc.)
 helm/ngrok-operator/         # Helm chart
@@ -47,7 +47,8 @@ helm/ngrok-operator/         # Helm chart
 | **ngrok.k8s.ngrok.com/v1alpha1** | KubernetesOperator | [internal/controller/ngrok/](internal/controller/ngrok/) |
 | **ngrok.com/v1** | TrafficPolicy, Domain, IPPolicy, KubernetesOperator, CloudEndpoint (CloudEndpoint with its deprecated `ngrok.k8s.ngrok.com/v1alpha1` twin) | [internal/controller/ngrok/](internal/controller/ngrok/) |
 | **ngrok.com/v1** | AgentEndpoint (with its deprecated `ngrok.k8s.ngrok.com/v1alpha1` twin) | [internal/controller/agent/](internal/controller/agent/) |
-| **bindings.k8s.ngrok.com/v1alpha1** | BindingConfiguration, BoundEndpoint | [internal/controller/bindings/](internal/controller/bindings/) |
+| **ngrok.com/v1** | PrivateEndpoint | [internal/controller/privateendpoints/](internal/controller/privateendpoints/) |
+| **bindings.k8s.ngrok.com/v1alpha1** | BoundEndpoint (inert since 1.0, CRD deleted in 1.1, touched only by the finalizer sweeper) | [internal/legacy/](internal/legacy/) |
 | **gateway.networking.k8s.io/v1** | Gateway, GatewayClass, HTTPRoute, TLSRoute, TCPRoute | [internal/controller/gateway/](internal/controller/gateway/) |
 | **core/v1** | Service | [internal/controller/service/](internal/controller/service/) |
 

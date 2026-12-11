@@ -1,5 +1,6 @@
 // Package legacy holds the operator's remaining access to the deprecated
-// v1alpha1 kinds in ngrok.k8s.ngrok.com and ingress.k8s.ngrok.com.
+// v1alpha1 kinds in ngrok.k8s.ngrok.com, ingress.k8s.ngrok.com and
+// bindings.k8s.ngrok.com.
 //
 // It names those kinds only by GroupVersionKind and reads only their metadata,
 // so it never imports the v1alpha1 Go packages. That lets 1.0 delete those
@@ -34,13 +35,17 @@ const (
 )
 
 var (
-	ngrokLegacyGV   = schema.GroupVersion{Group: "ngrok.k8s.ngrok.com", Version: "v1alpha1"}
-	ingressLegacyGV = schema.GroupVersion{Group: "ingress.k8s.ngrok.com", Version: "v1alpha1"}
+	ngrokLegacyGV    = schema.GroupVersion{Group: "ngrok.k8s.ngrok.com", Version: "v1alpha1"}
+	ingressLegacyGV  = schema.GroupVersion{Group: "ingress.k8s.ngrok.com", Version: "v1alpha1"}
+	bindingsLegacyGV = schema.GroupVersion{Group: "bindings.k8s.ngrok.com", Version: "v1alpha1"}
 )
 
-// Kinds are the legacy kinds that 1.1 deletes. BoundEndpoint and
-// BindingConfiguration (bindings.k8s.ngrok.com) are not here: they have no v1
-// version and stay until bindings is removed.
+// BoundEndpointGVK is listed in Kinds. BoundEndpoints live in the release
+// namespace, so api-manager pins its cache scope there.
+var BoundEndpointGVK = bindingsLegacyGV.WithKind("BoundEndpoint")
+
+// Kinds are the legacy kinds that 1.1 deletes. BoundEndpoint has no v1
+// version: 1.0 removed the bindings feature that reconciled it.
 //
 // Only the legacy kind is listed, not its v1 twin or whether it holds a
 // remote ID. Under the 1.0 migration assumption (decide.go) the sweeper never
@@ -52,6 +57,7 @@ var Kinds = []schema.GroupVersionKind{
 	ngrokLegacyGV.WithKind("NgrokTrafficPolicy"),
 	ingressLegacyGV.WithKind("Domain"), // LEGACY-domain-kind: drop in 1.1.
 	ingressLegacyGV.WithKind("IPPolicy"),
+	BoundEndpointGVK,
 }
 
 // The sweeper only watches metadata and patches metadata.finalizers. It reads

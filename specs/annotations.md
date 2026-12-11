@@ -4,7 +4,7 @@
 
 The ngrok-operator uses annotations under the `ngrok.com/` prefix to configure behavior on Kubernetes resources. This document serves as a central reference. See individual CRD specs in [crds/](crds/) for full details on how each annotation is used.
 
-Other user-supplied ngrok-prefixed key namespaces that are *not* object annotations are specced where they belong: Gateway listener TLS option keys in [features/gateway-api.md](features/gateway-api.md), recognized Service port `appProtocol` field values in [upstream-protocols.md](upstream-protocols.md), and pod annotations forwarded as bindings pod identity in [features/bindings.md](features/bindings.md).
+Other user-supplied ngrok-prefixed key namespaces that are *not* object annotations are specced where they belong: Gateway listener TLS option keys in [features/gateway-api.md](features/gateway-api.md) and recognized Service port `appProtocol` field values in [upstream-protocols.md](upstream-protocols.md).
 
 ## User-Configurable Annotations
 

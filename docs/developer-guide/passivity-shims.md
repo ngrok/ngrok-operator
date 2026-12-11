@@ -82,8 +82,9 @@ object gets re-stamped with the legacy key on next reconcile. Rollback
 from R3 to R2 works because R2 still reads both prefixes.
 
 Used for: operator-written controller labels on `AgentEndpoint` /
-`CloudEndpoint`, the `ngrok.com/computed-url` annotation on Services, and
-the bindings labels on Services owned by `BoundEndpoint`.
+`CloudEndpoint` and the `ngrok.com/computed-url` annotation on Services.
+The bindings labels on Services owned by `BoundEndpoint` also used it until
+1.0 removed bindings.
 
 ## When two releases is enough
 
@@ -95,7 +96,7 @@ following conditions holds:
   in-memory data, internal RPCs, CRD storage-version conversions with a
   webhook. No reconcile churn, no external watchers reading the legacy
   shape. The `endpointURI` → `endpointURL` rename in #779 is close to
-  this: the dual-read lives in `BoundEndpoint.Spec.GetEndpointURL()`, so
+  this: the dual-read lived in `BoundEndpoint.Spec.GetEndpointURL()`, so
   once every stored object has been migrated through the API, the helper
   can collapse without a separate read-side release.
 
@@ -311,7 +312,7 @@ and the precise code touched at each step.
   `BEGIN` / `END` block; see the note on non-contiguous regions under
   [`LEGACY-*` sentinels](#legacy--sentinels).
 
-### Bindings labels on Services owned by BoundEndpoint (operator-written)
+### Bindings labels on Services owned by BoundEndpoint (operator-written, removed in 1.0)
 
 - **R1 — migration release:** `internal/controller/bindings/boundendpoint_controller.go`:
   - `LegacyLabelEndpointURL` declared alongside the existing
@@ -330,6 +331,9 @@ and the precise code touched at each step.
     reconciled yet.
 - **R3 — read-side cleanup:** drop the three `Legacy*` consts and
   the legacy lookup in `boundEndpointLabelsFor`.
+- **Removed in 1.0 (K8SOP-293):** the bindings feature was deleted, and
+  `boundendpoint_controller.go` with it. R2 shipped in 0.25. R3 has nothing
+  left to clean up.
 
 ### Operator finalizer (operator-written, lifecycle-gating)
 
@@ -744,8 +748,9 @@ resource, see the KubernetesOperator section below.
     `PartialObjectMetadata` pinned to the release namespace, and its
     release-namespace Role keeps `get`, `list`, `watch` and `patch` on the
     legacy kind, both for the finalizer sweeper. agent-manager's entry and the
-    agent, bindings-forwarder and cleanup-hook legacy rules are gone, as is
-    the legacy block in `cleanup-hook/job.yaml`.
+    agent and cleanup-hook legacy rules are gone, as is the legacy block in
+    `cleanup-hook/job.yaml`. The bindings-forwarder role went with bindings
+    (K8SOP-293).
   - The v1 CRD lost its `helm.sh/resource-policy: keep` marker. The SA1019
     exclusion in `.golangci.yml` and the legacy `PROJECT` entry are gone.
   - Stay until R3: the legacy Go type and its scheme registration, the
@@ -1227,7 +1232,7 @@ resource, see the KubernetesOperator section below.
   fallback read, the legacy-value log, and the legacy `k8s.ngrok.com/http2`
   map entry.
 
-### Bindings-forwarder pod identity prefix filter (read-side compatibility)
+### Bindings-forwarder pod identity prefix filter (read-side compatibility, removed in 1.0)
 
 - **Pattern:** Two-release, read-side only (removal at 1.0).
 - **R1 (0.24):** `internal/controller/bindings/forwarder_controller.go::podIdentityFromPod`
@@ -1235,6 +1240,9 @@ resource, see the KubernetesOperator section below.
   so upstream traffic-policy expressions that match on annotation key names
   migrate on the pod owner's schedule, not the operator's.
 - **Cleanup (1.0, read-side):** drop the legacy prefix match.
+- **Removed in 1.0 (K8SOP-293):** the bindings feature was deleted, and
+  `forwarder_controller.go` with it. The legacy prefix match went too, so
+  this shim is done.
 
 ## Per-shim catalog: CRD field renames (`LEGACY-FIELD-MIGRATION`)
 

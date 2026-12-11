@@ -170,7 +170,7 @@ type ObservedGenerationSetter interface {
 //
 // This is safe for controllers where BaseController is the sole status writer for
 // the resource (AgentEndpoint, CloudEndpoint, Domain, IPPolicy, etc.). For
-// resources with multiple concurrent status writers (BoundEndpoint, Gateway), the
+// resources with multiple concurrent status writers (Gateway), the
 // callers manage their own retry/conflict logic and should not use this method.
 func (self *BaseController[T]) ReconcileStatus(ctx context.Context, obj T, origErr error) error {
 	log := ctrl.LoggerFrom(ctx).WithValues("originalError", origErr)

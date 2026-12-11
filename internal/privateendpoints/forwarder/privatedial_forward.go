@@ -14,7 +14,7 @@ package forwarder
 //     internal/daemon/dial_session.go) and its TUN path (internal/netstack/tcp.go pipe)
 //   - ngrok-go main's endpointForwarder.join (forwarder.go)
 //   - this operator's old bindings forwarder (joinConnections in
-//     internal/controller/bindings/forwarder_controller.go)
+//     internal/controller/bindings/forwarder_controller.go, removed in 1.0)
 //   - this file
 //
 // None of those are exported, and they differ on the details that matter:

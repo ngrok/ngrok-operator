@@ -120,7 +120,6 @@ type KubernetesOperatorsClient interface {
 	Updater[*ngrok.KubernetesOperatorUpdate, *ngrok.KubernetesOperator]
 	Deletor
 	Lister[*ngrok.KubernetesOperator]
-	GetBoundEndpoints(string, *ngrok.Paging) ngrok.Iter[*ngrok.Endpoint]
 }
 
 func (c *DefaultClientset) KubernetesOperators() KubernetesOperatorsClient {

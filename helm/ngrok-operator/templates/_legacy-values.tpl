@@ -25,7 +25,7 @@ never silently ignored.
   "controllerName" "ngrok.features.ingress.controllerName"
   "watchNamespace" "ngrok.features.ingress.watchNamespace"
   "gateway" "ngrok.features.gateway"
-  "bindings" "ngrok.features.bindings (forwarder pod settings: components.bindingsForwarder)"
+  "bindings" "nothing: Kubernetes bindings was removed in 1.0"
   "defaultDomainReclaimPolicy" "ngrok.features.domains.defaultReclaimPolicy"
   "drainPolicy" "ngrok.features.cleanup.drainPolicy"
   "oneClickDemoMode" "ngrok.features.oneClickDemoMode.enabled"

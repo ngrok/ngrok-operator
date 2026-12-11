@@ -48,13 +48,6 @@ make e2e-clean-uninstall
 | `delete-policy-separate-crds` | Delete | Separate | Empty |
 | `retain-policy-separate-crds` | Retain | Separate | CloudEndpoints only |
 
-### BoundEndpoint (kubernetes bindings)
-
-| Scenario | Policy | ngrok API After Uninstall |
-|----------|--------|---------------------------|
-| `bindings-delete-policy` | Delete | Empty |
-| `bindings-retain-policy` | Retain | CloudEndpoint with binding |
-
 ### Multi-Operator
 
 All use separate CRDs and namespace scoping (`watchNamespace`).

@@ -30,20 +30,6 @@ When disabled, Gateway API resources are not watched regardless of whether CRDs 
 
 See [features/gateway-api.md](../features/gateway-api.md) for behavior details.
 
-## Bindings
-
-| Parameter                                | Description                                           | Default                                   |
-|------------------------------------------|-------------------------------------------------------|-------------------------------------------|
-| `ngrok.features.bindings.enabled`              | Enable the Endpoint Bindings feature                  | `false`                                   |
-| `ngrok.features.bindings.endpointSelectors`    | CEL expressions filtering which endpoints to project  | `["true"]`                                |
-| `ngrok.features.bindings.serviceAnnotations`   | Annotations applied to projected services             | `{}`                                      |
-| `ngrok.features.bindings.serviceLabels`        | Labels applied to projected services                  | `{}`                                      |
-| `ngrok.features.bindings.ingressEndpoint`      | Hostname of the bindings ingress endpoint             | `kubernetes-binding-ingress.ngrok.io:443` |
-
-When `ngrok.features.bindings.enabled` is `true`, the bindings forwarder deployment is created (controlled by `bindingsForwarder`) and the operator starts managing BoundEndpoint resources.
-
-See [features/bindings.md](../features/bindings.md) for behavior details.
-
 ## Private Endpoints
 
 | Parameter                                  | Description                                                        | Default |
@@ -67,7 +53,7 @@ See [features/private-endpoints.md](../features/private-endpoints.md) for behavi
 
 | Parameter                            | Description                                                      | Default |
 |--------------------------------------|------------------------------------------------------------------|---------|
-| `ngrok.features.oneClickDemoMode.enabled`  | Start without credentials and become Ready without reconciling. Also skips rendering the agent, bindings-forwarder and private-endpoint-forwarder | `false` |
+| `ngrok.features.oneClickDemoMode.enabled`  | Start without credentials and become Ready without reconciling. Also skips rendering the agent and private-endpoint-forwarder | `false` |
 
 ## Cleanup
 

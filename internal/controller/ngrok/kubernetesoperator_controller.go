@@ -24,28 +24,17 @@ SOFTWARE.
 package ngrok
 
 import (
-	"bytes"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"fmt"
-	"slices"
-	"time"
 
 	v1 "k8s.io/api/core/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
 	"github.com/go-logr/logr"
@@ -55,22 +44,12 @@ import (
 	"github.com/ngrok/ngrok-operator/internal/controller"
 	"github.com/ngrok/ngrok-operator/internal/drain"
 	"github.com/ngrok/ngrok-operator/internal/ngrokapi"
-	"github.com/ngrok/ngrok-operator/internal/util"
 )
 
 var featureMap = map[string]string{
-	ngrokv1.KubernetesOperatorFeatureBindings: "bindings",
-	ngrokv1.KubernetesOperatorFeatureIngress:  "ingress",
-	ngrokv1.KubernetesOperatorFeatureGateway:  "gateway",
+	ngrokv1.KubernetesOperatorFeatureIngress: "ingress",
+	ngrokv1.KubernetesOperatorFeatureGateway: "gateway",
 }
-
-const (
-	NgrokErrorFailedToCreateCSR = "ERR_NGROK_20006"
-
-	defaultBindingCertRenewalWindow = 30 * 24 * time.Hour
-)
-
-var errBindingsConfiguration = errors.New("bindings feature enabled but spec.binding is not configured")
 
 // KubernetesOperatorReconciler reconciles a KubernetesOperator object
 type KubernetesOperatorReconciler struct {
@@ -93,10 +72,6 @@ type KubernetesOperatorReconciler struct {
 	// - State() for read-only drain checking (passed to other controllers)
 	// - HandleDrain() for executing the drain workflow
 	DrainOrchestrator *drain.Orchestrator
-
-	// BindingCertRenewalWindow controls how far ahead of expiry bindings certificates
-	// are renewed. Defaults to 30 days when unset.
-	BindingCertRenewalWindow time.Duration
 }
 
 // SetupWithManager sets up the controller with the Manager.
@@ -159,15 +134,6 @@ func (r *KubernetesOperatorReconciler) Reconcile(ctx context.Context, req ctrl.R
 		return res, client.IgnoreNotFound(err)
 	}
 
-	renewalRes, err := r.reconcileBindingCertRenewal(ctx, ko, time.Now())
-	if err != nil {
-		return ctrl.Result{}, err
-	}
-
-	if renewalRes.RequeueAfter > 0 {
-		return renewalRes, nil
-	}
-
 	return res, nil
 }
 
@@ -201,36 +167,8 @@ func (r *KubernetesOperatorReconciler) create(ctx context.Context, ko *ngrokv1.K
 		Deployment:      deployment,
 	}
 
-	bindingsEnabled := slices.Contains(ko.Spec.EnabledFeatures, ngrokv1.KubernetesOperatorFeatureBindings)
-	var tlsSecret *v1.Secret
-
-	if bindingsEnabled {
-		if ko.Spec.Binding == nil {
-			return r.updateStatus(ctx, ko, nil, errBindingsConfiguration)
-		}
-
-		tlsSecret, err = r.findOrCreateTLSSecret(ctx, ko)
-		if err != nil {
-			wrappedErr := ngrokapi.NewNgrokError(err, ngrokapi.NgrokOpErrFailedToCreateCSR, "failed to create TLS secret for CSR")
-			return r.updateStatus(ctx, ko, nil, wrappedErr)
-		}
-
-		createParams.Binding = &ngrok.KubernetesOperatorBindingCreate{
-			EndpointSelectors: util.NilIfEmpty(ko.Spec.Binding.EndpointSelectors),
-			CSR:               string(tlsSecret.Data["tls.csr"]),
-		}
-	}
-
 	// Create the KubernetesOperator in the ngrok API
 	k8sOp, err = r.NgrokClientset.KubernetesOperators().Create(ctx, createParams)
-	if err != nil {
-		return r.updateStatus(ctx, ko, nil, err)
-	}
-
-	if bindingsEnabled {
-		err = r.updateTLSSecretCert(ctx, tlsSecret, k8sOp)
-	}
-
 	return r.updateStatus(ctx, ko, k8sOp, err)
 }
 
@@ -306,9 +244,6 @@ func (r *KubernetesOperatorReconciler) updateStatus(ctx context.Context, ko *ngr
 		ko.Status.ID = ngrokKo.ID
 		ko.Status.URI = ngrokKo.URI
 		ko.Status.EnabledFeatures = ngrokKo.EnabledFeatures
-		if ngrokKo.Binding != nil {
-			ko.Status.BindingsIngressEndpoint = ngrokKo.Binding.IngressEndpoint
-		}
 	}
 
 	errReason := ngrokv1.KubernetesOperatorReasonRegistrationFailed
@@ -353,7 +288,7 @@ func (r *KubernetesOperatorReconciler) updateStatus(ctx context.Context, ko *ngr
 		ready = false
 		readyReason = errReason
 		readyMessage = errMessage
-		if existsInNgrokAPI || errors.Is(err, errBindingsConfiguration) {
+		if existsInNgrokAPI {
 			readyReason = ngrokv1.KubernetesOperatorReasonConfigurationFailed
 		}
 	}
@@ -388,25 +323,6 @@ func (r *KubernetesOperatorReconciler) _update(ctx context.Context, ko *ngrokv1.
 		Deployment:      deployment,
 	}
 
-	bindingsEnabled := slices.Contains(ko.Spec.EnabledFeatures, ngrokv1.KubernetesOperatorFeatureBindings)
-	var tlsSecret *v1.Secret
-
-	if bindingsEnabled {
-		if ko.Spec.Binding == nil {
-			return r.updateStatus(ctx, ko, ngrokKo, errBindingsConfiguration)
-		}
-
-		tlsSecret, err = r.findOrCreateTLSSecret(ctx, ko)
-		if err != nil {
-			return r.updateStatus(ctx, ko, ngrokKo, err)
-		}
-
-		updateParams.Binding = &ngrok.KubernetesOperatorBindingUpdate{
-			EndpointSelectors: util.NilIfEmpty(ko.Spec.Binding.EndpointSelectors),
-			CSR:               new(string(tlsSecret.Data["tls.csr"])),
-		}
-	}
-
 	log.V(1).Info("updating KubernetesOperator in ngrok API", "id", ngrokKo.ID)
 	updatedNgrokKo, err := r.NgrokClientset.KubernetesOperators().Update(ctx, updateParams)
 	if err != nil {
@@ -419,11 +335,7 @@ func (r *KubernetesOperatorReconciler) _update(ctx context.Context, ko *ngrokv1.
 	ngrokKo = updatedNgrokKo
 
 	log.V(1).Info("successfully updated KubernetesOperator in ngrok API", "id", ngrokKo.ID)
-
-	if bindingsEnabled {
-		err = r.updateTLSSecretCert(ctx, tlsSecret, ngrokKo)
-	}
-	return r.updateStatus(ctx, ko, ngrokKo, err)
+	return r.updateStatus(ctx, ko, ngrokKo, nil)
 }
 
 // fuzzy match against the ngrok API to find an existing KubernetesOperator
@@ -488,147 +400,6 @@ func calculateFeaturesEnabled(ko *ngrokv1.KubernetesOperator) []string {
 	return features
 }
 
-func (r *KubernetesOperatorReconciler) findOrCreateTLSSecret(ctx context.Context, ko *ngrokv1.KubernetesOperator) (secret *v1.Secret, err error) {
-	secret = &v1.Secret{}
-	err = r.Client.Get(ctx, client.ObjectKey{Namespace: ko.GetNamespace(), Name: ko.Spec.Binding.TlsSecretName}, secret)
-	switch {
-	case err == nil:
-		// Found — validate it
-		isValid := secret.Type == v1.SecretTypeTLS &&
-			// tls.crt is managed by updateTLSSecretCert
-			// secret.Data["tls.crt"] != nil &&
-			secret.Data["tls.key"] != nil &&
-			secret.Data["tls.csr"] != nil
-
-		if isValid {
-			return
-		}
-		// otherwise fallthrough to generate the CSR
-	case !apierrors.IsNotFound(err):
-		// Real error
-		return
-	}
-	// IsNotFound or invalid existing secret — create/update
-
-	// If the secret doesn't exist, create it with a new private key and a CSR
-	privKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		return
-	}
-
-	// Create the CSR
-	var csr []byte
-	csr, err = generateCSR(privKey)
-	if err != nil {
-		return
-	}
-
-	privateKeyBytes, err := x509.MarshalECPrivateKey(privKey)
-	if err != nil {
-		return
-	}
-
-	secret = &v1.Secret{
-		Name:      ko.Spec.Binding.TlsSecretName,
-		Namespace: r.K8sOpNamespace,
-		Type:      v1.SecretTypeTLS,
-	}
-
-	_, err = controllerutil.CreateOrUpdate(ctx, r.Client, secret, func() error {
-		secret.Data = map[string][]byte{
-			"tls.key": pem.EncodeToMemory(&pem.Block{Type: "OPENSSH PRIVATE KEY", Bytes: privateKeyBytes}),
-			"tls.crt": {},
-			"tls.csr": csr,
-		}
-
-		return nil
-	})
-
-	return
-}
-
-// Update the KubernetesOperator with the latest TLS certificate from the ngrok API
-func (r *KubernetesOperatorReconciler) updateTLSSecretCert(ctx context.Context, secret *v1.Secret, ngrokKo *ngrok.KubernetesOperator) error {
-	if ngrokKo == nil || ngrokKo.Binding == nil || secret == nil {
-		return nil
-	}
-
-	// If the certificate hasn't changed, return early
-	if string(secret.Data["tls.crt"]) == ngrokKo.Binding.Cert.Cert {
-		return nil
-	}
-
-	newSecret := secret.DeepCopy()
-	newSecret.Data["tls.crt"] = []byte(ngrokKo.Binding.Cert.Cert)
-
-	return r.Client.Patch(ctx, newSecret, client.MergeFrom(secret))
-}
-
-func (r *KubernetesOperatorReconciler) reconcileBindingCertRenewal(ctx context.Context, ko *ngrokv1.KubernetesOperator, now time.Time) (ctrl.Result, error) {
-	if ko.Status.ID == "" || ko.Spec.Binding == nil || !slices.Contains(ko.Spec.EnabledFeatures, ngrokv1.KubernetesOperatorFeatureBindings) {
-		return ctrl.Result{}, nil
-	}
-
-	ngrokKo, err := r.NgrokClientset.KubernetesOperators().Get(ctx, ko.Status.ID)
-	if err != nil {
-		return ctrl.Result{}, err
-	}
-
-	renewalWindow := r.bindingCertRenewalWindow()
-	notAfter, shouldRenew, err := bindingCertRenewalState(ngrokKo, now, renewalWindow)
-	if err != nil {
-		return ctrl.Result{}, err
-	}
-	if notAfter.IsZero() {
-		return ctrl.Result{}, nil
-	}
-
-	if shouldRenew {
-		if err := r.invalidateTLSSecretCSR(ctx, ko); err != nil {
-			return ctrl.Result{}, err
-		}
-		return ctrl.Result{RequeueAfter: time.Second}, nil
-	}
-
-	return ctrl.Result{RequeueAfter: notAfter.Add(-renewalWindow).Sub(now)}, nil
-}
-
-func bindingCertRenewalState(ngrokKo *ngrok.KubernetesOperator, now time.Time, renewalWindow time.Duration) (notAfter time.Time, shouldRenew bool, err error) {
-	if ngrokKo == nil || ngrokKo.Binding == nil || ngrokKo.Binding.Cert.NotAfter == "" {
-		return time.Time{}, false, nil
-	}
-
-	notAfter, err = time.Parse(time.RFC3339, ngrokKo.Binding.Cert.NotAfter)
-	if err != nil {
-		return time.Time{}, false, err
-	}
-
-	shouldRenew = now.After(notAfter) || now.After(notAfter.Add(-renewalWindow))
-	return notAfter, shouldRenew, nil
-}
-
-func (r *KubernetesOperatorReconciler) invalidateTLSSecretCSR(ctx context.Context, ko *ngrokv1.KubernetesOperator) error {
-	secret := &v1.Secret{}
-	if err := r.Client.Get(ctx, client.ObjectKey{Namespace: ko.GetNamespace(), Name: ko.Spec.Binding.TlsSecretName}, secret); err != nil {
-		return client.IgnoreNotFound(err)
-	}
-
-	if secret.Data["tls.csr"] == nil {
-		return nil
-	}
-
-	newSecret := secret.DeepCopy()
-	delete(newSecret.Data, "tls.csr")
-	return r.Client.Patch(ctx, newSecret, client.MergeFrom(secret))
-}
-
-func (r *KubernetesOperatorReconciler) bindingCertRenewalWindow() time.Duration {
-	if r.BindingCertRenewalWindow > 0 {
-		return r.BindingCertRenewalWindow
-	}
-	return defaultBindingCertRenewalWindow
-}
-
 // Try merging the user-provided metadata in the KubernetesOperator spec with the namespace UID.
 // This is done to see if we can adopt an existing KubernetesOperator in the ngrok API going forward.
 // If there are any errors, the original metadata is returned.
@@ -674,27 +445,6 @@ func extractNamespaceUIDFromMetadata(metadata string) (string, error) {
 		return "", nil
 	}
 	return uid, nil
-}
-
-// nolint:unused
-func generateCSR(privKey *ecdsa.PrivateKey) ([]byte, error) {
-	subj := pkix.Name{}
-
-	template := x509.CertificateRequest{
-		Subject:            subj,
-		SignatureAlgorithm: x509.ECDSAWithSHA512,
-	}
-
-	csrBytes, err := x509.CreateCertificateRequest(rand.Reader, &template, privKey)
-	if err != nil {
-		return nil, err
-	}
-
-	var buf bytes.Buffer
-	if err := pem.Encode(&buf, &pem.Block{Type: "CERTIFICATE REQUEST", Bytes: csrBytes}); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
 }
 
 func getNamespaceUID(ctx context.Context, r client.Reader, namespace string) (string, error) {

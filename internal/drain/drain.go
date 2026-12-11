@@ -40,7 +40,6 @@ import (
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 	gatewayv1alpha2 "sigs.k8s.io/gateway-api/apis/v1alpha2"
 
-	bindingsv1alpha1 "github.com/ngrok/ngrok-operator/api/bindings/v1alpha1"
 	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
@@ -117,7 +116,6 @@ func (d *Drainer) DrainAll(ctx context.Context) (*DrainResult, error) {
 		// policy, the v1 delete is the one that removes the remote.
 		{"IPPolicy (ingress.k8s.ngrok.com/v1alpha1)", &ingressv1alpha1.IPPolicyList{}, false, d.drainOperatorResource},
 		{"IPPolicy", &ngrokv1.IPPolicyList{}, false, d.drainOperatorResource},
-		{"BoundEndpoint", &bindingsv1alpha1.BoundEndpointList{}, false, d.drainOperatorResource},
 	}
 
 	for _, h := range handlers {

@@ -48,11 +48,6 @@ func TestBind(t *testing.T) {
 			want: map[string]string{"features-gateway-enabled": "true"},
 		},
 		{
-			name: "list keeps commas inside items",
-			env:  map[string]string{"NGROK_OPERATOR__FEATURES__BINDINGS__ENDPOINT_SELECTORS": `["a == 'x,y'","true"]`},
-			want: map[string]string{"features-bindings-endpoint-selectors": `["a == 'x,y'","true"]`},
-		},
-		{
 			name: "map as YAML",
 			env:  map[string]string{"NGROK_OPERATOR__METADATA": `{env: dev, "example.com/team": k8s}`},
 			want: map[string]string{"metadata": `{"env":"dev","example.com/team":"k8s"}`},
@@ -71,14 +66,12 @@ func TestBind(t *testing.T) {
 			var (
 				region, drain string
 				gateway       bool
-				selectors     []string
 				metadata      map[string]string
 			)
 			fs := pflag.NewFlagSet("test", pflag.ContinueOnError)
 			Region(fs, &region)
 			DrainPolicy(fs, &drain)
 			GatewayEnabled(fs, &gateway)
-			BindingsEndpointSelectors(fs, &selectors)
 			Metadata(fs, &metadata)
 			require.NoError(t, fs.Parse(tc.args))
 
@@ -108,9 +101,9 @@ func TestValidate(t *testing.T) {
 			wantErr: "NGROK_OPERATOR__FEATURES__GATEWAY__ENABLED",
 		},
 		{
-			name:    "invalid list",
-			env:     map[string]string{"NGROK_OPERATOR__FEATURES__BINDINGS__ENDPOINT_SELECTORS": "{a: b}"},
-			wantErr: "NGROK_OPERATOR__FEATURES__BINDINGS__ENDPOINT_SELECTORS",
+			name:    "invalid map",
+			env:     map[string]string{"NGROK_OPERATOR__METADATA": "[a, b]"},
+			wantErr: "NGROK_OPERATOR__METADATA",
 		},
 		{
 			name: "unknown variable is not an error",
@@ -135,15 +128,15 @@ func TestValidate(t *testing.T) {
 // environment as it is when called.
 func testRoot() *cobra.Command {
 	var (
-		region    string
-		gateway   bool
-		selectors []string
+		region   string
+		gateway  bool
+		metadata map[string]string
 	)
 	root := &cobra.Command{Use: "root"}
 	sub := &cobra.Command{Use: "sub"}
 	Region(sub.Flags(), &region)
 	GatewayEnabled(sub.Flags(), &gateway)
-	BindingsEndpointSelectors(sub.Flags(), &selectors)
+	Metadata(sub.Flags(), &metadata)
 	Log(sub.Flags())
 	root.AddCommand(sub)
 	return root
