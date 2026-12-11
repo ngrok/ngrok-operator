@@ -285,35 +285,17 @@ rules:
   - patch
   - update
 # LEGACY-agentendpoint-kind: END
-# LEGACY-cloudendpoint-kind: BEGIN — drop these three rule blocks at cleanup.
+# LEGACY-cloudendpoint-kind: drop with the legacy CRD in 1.1.
+# Only internal/legacy reads these now, to strip ngrok finalizers (K8SOP-365).
 - apiGroups:
   - ngrok.k8s.ngrok.com
   resources:
   - cloudendpoints
   verbs:
-  - create
-  - delete
   - get
   - list
   - patch
-  - update
   - watch
-- apiGroups:
-  - ngrok.k8s.ngrok.com
-  resources:
-  - cloudendpoints/finalizers
-  verbs:
-  - patch
-  - update
-- apiGroups:
-  - ngrok.k8s.ngrok.com
-  resources:
-  - cloudendpoints/status
-  verbs:
-  - get
-  - patch
-  - update
-# LEGACY-cloudendpoint-kind: END
 # KubernetesOperator is intentionally NOT in this role. The KubernetesOperator
 # CR is the api-manager's own state singleton and always lives in the release
 # namespace, independent of `watchNamespace`. Its rules live in

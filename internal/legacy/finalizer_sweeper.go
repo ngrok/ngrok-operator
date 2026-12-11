@@ -47,7 +47,7 @@ var (
 // reads the twin, so it doesn't need to know either.
 var Kinds = []schema.GroupVersionKind{
 	ngrokLegacyGV.WithKind("AgentEndpoint"),
-	ngrokLegacyGV.WithKind("CloudEndpoint"),
+	ngrokLegacyGV.WithKind("CloudEndpoint"), // LEGACY-cloudendpoint-kind: drop in 1.1.
 	ngrokLegacyGV.WithKind("KubernetesOperator"),
 	ngrokLegacyGV.WithKind("NgrokTrafficPolicy"),
 	ingressLegacyGV.WithKind("Domain"), // LEGACY-domain-kind: drop in 1.1.

@@ -48,8 +48,10 @@ func addKnownTypes(s *runtime.Scheme) error {
 	s.AddKnownTypes(GroupVersion,
 		&AgentEndpoint{},
 		&AgentEndpointList{},
+		// LEGACY-cloudendpoint-kind: BEGIN — drop the two CloudEndpoint entries in 1.1.
 		&CloudEndpoint{},
 		&CloudEndpointList{},
+		// LEGACY-cloudendpoint-kind: END
 		// LEGACY-kubernetesoperator-kind: BEGIN — drop the two KubernetesOperator
 		// registrations at cleanup; the canonical replacement lives in
 		// api/ngrok/v1.

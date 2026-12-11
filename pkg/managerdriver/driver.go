@@ -668,12 +668,6 @@ func (d *Driver) Sync(ctx context.Context, c client.Client) error {
 		d.log.Error(err, "error listing cloud endpoints")
 		return err
 	}
-	// LEGACY-cloudendpoint-kind: delete at cleanup.
-	legacyCloudEndpoints, err := d.listLegacyCloudEndpointsForController(ctx, c)
-	if err != nil {
-		d.log.Error(err, "error listing legacy cloud endpoints")
-		return err
-	}
 	// LEGACY-PREFIX-MIGRATION: END
 
 	if err := d.applyDomains(ctx, c, domains.totalDomains); err != nil {
@@ -685,7 +679,7 @@ func (d *Driver) Sync(ctx context.Context, c client.Client) error {
 		return err
 	}
 
-	if err := d.applyCloudEndpoints(ctx, c, translationResult.CloudEndpoints, currCloudEndpoints, legacyCloudEndpoints); err != nil {
+	if err := d.applyCloudEndpoints(ctx, c, translationResult.CloudEndpoints, currCloudEndpoints); err != nil {
 		d.log.Error(err, "applying cloud endpoints")
 		return err
 	}
