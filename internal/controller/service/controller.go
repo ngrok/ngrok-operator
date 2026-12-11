@@ -153,16 +153,7 @@ func (r *ServiceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 				predicate.ResourceVersionChangedPredicate{},
 			),
 		)).
-		// Watch traffic policies for changes. Both served kinds are watched
-		// through the same mapper — it keys off namespace/name only, so it is
-		// already kind-agnostic.
-		//
-		// LEGACY-trafficpolicy-kind: drop the NgrokTrafficPolicy watch at
-		// cleanup; the canonical watch below stays.
-		Watches(
-			&ngrokv1alpha1.NgrokTrafficPolicy{},
-			handler.EnqueueRequestsFromMapFunc(r.findServicesForTrafficPolicy),
-		).
+		// Watch traffic policies for changes
 		Watches(
 			&ngrokv1.TrafficPolicy{},
 			handler.EnqueueRequestsFromMapFunc(r.findServicesForTrafficPolicy),
@@ -468,13 +459,7 @@ func (r *ServiceReconciler) buildEndpoints(ctx context.Context, svc *corev1.Serv
 		return objects, err
 	}
 	if policy != nil {
-		// LEGACY-trafficpolicy-kind: drop this log branch at cleanup.
-		if policy.LegacyKind {
-			log.Info("resolved TrafficPolicy via deprecated ngrok.k8s.ngrok.com/v1alpha1 NgrokTrafficPolicy; migrate to ngrok.com/v1 TrafficPolicy",
-				"service", svc.Name, "namespace", svc.Namespace, "trafficPolicy", policy.Object.GetName())
-		}
-
-		explicitTP, err := trafficpolicy.NewTrafficPolicyFromJSON(policy.Policy)
+		explicitTP, err := trafficpolicy.NewTrafficPolicyFromJSON(policy.Spec.Policy)
 		if err != nil {
 			return objects, err
 		}
@@ -1146,15 +1131,7 @@ func (r *serviceAgentEndpointReconciler) Reconcile(ctx context.Context, c client
 	return r.baseSubresourceReconciler.Reconcile(ctx, c, objects)
 }
 
-// getTrafficPolicyForService resolves the traffic policy named by the
-// service's annotation. It returns (nil, nil) when the service carries no
-// traffic-policy annotation at all.
-//
-// Resolution goes through trafficpolicy.LookupPolicy, so it is canonical-first
-// with a fallback to the deprecated kind — the annotation names a policy by
-// bare name, with no kind or group, so a user who re-stamps their manifest to
-// ngrok.com/v1 TrafficPolicy keeps working without editing the Service.
-func getTrafficPolicyForService(ctx context.Context, c client.Client, svc *corev1.Service) (*trafficpolicy.PolicyLookup, error) {
+func getTrafficPolicyForService(ctx context.Context, c client.Client, svc *corev1.Service) (*ngrokv1.TrafficPolicy, error) {
 	policyName, err := annotations.ExtractNgrokTrafficPolicyFromAnnotations(svc)
 	if err != nil {
 		if errors.IsMissingAnnotations(err) {
@@ -1163,11 +1140,9 @@ func getTrafficPolicyForService(ctx context.Context, c client.Client, svc *corev
 		return nil, err
 	}
 
-	lookup, err := trafficpolicy.LookupPolicy(ctx, c, client.ObjectKey{Namespace: svc.Namespace, Name: policyName})
-	if err != nil {
-		return nil, err
-	}
-	return &lookup, nil
+	policy := &ngrokv1.TrafficPolicy{}
+	err = c.Get(ctx, client.ObjectKey{Namespace: svc.Namespace, Name: policyName}, policy)
+	return policy, err
 }
 
 func updateStatus(ctx context.Context, c client.Client, svc *corev1.Service, endpoint ngrokv1alpha1.EndpointWithDomain) error {

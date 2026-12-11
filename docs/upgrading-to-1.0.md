@@ -102,6 +102,43 @@ AgentEndpoints. A legacy AgentEndpoint with no v1 twin goes offline as soon as
 The operator creates its own KubernetesOperator and the endpoints it
 generates from Services, Ingresses and Gateways; 0.25 migrates those for you.
 
+## References must name `TrafficPolicy` in `ngrok.com`
+
+Ingress backends and Gateway API routes can point at a traffic policy by kind
+and group. 1.0 accepts only `kind: TrafficPolicy` in group `ngrok.com` there,
+and rejects `kind: NgrokTrafficPolicy` and group `ngrok.k8s.ngrok.com` instead
+of resolving them to the migrated policy, and logs an error for each one.
+
+- A rejected Ingress path is not served.
+- A rejected Ingress default backend skips the whole Ingress.
+- A rejected `ExtensionRef` filter, on a route rule or on one of its
+  `backendRefs`, is dropped, and **the route keeps serving without that
+  policy**. If the policy enforces authentication or IP restrictions, the
+  route is open until you fix the reference.
+
+Update these references while you are on 0.25, where both forms still work.
+These commands list the ones that still use the old names.
+
+```bash
+kubectl get ingress -A -o json | jq -r '
+  .items[] | . as $i
+  | [.spec.defaultBackend, (.spec.rules[]?.http.paths[]?.backend)][]
+  | .resource | select(. != null)
+  | select((.kind | ascii_downcase) == "ngroktrafficpolicy" or ((.apiGroup // "") | ascii_downcase) == "ngrok.k8s.ngrok.com")
+  | "ingress \($i.metadata.namespace)/\($i.metadata.name)"' | sort -u
+
+kubectl get httproutes -A -o json | jq -r '
+  .items[] | . as $r
+  | .spec.rules[]? | (.filters[]?, .backendRefs[]?.filters[]?)
+  | select(.type == "ExtensionRef") | .extensionRef
+  | select((.kind | ascii_downcase) == "ngroktrafficpolicy" or ((.group // "") | ascii_downcase) == "ngrok.k8s.ngrok.com")
+  | "httproute \($r.metadata.namespace)/\($r.metadata.name)"' | sort -u
+```
+
+Both commands print nothing once every reference names `TrafficPolicy` in
+`ngrok.com`. References by name alone, such as the `ngrok.com/traffic-policy`
+annotation and endpoint `trafficPolicy.targetRef`, need no change.
+
 ## Legacy objects lose their ngrok finalizers
 
 1.0 no longer reconciles the deprecated `v1alpha1` kinds:

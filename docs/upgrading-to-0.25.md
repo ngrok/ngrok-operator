@@ -311,6 +311,8 @@ spec:
 
 All `TrafficPolicy` objects are user created, so the user is responsible for all migrations.
 
+Ingress backend `resource` references and Gateway API `ExtensionRef` filters also name the kind and group. They keep working on 0.25, but 1.0 rejects `kind: NgrokTrafficPolicy` and group `ngrok.k8s.ngrok.com`, so change them to `kind: TrafficPolicy` and group `ngrok.com` before upgrading to 1.0.
+
 ### Domain
 
 `ingress.k8s.ngrok.com/v1alpha1` `Domain` is deprecated. Its replacement is `ngrok.com/v1` `Domain`. The spec is unchanged except `spec.metadata`, which must be a map as described above.

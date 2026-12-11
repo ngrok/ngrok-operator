@@ -504,21 +504,14 @@ type TranslatorRawTestCase struct {
 // TranslatorTestCase stores our actual fully parsed inputs/outputs
 type TranslatorTestCase struct {
 	Input struct {
-		GatewayClasses []*gatewayv1.GatewayClass
-		Gateways       []*gatewayv1.Gateway
-		HTTPRoutes     []*gatewayv1.HTTPRoute
-		TCPRoutes      []*gatewayv1alpha2.TCPRoute
-		TLSRoutes      []*gatewayv1alpha2.TLSRoute
-		IngressClasses []*netv1.IngressClass
-		Ingresses      []*netv1.Ingress
-		// TrafficPolicies holds either kind — the canonical ngrok.com/v1
-		// TrafficPolicy or the deprecated ngrok.k8s.ngrok.com/v1alpha1
-		// NgrokTrafficPolicy — so a fixture can exercise the dual-read
-		// resolver. The store dispatches on the concrete Go type.
-		//
-		// LEGACY-trafficpolicy-kind: at cleanup this narrows back to
-		// []*ngrokv1.TrafficPolicy.
-		TrafficPolicies []client.Object
+		GatewayClasses  []*gatewayv1.GatewayClass
+		Gateways        []*gatewayv1.Gateway
+		HTTPRoutes      []*gatewayv1.HTTPRoute
+		TCPRoutes       []*gatewayv1alpha2.TCPRoute
+		TLSRoutes       []*gatewayv1alpha2.TLSRoute
+		IngressClasses  []*netv1.IngressClass
+		Ingresses       []*netv1.Ingress
+		TrafficPolicies []*ngrokv1.TrafficPolicy
 		Secrets         []*corev1.Secret
 		ConfigMaps      []*corev1.ConfigMap
 		Services        []*corev1.Service
@@ -932,15 +925,9 @@ func loadTranslatorTestCase(t *testing.T, file string, sch *runtime.Scheme) Tran
 	for _, rawObj := range rawTC.Input.TrafficPolicies {
 		obj, err := decodeViaScheme(sch, rawObj)
 		require.NoError(t, err)
-		// LEGACY-trafficpolicy-kind: drop the NgrokTrafficPolicy case at
-		// cleanup.
-		switch obj.(type) {
-		case *ngrokv1.TrafficPolicy, *ngrokv1alpha1.NgrokTrafficPolicy:
-		default:
-			require.Failf(t, "unexpected traffic policy kind",
-				"expected a TrafficPolicy or NgrokTrafficPolicy, got %T", obj)
-		}
-		tc.Input.TrafficPolicies = append(tc.Input.TrafficPolicies, obj.(client.Object))
+		pol, ok := obj.(*ngrokv1.TrafficPolicy)
+		require.True(t, ok, "expected a TrafficPolicy, got %T", obj)
+		tc.Input.TrafficPolicies = append(tc.Input.TrafficPolicies, pol)
 	}
 
 	// Decode expected objects

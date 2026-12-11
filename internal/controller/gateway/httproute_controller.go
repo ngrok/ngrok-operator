@@ -32,7 +32,6 @@ import (
 
 	"github.com/go-logr/logr"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/controller"
 	"github.com/ngrok/ngrok-operator/internal/util"
 	"github.com/ngrok/ngrok-operator/pkg/managerdriver"
@@ -139,12 +138,12 @@ func (r *HTTPRouteReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 // so a kind missing from this list is resolvable at startup and then silently
 // goes stale. Kept as a function so tests can assert its coverage.
 //
-// The traffic-policy kinds are listed here as well as on the Ingress
+// TrafficPolicy is listed here as well as on the Ingress
 // controller on purpose: the Gateway feature set can be enabled with the
 // Ingress feature set disabled, and in that configuration this is the only
 // controller keeping the store's traffic policies current. HTTPRoute
-// extensionRef filters resolve through store.ResolveTrafficPolicy, so without
-// these entries a policy edited after boot would never be picked up.
+// extensionRef filters resolve through store.GetTrafficPolicyV1, so without
+// this entry a policy edited after boot would never be picked up.
 // Registering the same kind from more than one controller is harmless and
 // already the norm here — Domain is registered from three.
 func storeFedResources() []client.Object {
@@ -152,9 +151,6 @@ func storeFedResources() []client.Object {
 		&gatewayv1.GatewayClass{},
 		&corev1.Service{},
 		&ngrokv1.Domain{},
-		// LEGACY-trafficpolicy-kind: drop the NgrokTrafficPolicy entry at
-		// cleanup; the canonical TrafficPolicy entry below stays.
-		&ngrokv1alpha1.NgrokTrafficPolicy{},
 		&ngrokv1.TrafficPolicy{},
 	}
 }

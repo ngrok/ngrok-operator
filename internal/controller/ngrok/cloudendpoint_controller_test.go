@@ -190,10 +190,10 @@ var _ = Describe("CloudEndpoint Controller", func() {
 		})
 
 		It("should handle endpoint with trafficPolicy.targetRef", func(ctx SpecContext) {
-			trafficPolicy := &ngrokv1alpha1.NgrokTrafficPolicy{
+			trafficPolicy := &ngrokv1.TrafficPolicy{
 				Name:      "new-shape-policy",
 				Namespace: namespace,
-				Spec: ngrokv1alpha1.NgrokTrafficPolicySpec{
+				Spec: ngrokv1.TrafficPolicySpec{
 					Policy: []byte(`{"on_http_request":[{"name":"rate-limit"}]}`),
 				},
 			}
@@ -403,10 +403,10 @@ var _ = Describe("CloudEndpoint Controller", func() {
 
 		It("should successfully update traffic policy", func(ctx SpecContext) {
 			// Create initial traffic policy
-			trafficPolicy1 := &ngrokv1alpha1.NgrokTrafficPolicy{
+			trafficPolicy1 := &ngrokv1.TrafficPolicy{
 				Name:      "policy-v1",
 				Namespace: namespace,
-				Spec: ngrokv1alpha1.NgrokTrafficPolicySpec{
+				Spec: ngrokv1.TrafficPolicySpec{
 					Policy: []byte(`{"on_http_request":[{"name":"log"}]}`),
 				},
 			}
@@ -437,10 +437,10 @@ var _ = Describe("CloudEndpoint Controller", func() {
 			}, timeout, interval).Should(Succeed())
 
 			By("Creating new traffic policy")
-			trafficPolicy2 := &ngrokv1alpha1.NgrokTrafficPolicy{
+			trafficPolicy2 := &ngrokv1.TrafficPolicy{
 				Name:      "policy-v2",
 				Namespace: namespace,
-				Spec: ngrokv1alpha1.NgrokTrafficPolicySpec{
+				Spec: ngrokv1.TrafficPolicySpec{
 					Policy: []byte(`{"on_http_request":[{"name":"rate-limit"}]}`),
 				},
 			}

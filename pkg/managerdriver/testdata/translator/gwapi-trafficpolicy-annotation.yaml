@@ -49,8 +49,8 @@ input:
             port: 8080
             weight: 1
   trafficPolicies:
-  - apiVersion: ngrok.k8s.ngrok.com/v1alpha1
-    kind: NgrokTrafficPolicy
+  - apiVersion: ngrok.com/v1
+    kind: TrafficPolicy
     metadata:
       name: response-404
       namespace: default

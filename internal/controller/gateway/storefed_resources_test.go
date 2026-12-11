@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	trafficpolicypkg "github.com/ngrok/ngrok-operator/internal/trafficpolicy"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/ngrok/ngrok-operator/pkg/managerdriver"
 )
 
@@ -21,9 +21,6 @@ import (
 // driver.BaseSeededTypes is the set of kinds the store is expected to hold.
 // Any traffic-policy kind in it must also be registered here with a
 // ControllerEventHandler, or the store's copy only ever refreshes on restart.
-// Traffic-policy kinds are identified by the TrafficPolicyResource interface
-// rather than a hardcoded list, so a third kind would be covered
-// automatically.
 //
 // Both the HTTPRoute controller and its counterpart assert this independently:
 // the Ingress and Gateway feature sets can each be enabled without the other,
@@ -36,7 +33,7 @@ func TestStoreFedResourcesCoverTrafficPolicyKinds(t *testing.T) {
 
 	checked := 0
 	for _, seeded := range managerdriver.BaseSeededTypes() {
-		if _, isPolicy := seeded.(trafficpolicypkg.TrafficPolicyResource); !isPolicy {
+		if _, isPolicy := seeded.(*ngrokv1.TrafficPolicy); !isPolicy {
 			continue
 		}
 		checked++

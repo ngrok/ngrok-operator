@@ -667,29 +667,9 @@ func enableIngressFeatureSet(_ context.Context, opts apiManagerOpts, mgr ctrl.Ma
 		os.Exit(1)
 	}
 
-	// LEGACY-trafficpolicy-kind: BEGIN
-	// Deprecated ngrok.k8s.ngrok.com/v1alpha1 NgrokTrafficPolicy reconciler.
-	// Runs alongside the canonical ngrok.com/v1 TrafficPolicy reconciler
-	// below during the passive-migration window. Both are instantiations of
-	// the same generic PolicyReconciler, so this block and the alias it names
-	// are the only things to delete at cleanup — the reconciler
-	// implementation is shared and stays.
-	if err := (&ngrokcontroller.NgrokTrafficPolicyReconciler{
-		Client:   mgr.GetClient(),
-		Log:      ctrl.Log.WithName("controllers").WithName("traffic-policy"),
-		Scheme:   mgr.GetScheme(),
-		Recorder: mgr.GetEventRecorder("policy-controller"),
-		Driver:   driver,
-	}).SetupWithManager(mgr); err != nil {
-		setupLog.Error(err, "unable to create controller", "controller", "NgrokTrafficPolicy")
-		os.Exit(1)
-	}
-	// LEGACY-trafficpolicy-kind: END
-
-	// Canonical ngrok.com/v1 TrafficPolicy reconciler.
 	if err := (&ngrokcontroller.TrafficPolicyReconciler{
 		Client:   mgr.GetClient(),
-		Log:      ctrl.Log.WithName("controllers").WithName("traffic-policy-v1"),
+		Log:      ctrl.Log.WithName("controllers").WithName("traffic-policy"),
 		Scheme:   mgr.GetScheme(),
 		Recorder: mgr.GetEventRecorder("policy-controller"),
 		Driver:   driver,

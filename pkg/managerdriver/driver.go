@@ -30,7 +30,6 @@ import (
 
 	common "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	gatewayv1beta1 "sigs.k8s.io/gateway-api/apis/v1beta1"
 
 	"github.com/ngrok/ngrok-operator/internal/controller/labels"
@@ -272,11 +271,6 @@ func listObjectsForType(ctx context.Context, client client.Reader, v any, listOp
 		domains := &ngrokv1.DomainList{}
 		err := client.List(ctx, domains, listOpts...)
 		return util.ToClientObjects(domains.Items), err
-	// LEGACY-trafficpolicy-kind: drop this case at cleanup.
-	case *ngrokv1alpha1.NgrokTrafficPolicy:
-		policies := &ngrokv1alpha1.NgrokTrafficPolicyList{}
-		err := client.List(ctx, policies, listOpts...)
-		return util.ToClientObjects(policies.Items), err
 	case *ngrokv1.TrafficPolicy:
 		policies := &ngrokv1.TrafficPolicyList{}
 		err := client.List(ctx, policies, listOpts...)
@@ -333,8 +327,6 @@ func BaseSeededTypes() []any {
 		&corev1.ConfigMap{},
 		// CRDs
 		&ngrokv1.Domain{},
-		// LEGACY-trafficpolicy-kind: drop the NgrokTrafficPolicy seed at cleanup.
-		&ngrokv1alpha1.NgrokTrafficPolicy{},
 		&ngrokv1.TrafficPolicy{},
 		&ngrokv1.AgentEndpoint{},
 		&ngrokv1.CloudEndpoint{},
@@ -1103,29 +1095,14 @@ type AddHeadersConfig struct {
 
 func (d *Driver) handleExtensionRef(extensionRef *gatewayv1.LocalObjectReference, namespace string, trafficPolicy util.TrafficPolicy) error {
 	switch extensionRef.Kind {
-	// LEGACY-trafficpolicy-kind: at cleanup this case narrows to
-	// `case "TrafficPolicy":`, the LegacyKind log line drops, and
-	// ResolveTrafficPolicy collapses to GetTrafficPolicyV1.
-	case "TrafficPolicy", "NgrokTrafficPolicy":
-		// The kind is treated the same either way: for both extensionRef
-		// kinds we run the dual-read resolver so a HTTPRoute that was
-		// authored against the legacy `NgrokTrafficPolicy` kind still
-		// resolves once the user re-stamps their TrafficPolicy manifests to
-		// canonical, without needing to update the HTTPRoute filter first.
-		// The store logs a deprecation warning when it serves from the
-		// v1alpha1 fallback.
-		lookup, err := d.store.ResolveTrafficPolicy(string(extensionRef.Name), namespace)
+	case "TrafficPolicy":
+		// look up Policy CRD
+		policy, err := d.store.GetTrafficPolicyV1(string(extensionRef.Name), namespace)
 		if err != nil {
 			return err
 		}
 
-		// LEGACY-trafficpolicy-kind (read-side cleanup): drop this log branch.
-		if lookup.LegacyKind {
-			d.log.Info("resolved TrafficPolicy via deprecated ngrok.k8s.ngrok.com/v1alpha1 NgrokTrafficPolicy; migrate to ngrok.com/v1 TrafficPolicy",
-				"name", extensionRef.Name, "namespace", namespace)
-		}
-
-		jsonMessage := lookup.Policy
+		jsonMessage := policy.Spec.Policy
 		if jsonMessage == nil {
 			return errors.NewErrorNotFound(fmt.Sprintf("PolicyCRD %v found with no policy", extensionRef.Name))
 		}

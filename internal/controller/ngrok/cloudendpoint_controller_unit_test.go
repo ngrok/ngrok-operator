@@ -83,7 +83,7 @@ func TestIndexCloudEndpointTrafficPolicyRefs(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			if tt.clep == nil {
-				assert.Nil(t, indexCloudEndpointTrafficPolicyRefs(&ngrokv1alpha1.NgrokTrafficPolicy{}))
+				assert.Nil(t, indexCloudEndpointTrafficPolicyRefs(&ngrokv1.TrafficPolicy{}))
 				return
 			}
 			got := indexCloudEndpointTrafficPolicyRefs(tt.clep)

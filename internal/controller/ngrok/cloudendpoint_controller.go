@@ -192,18 +192,7 @@ func (r *CloudEndpointReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		// the same namespace/name key as the v1 twin, which is what makes the
 		// two reconcile as a pair.
 		Watches(&ngrokv1alpha1.CloudEndpoint{}, &handler.EnqueueRequestForObject{}, changed).
-		// LEGACY-trafficpolicy-kind: BEGIN
-		// Watch the deprecated ngrok.k8s.ngrok.com/v1alpha1 NgrokTrafficPolicy
-		// so endpoints resolving through the fallback path re-enqueue on
-		// legacy-kind updates. Delete this Watches call at cleanup.
 		Watches(
-			&ngrokv1alpha1.NgrokTrafficPolicy{},
-			r.enqueueFor(r.findCloudEndpointForTrafficPolicy),
-		).
-		// LEGACY-trafficpolicy-kind: END
-		Watches(
-			// Canonical ngrok.com/v1 TrafficPolicy. Same mapper — the index
-			// key is namespace/name only, so both kinds enqueue identically.
 			&ngrokv1.TrafficPolicy{},
 			r.enqueueFor(r.findCloudEndpointForTrafficPolicy),
 		).
@@ -704,16 +693,8 @@ func (r *CloudEndpointReconciler) listCloudEndpoints(ctx context.Context, opts .
 // CloudEndpoint that references the supplied TrafficPolicy via
 // spec.trafficPolicy.targetRef. A twin pair maps to one namespace/name key,
 // so it may appear twice; the workqueue deduplicates it.
-//
-// The mapper is kind-agnostic by construction: it accepts anything satisfying
-// trafficpolicypkg.TrafficPolicyResource, which today means both the canonical
-// ngrok.com/v1 TrafficPolicy and the deprecated
-// ngrok.k8s.ngrok.com/v1alpha1 NgrokTrafficPolicy. That works because the
-// endpoint index key is namespace/name only, with no kind component. Testing
-// against the interface rather than a list of concrete types means this
-// function needs no edit when the legacy kind is dropped.
 func (r *CloudEndpointReconciler) findCloudEndpointForTrafficPolicy(ctx context.Context, o client.Object) []ctrl.Request {
-	if _, ok := o.(trafficpolicypkg.TrafficPolicyResource); !ok {
+	if _, ok := o.(*ngrokv1.TrafficPolicy); !ok {
 		return nil
 	}
 

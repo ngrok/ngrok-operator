@@ -81,8 +81,8 @@ input:
         targetPort: http
       type: ClusterIP
   trafficPolicies:
-  - apiVersion: ngrok.k8s.ngrok.com/v1alpha1
-    kind: NgrokTrafficPolicy
+  - apiVersion: ngrok.com/v1
+    kind: TrafficPolicy
     metadata:
       name: response-503
       namespace: default
@@ -99,8 +99,8 @@ input:
                   content: "Service is temporarily unavailable"
                   headers:
                     content-type: text/plain
-  - apiVersion: ngrok.k8s.ngrok.com/v1alpha1
-    kind: NgrokTrafficPolicy
+  - apiVersion: ngrok.com/v1
+    kind: TrafficPolicy
     metadata:
       name: response-404
       namespace: default

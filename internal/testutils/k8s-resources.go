@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
 	netv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -287,22 +286,6 @@ func NewTestTrafficPolicy(name string, namespace string, policyStr string) ngrok
 		Name:      name,
 		Namespace: namespace,
 		Spec: ngrokv1.TrafficPolicySpec{
-			Policy: json.RawMessage(policyStr),
-		},
-	}
-}
-
-// NewTestNgrokTrafficPolicy builds a deprecated
-// ngrok.k8s.ngrok.com/v1alpha1 NgrokTrafficPolicy, for tests that exercise the
-// dual-read fallback.
-//
-// LEGACY-trafficpolicy-kind: delete this helper at cleanup;
-// NewTestTrafficPolicy above is the canonical replacement.
-func NewTestNgrokTrafficPolicy(name string, namespace string, policyStr string) ngrokv1alpha1.NgrokTrafficPolicy {
-	return ngrokv1alpha1.NgrokTrafficPolicy{
-		Name:      name,
-		Namespace: namespace,
-		Spec: ngrokv1alpha1.NgrokTrafficPolicySpec{
 			Policy: json.RawMessage(policyStr),
 		},
 	}

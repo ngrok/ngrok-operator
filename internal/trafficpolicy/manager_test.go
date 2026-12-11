@@ -27,8 +27,6 @@ package trafficpolicy
 import (
 	"context"
 	"encoding/json"
-	"slices"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -78,12 +76,11 @@ func newAgentEndpoint(namespace string, cfg *ngrokv1alpha1.TrafficPolicyCfg) *ng
 	}
 }
 
-// LEGACY-trafficpolicy-kind: Delete this function once v1 is the only supported version
-func newLegacyPolicy(name, namespace, body string) *ngrokv1alpha1.NgrokTrafficPolicy {
-	return &ngrokv1alpha1.NgrokTrafficPolicy{
+func newPolicy(name, namespace, body string) *ngrokv1.TrafficPolicy {
+	return &ngrokv1.TrafficPolicy{
 		Name:      name,
 		Namespace: namespace,
-		Spec: ngrokv1alpha1.NgrokTrafficPolicySpec{
+		Spec: ngrokv1.TrafficPolicySpec{
 			Policy: json.RawMessage(body),
 		},
 	}
@@ -138,7 +135,7 @@ func TestResolve_Inline(t *testing.T) {
 }
 
 func TestResolve_TargetRef_SameNamespace(t *testing.T) {
-	policy := newLegacyPolicy("my-policy", "ns", `{"on_http_request":[{"name":"log"}]}`)
+	policy := newPolicy("my-policy", "ns", `{"on_http_request":[{"name":"log"}]}`)
 	m, _ := newTestManager(t, policy)
 
 	ep := newAgentEndpoint("ns", &ngrokv1alpha1.TrafficPolicyCfg{
@@ -158,7 +155,7 @@ func TestResolve_TargetRef_SameNamespace(t *testing.T) {
 func TestResolve_TargetRef_ResolvesInEndpointNamespace(t *testing.T) {
 	// A TrafficPolicy with the same name in a different namespace must NOT be
 	// resolved — the ref always resolves in the endpoint's own namespace.
-	otherNs := newLegacyPolicy("shared", "policies", `{"on_http_request":[{"name":"other-ns"}]}`)
+	otherNs := newPolicy("shared", "policies", `{"on_http_request":[{"name":"other-ns"}]}`)
 	m, _ := newTestManager(t, otherNs)
 
 	ep := newAgentEndpoint("apps", &ngrokv1alpha1.TrafficPolicyCfg{
@@ -370,99 +367,5 @@ func TestIntendedSource(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.Equal(t, tc.wantSource, IntendedSource(tc.cfg))
 		})
-	}
-}
-
-// newPolicy returns a canonical ngrok.com/v1 TrafficPolicy for
-// dual-read tests.
-func newPolicy(name, namespace, body string) *ngrokv1.TrafficPolicy {
-	return &ngrokv1.TrafficPolicy{
-		Name:      name,
-		Namespace: namespace,
-		Spec: ngrokv1.TrafficPolicySpec{
-			Policy: json.RawMessage(body),
-		},
-	}
-}
-
-// drainEvents drains the fake recorder channel and returns the events joined.
-func drainEvents(rec *events.FakeRecorder) []string {
-	var evs []string
-	for {
-		select {
-		case ev := <-rec.Events:
-			evs = append(evs, ev)
-		default:
-			return evs
-		}
-	}
-}
-
-// LEGACY-trafficpolicy-kind: Delete this function once v1 is the only supported version
-func TestResolve_TargetRef_PrefersCanonicalV1(t *testing.T) {
-	// Both kinds exist at the same name — canonical wins silently and no
-	// DeprecatedAPIGroup event is emitted.
-	canonical := newPolicy("shared", "ns", `{"on_http_request":[{"name":"v1"}]}`)
-	legacy := newLegacyPolicy("shared", "ns", `{"on_http_request":[{"name":"v1alpha1"}]}`)
-	m, rec := newTestManager(t, canonical, legacy)
-
-	ep := newAgentEndpoint("ns", &ngrokv1alpha1.TrafficPolicyCfg{
-		Reference: &ngrokv1alpha1.K8sObjectRef{Name: "shared"},
-	})
-
-	res, err := m.Resolve(context.Background(), ep)
-
-	require.NoError(t, err)
-	assert.Contains(t, res.Policy, `"v1"`)
-	assert.NotContains(t, res.Policy, `"v1alpha1"`)
-
-	for _, ev := range drainEvents(rec) {
-		assert.NotContains(t, ev, EventDeprecatedAPIGroup, "canonical hit must not emit deprecation event")
-	}
-}
-
-// LEGACY-trafficpolicy-kind: Delete this function once v1 is the only supported version
-func TestResolve_TargetRef_FallsBackToLegacyAndWarns(t *testing.T) {
-	// Only the deprecated ngrok.k8s.ngrok.com/v1alpha1 NgrokTrafficPolicy is
-	// installed — resolver falls back to it and emits DeprecatedAPIGroup.
-	legacy := newLegacyPolicy("only-legacy", "ns", `{"on_http_request":[{"name":"legacy"}]}`)
-	m, rec := newTestManager(t, legacy)
-
-	ep := newAgentEndpoint("ns", &ngrokv1alpha1.TrafficPolicyCfg{
-		Reference: &ngrokv1alpha1.K8sObjectRef{Name: "only-legacy"},
-	})
-
-	res, err := m.Resolve(context.Background(), ep)
-
-	require.NoError(t, err)
-	assert.Contains(t, res.Policy, `"legacy"`)
-
-	evs := drainEvents(rec)
-	found := slices.ContainsFunc(evs, func(ev string) bool {
-		return strings.Contains(ev, EventDeprecatedAPIGroup)
-	})
-	assert.True(t, found, "expected DeprecatedAPIGroup event on legacy fallback; got %v", evs)
-}
-
-// LEGACY-trafficpolicy-kind: Delete this function once v1 is the only supported version
-func TestResolve_TargetRef_NeitherKindPresent(t *testing.T) {
-	// Neither kind holds an object under the given name — resolver returns
-	// ErrTrafficPolicyNotFound and emits TrafficPolicyNotFound (not
-	// DeprecatedAPIGroup).
-	m, rec := newTestManager(t)
-
-	ep := newAgentEndpoint("ns", &ngrokv1alpha1.TrafficPolicyCfg{
-		Reference: &ngrokv1alpha1.K8sObjectRef{Name: "nowhere"},
-	})
-
-	res, err := m.Resolve(context.Background(), ep)
-
-	require.Error(t, err)
-	assert.ErrorIs(t, err, ErrTrafficPolicyNotFound)
-	assert.Nil(t, res)
-
-	evs := drainEvents(rec)
-	for _, ev := range evs {
-		assert.NotContains(t, ev, EventDeprecatedAPIGroup, "missing-in-both must not emit deprecation event")
 	}
 }

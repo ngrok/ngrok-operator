@@ -50,40 +50,19 @@ linters:
       - legacy
       - std-error-handling
     rules:
-      # LEGACY-trafficpolicy-kind: delete this exclusion at cleanup.
-      #
-      # NgrokTrafficPolicy carries a Go `Deprecated:` marker so downstream
-      # importers of api/ngrok/v1alpha1 get the signal, but the operator
-      # itself has to keep referencing the type for the whole dual-read
-      # migration window — we are the ones doing the deprecation, and
-      # serving the legacy kind is the point of the release. Without this
-      # rule staticcheck flags every one of those deliberate references.
-      #
-      # The pattern is deliberately loose about how the type is qualified.
-      # staticcheck names the symbol by its full import path
-      # ("github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1.NgrokTrafficPolicy"),
-      # not by the importing file's alias, and that spelling has changed
-      # across staticcheck releases — an alias-specific pattern matches
-      # nothing and fails open, letting all 52 references through as errors.
-      # Matching on the bare type name survives both spellings. The trailing
-      # " is deprecated" keeps it from also swallowing NgrokTrafficPolicyList
-      # or NgrokTrafficPolicySpec, which are not deprecated symbols.
-      - linters:
-          - staticcheck
-        text: 'SA1019: .*\bNgrokTrafficPolicy is deprecated'
       # LEGACY-kubernetesoperator-kind: delete this exclusion at cleanup.
       #
-      # Same reasoning as the NgrokTrafficPolicy rule above: the v1alpha1
-      # KubernetesOperator is deprecated for importers, but the operator keeps
-      # reading it as a fallback and marking it superseded during the
-      # migration release.
+      # The v1alpha1 KubernetesOperator carries a Go `Deprecated:` marker for
+      # importers, but the operator keeps reading it as a fallback and marking
+      # it superseded during the migration release. staticcheck names the
+      # symbol by its full import path, so match on the bare type name.
       - linters:
           - staticcheck
         text: 'SA1019: .*\bKubernetesOperator is deprecated'
       # LEGACY-ippolicy-kind: delete this exclusion at cleanup.
       #
       # ingress.k8s.ngrok.com/v1alpha1 IPPolicy carries the same
-      # `Deprecated:` marker treatment as NgrokTrafficPolicy above, for the
+      # `Deprecated:` marker treatment as KubernetesOperator above, for the
       # same reason: the operator's own dual-read code (and the
       # internal/ippolicy.IPPolicyResource compile-time assertion) must keep
       # referencing the type for the whole migration window. The trailing
@@ -94,7 +73,7 @@ linters:
           - staticcheck
         text: 'SA1019: .*\bIPPolicy is deprecated'
       # LEGACY-agentendpoint-kind: delete this exclusion at cleanup. Same
-      # reasoning as the NgrokTrafficPolicy rule above: the operator serves
+      # reasoning as the KubernetesOperator rule above: the operator serves
       # the deprecated ngrok.k8s.ngrok.com/v1alpha1 AgentEndpoint for the
       # migration window.
       - linters:

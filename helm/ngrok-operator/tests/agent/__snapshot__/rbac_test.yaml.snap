@@ -128,14 +128,6 @@ should match snapshot in default mode:
           - patch
           - update
       - apiGroups:
-          - ngrok.k8s.ngrok.com
-        resources:
-          - ngroktrafficpolicies
-        verbs:
-          - get
-          - list
-          - watch
-      - apiGroups:
           - ngrok.com
         resources:
           - trafficpolicies
@@ -286,14 +278,6 @@ should match snapshot in namespaced mode:
           - get
           - patch
           - update
-      - apiGroups:
-          - ngrok.k8s.ngrok.com
-        resources:
-          - ngroktrafficpolicies
-        verbs:
-          - get
-          - list
-          - watch
       - apiGroups:
           - ngrok.com
         resources:
