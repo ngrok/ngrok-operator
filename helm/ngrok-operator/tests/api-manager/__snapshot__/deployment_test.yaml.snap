@@ -4,7 +4,7 @@ Should match all-options snapshot:
     kind: Deployment
     metadata:
       annotations:
-        checksum/controller-role: a9c3881acb247b8bbcde7c9f0bdef1c3828f68b634a809c17805d400c99690bf
+        checksum/controller-role: 751fd7d9fdab112d7bbc1a4278ba66c6b81a8bfccc1b8c2cbfa55d1241578abc
         checksum/rbac: 133c53d32600d926996f00745a08c48b776ffd5eb0a899e65f9bc0326702d9c0
       labels:
         app.kubernetes.io/component: controller
@@ -26,7 +26,7 @@ Should match all-options snapshot:
       template:
         metadata:
           annotations:
-            checksum/controller-role: a9c3881acb247b8bbcde7c9f0bdef1c3828f68b634a809c17805d400c99690bf
+            checksum/controller-role: 751fd7d9fdab112d7bbc1a4278ba66c6b81a8bfccc1b8c2cbfa55d1241578abc
             checksum/rbac: 133c53d32600d926996f00745a08c48b776ffd5eb0a899e65f9bc0326702d9c0
             checksum/secret: 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
             prometheus.io/path: /metrics
@@ -374,28 +374,10 @@ Should match all-options snapshot:
         resources:
           - domains
         verbs:
-          - create
-          - delete
           - get
           - list
           - patch
-          - update
           - watch
-      - apiGroups:
-          - ingress.k8s.ngrok.com
-        resources:
-          - domains/finalizers
-        verbs:
-          - patch
-          - update
-      - apiGroups:
-          - ingress.k8s.ngrok.com
-        resources:
-          - domains/status
-        verbs:
-          - get
-          - patch
-          - update
       - apiGroups:
           - ingress.k8s.ngrok.com
         resources:
@@ -485,14 +467,6 @@ Should match all-options snapshot:
           - list
           - patch
           - watch
-      - apiGroups:
-          - ngrok.k8s.ngrok.com
-        resources:
-          - ngroktrafficpolicies/status
-        verbs:
-          - get
-          - patch
-          - update
       - apiGroups:
           - ngrok.com
         resources:
@@ -671,7 +645,7 @@ Should match default snapshot:
     kind: Deployment
     metadata:
       annotations:
-        checksum/controller-role: a9c3881acb247b8bbcde7c9f0bdef1c3828f68b634a809c17805d400c99690bf
+        checksum/controller-role: 751fd7d9fdab112d7bbc1a4278ba66c6b81a8bfccc1b8c2cbfa55d1241578abc
         checksum/rbac: 133c53d32600d926996f00745a08c48b776ffd5eb0a899e65f9bc0326702d9c0
       labels:
         app.kubernetes.io/component: controller
@@ -693,7 +667,7 @@ Should match default snapshot:
       template:
         metadata:
           annotations:
-            checksum/controller-role: a9c3881acb247b8bbcde7c9f0bdef1c3828f68b634a809c17805d400c99690bf
+            checksum/controller-role: 751fd7d9fdab112d7bbc1a4278ba66c6b81a8bfccc1b8c2cbfa55d1241578abc
             checksum/rbac: 133c53d32600d926996f00745a08c48b776ffd5eb0a899e65f9bc0326702d9c0
             checksum/secret: 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
             prometheus.io/path: /metrics
@@ -1028,28 +1002,10 @@ Should match default snapshot:
         resources:
           - domains
         verbs:
-          - create
-          - delete
           - get
           - list
           - patch
-          - update
           - watch
-      - apiGroups:
-          - ingress.k8s.ngrok.com
-        resources:
-          - domains/finalizers
-        verbs:
-          - patch
-          - update
-      - apiGroups:
-          - ingress.k8s.ngrok.com
-        resources:
-          - domains/status
-        verbs:
-          - get
-          - patch
-          - update
       - apiGroups:
           - ingress.k8s.ngrok.com
         resources:
@@ -1139,14 +1095,6 @@ Should match default snapshot:
           - list
           - patch
           - watch
-      - apiGroups:
-          - ngrok.k8s.ngrok.com
-        resources:
-          - ngroktrafficpolicies/status
-        verbs:
-          - get
-          - patch
-          - update
       - apiGroups:
           - ngrok.com
         resources:
