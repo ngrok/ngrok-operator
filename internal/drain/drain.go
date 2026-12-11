@@ -41,7 +41,6 @@ import (
 	gatewayv1alpha2 "sigs.k8s.io/gateway-api/apis/v1alpha2"
 
 	bindingsv1alpha1 "github.com/ngrok/ngrok-operator/api/bindings/v1alpha1"
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/util"
@@ -112,10 +111,6 @@ func (d *Drainer) DrainAll(ctx context.Context) (*DrainResult, error) {
 		{"AgentEndpoint (ngrok.k8s.ngrok.com/v1alpha1)", &ngrokv1alpha1.AgentEndpointList{}, false, d.drainOperatorResource},
 		{"AgentEndpoint", &ngrokv1.AgentEndpointList{}, false, d.drainOperatorResource},
 		{"Domain", &ngrokv1.DomainList{}, false, d.drainOperatorResource},
-		// LEGACY-ippolicy-kind: delete the legacy IPPolicy entry at cleanup. It
-		// stays ahead of the v1 entry so that, for a twin pair sharing a remote
-		// policy, the v1 delete is the one that removes the remote.
-		{"IPPolicy (ingress.k8s.ngrok.com/v1alpha1)", &ingressv1alpha1.IPPolicyList{}, false, d.drainOperatorResource},
 		{"IPPolicy", &ngrokv1.IPPolicyList{}, false, d.drainOperatorResource},
 		{"BoundEndpoint", &bindingsv1alpha1.BoundEndpointList{}, false, d.drainOperatorResource},
 	}

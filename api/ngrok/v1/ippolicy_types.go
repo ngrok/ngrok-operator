@@ -25,15 +25,10 @@ SOFTWARE.
 package v1
 
 import (
-	"encoding/json"
-
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-
-	common "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
 )
 
-// IPPolicyRule mirrors ingress.k8s.ngrok.com/v1alpha1 IPPolicyRule field for
-// field, except that Metadata is a typed map rather than a schemaless value.
+// IPPolicyRule is one allow or deny rule of an IPPolicy.
 type IPPolicyRule struct {
 	// Description is a human-readable description of the object in the ngrok API/Dashboard
 	// +kubebuilder:default:=`Created by ngrok-operator`
@@ -57,10 +52,6 @@ type IPPolicyRule struct {
 }
 
 // IPPolicySpec defines the desired state of IPPolicy.
-//
-// The spec is compatible with the deprecated
-// ingress.k8s.ngrok.com/v1alpha1 IPPolicySpec, except that spec and rule
-// metadata are typed maps rather than schemaless values.
 type IPPolicySpec struct {
 	// Description is a human-readable description of the object in the ngrok API/Dashboard
 	// +kubebuilder:default:=`Created by ngrok-operator`
@@ -95,28 +86,13 @@ type IPPolicyStatus struct {
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
 // +kubebuilder:resource:categories=ngrok
-// The v1 CRD must survive a rollback to 0.24 (whose chart doesn't have it), so
-// v1 objects and their IDs are still there on the next upgrade.
-// +kubebuilder:metadata:annotations="helm.sh/resource-policy=keep"
 // +kubebuilder:printcolumn:name="ID",type=string,JSONPath=`.status.id`,description="IPPolicy ID"
 // +kubebuilder:printcolumn:name="Ready",type=string,JSONPath=`.status.conditions[?(@.type=='Ready')].status`,description="IPPolicy Ready"
 // +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`,description="Age"
 // +kubebuilder:printcolumn:name="Reason",type=string,JSONPath=`.status.conditions[?(@.type=='Ready')].reason`,description="Ready Reason",priority=1
 // +kubebuilder:printcolumn:name="Message",type=string,JSONPath=`.status.conditions[?(@.type=='Ready')].message`,description="Ready Message",priority=1
 
-// IPPolicy is the Schema for the ippolicies API in the canonical ngrok.com/v1
-// group. It replaces the deprecated ingress.k8s.ngrok.com/v1alpha1 IPPolicy.
-//
-// LEGACY-ippolicy-kind: this is the canonical half of a dual-CRD passive
-// migration, following the same pattern used for
-// ngrok.com/v1 TrafficPolicy (see docs/developer-guide/passivity-shims.md
-// §"Per-shim catalog: TrafficPolicy CRD kind + group rename"). The deprecated
-// ingress.k8s.ngrok.com/v1alpha1 IPPolicy stays fully operable and readable
-// for the whole migration window; nothing about it changes here beyond
-// documentation and the addition of the shared ippolicy.IPPolicyResource
-// accessors. Everything that reconciles, resolves, or watches an IPPolicy
-// should be written against internal/ippolicy.IPPolicyResource so it serves
-// both kinds from one implementation, rather than duplicating logic per kind.
+// IPPolicy is the Schema for the ippolicies API.
 type IPPolicy struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
@@ -125,54 +101,9 @@ type IPPolicy struct {
 	Status IPPolicyStatus `json:"status,omitempty"`
 }
 
-// GetDescription returns the human-readable description from the spec.
-func (p *IPPolicy) GetDescription() string {
-	return p.Spec.Description
-}
-
-// GetMetadataAPIString returns the spec metadata encoded as the string the
-// ngrok API stores.
-func (p *IPPolicy) GetMetadataAPIString() string {
-	return common.MetadataAPIString(common.MetadataFromMap(p.Spec.Metadata))
-}
-
-// GetRulesJSON returns the spec rules re-encoded as JSON so kind-agnostic
-// callers can consume them without depending on the concrete IPPolicyRule
-// type of whichever kind (canonical or legacy) supplied them.
-func (p *IPPolicy) GetRulesJSON() (json.RawMessage, error) {
-	return json.Marshal(p.Spec.Rules)
-}
-
-// GetID returns the ngrok API ID assigned to this policy, if any.
-func (p *IPPolicy) GetID() string {
-	return p.Status.ID
-}
-
-// SetID records the ngrok API ID assigned to this policy.
-func (p *IPPolicy) SetID(id string) {
-	p.Status.ID = id
-}
-
-// GetConditions returns a pointer to the status condition slice so shared
-// helpers can mutate it in place.
-func (p *IPPolicy) GetConditions() *[]metav1.Condition {
-	return &p.Status.Conditions
-}
-
-// GetObservedGeneration returns the generation the controller last reconciled.
-func (p *IPPolicy) GetObservedGeneration() int64 {
-	return p.Status.ObservedGeneration
-}
-
 // SetObservedGeneration records the generation the controller reconciled.
 func (p *IPPolicy) SetObservedGeneration(generation int64) {
 	p.Status.ObservedGeneration = generation
-}
-
-// ResetStatus clears the status so the next reconcile recreates the remote
-// policy from scratch.
-func (p *IPPolicy) ResetStatus() {
-	p.Status = IPPolicyStatus{}
 }
 
 // +kubebuilder:object:root=true

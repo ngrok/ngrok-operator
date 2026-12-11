@@ -716,24 +716,21 @@ spec:
       priority: 1
       type: string
     deprecated: true
-    deprecationWarning: ingress.k8s.ngrok.com/v1alpha1 IPPolicy is deprecated; use
-      ngrok.com/v1 IPPolicy instead. Re-stamp the manifest's apiVersion and apply
-      it, wait for the new object to be Ready, then delete this one. The IP policy
-      keeps its ID.
+    deprecationWarning: 'ingress.k8s.ngrok.com/v1alpha1 IPPolicy is deprecated and
+      1.0 no longer reconciles it; use ngrok.com/v1 IPPolicy instead. Migrate on 0.25
+      before upgrading to 1.0: a v1 IPPolicy first created on 1.0 gets a new IP policy
+      ID.'
     name: v1alpha1
     schema:
       openAPIV3Schema:
         description: |-
           IPPolicy is the Schema for the ippolicies API.
 
-          Deprecated: superseded by the canonical ngrok.com/v1 IPPolicy. This kind
-          stays fully operable and readable for the whole migration window — see
-          docs/developer-guide/passivity-shims.md §"Per-shim catalog: TrafficPolicy
-          CRD kind + group rename" for the pattern this follows
-          (LEGACY-ippolicy-kind). Everything that reconciles, resolves, or watches an
-          IPPolicy should be written against internal/ippolicy.IPPolicyResource so it
-          serves both kinds from one implementation, rather than duplicating logic
-          per kind.
+          Deprecated: use the canonical ngrok.com/v1 IPPolicy. Since 1.0 this kind is
+          still served but no longer reconciled; see
+          docs/developer-guide/passivity-shims.md.
+
+          LEGACY-ippolicy-kind: 1.1 removes this type and its CRD.
         properties:
           apiVersion:
             description: |-
@@ -1843,7 +1840,6 @@ kind: CustomResourceDefinition
 metadata:
   annotations:
     controller-gen.kubebuilder.io/version: v0.23.0
-    helm.sh/resource-policy: keep
   name: ippolicies.ngrok.com
 spec:
   group: ngrok.com
@@ -1882,20 +1878,7 @@ spec:
     name: v1
     schema:
       openAPIV3Schema:
-        description: |-
-          IPPolicy is the Schema for the ippolicies API in the canonical ngrok.com/v1
-          group. It replaces the deprecated ingress.k8s.ngrok.com/v1alpha1 IPPolicy.
-
-          LEGACY-ippolicy-kind: this is the canonical half of a dual-CRD passive
-          migration, following the same pattern used for
-          ngrok.com/v1 TrafficPolicy (see docs/developer-guide/passivity-shims.md
-          §"Per-shim catalog: TrafficPolicy CRD kind + group rename"). The deprecated
-          ingress.k8s.ngrok.com/v1alpha1 IPPolicy stays fully operable and readable
-          for the whole migration window; nothing about it changes here beyond
-          documentation and the addition of the shared ippolicy.IPPolicyResource
-          accessors. Everything that reconciles, resolves, or watches an IPPolicy
-          should be written against internal/ippolicy.IPPolicyResource so it serves
-          both kinds from one implementation, rather than duplicating logic per kind.
+        description: IPPolicy is the Schema for the ippolicies API.
         properties:
           apiVersion:
             description: |-
@@ -1915,12 +1898,7 @@ spec:
           metadata:
             type: object
           spec:
-            description: |-
-              IPPolicySpec defines the desired state of IPPolicy.
-
-              The spec is compatible with the deprecated
-              ingress.k8s.ngrok.com/v1alpha1 IPPolicySpec, except that spec and rule
-              metadata are typed maps rather than schemaless values.
+            description: IPPolicySpec defines the desired state of IPPolicy.
             properties:
               description:
                 default: Created by ngrok-operator
@@ -1940,9 +1918,7 @@ spec:
               rules:
                 description: Rules is a list of rules that belong to the policy
                 items:
-                  description: |-
-                    IPPolicyRule mirrors ingress.k8s.ngrok.com/v1alpha1 IPPolicyRule field for
-                    field, except that Metadata is a typed map rather than a schemaless value.
+                  description: IPPolicyRule is one allow or deny rule of an IPPolicy.
                   properties:
                     action:
                       enum:
@@ -4146,34 +4122,18 @@ rules:
   - list
   - patch
   - watch
-# LEGACY-ippolicy-kind: BEGIN — drop these three rule blocks at cleanup.
+# Legacy IPPolicies are no longer reconciled. The legacy finalizer sweeper
+# (internal/legacy, K8SOP-365) still strips ngrok finalizers from them.
+# LEGACY-ippolicy-kind: drop with the legacy CRD in 1.1.
 - apiGroups:
   - ingress.k8s.ngrok.com
   resources:
   - ippolicies
   verbs:
-  - delete
   - get
   - list
   - patch
-  - update
   - watch
-- apiGroups:
-  - ingress.k8s.ngrok.com
-  resources:
-  - ippolicies/finalizers
-  verbs:
-  - patch
-  - update
-- apiGroups:
-  - ingress.k8s.ngrok.com
-  resources:
-  - ippolicies/status
-  verbs:
-  - get
-  - patch
-  - update
-# LEGACY-ippolicy-kind: END
 # --- bindings.k8s.ngrok.com ---
 # BoundEndpoint rules require a ClusterRole (the binding poller reconciles
 # BoundEndpoints and creates Services in any namespace, independent of
@@ -4314,9 +4274,8 @@ rules:
   - get
   - patch
   - update
-# Canonical ngrok.com/v1 IPPolicy rules. Same verbs as the legacy
-# ingress.k8s.ngrok.com ippolicies blocks above: the api-manager owns these
-# objects' finalizers and status, and manages the remote policy they describe.
+# ngrok.com/v1 IPPolicy rules: the api-manager owns these objects'
+# finalizers and status, and manages the remote policy they describe.
 - apiGroups:
   - ngrok.com
   resources:
@@ -4844,7 +4803,7 @@ rules:
   - ippolicies/status
   verbs:
   - get
-# LEGACY-ippolicy-kind: BEGIN — drop these two rule blocks at cleanup.
+# LEGACY-ippolicy-kind: BEGIN — drop these two rule blocks in 1.1.
 - apiGroups:
   - ingress.k8s.ngrok.com
   resources:
@@ -4894,7 +4853,7 @@ rules:
   - ippolicies/status
   verbs:
   - get
-# LEGACY-ippolicy-kind: BEGIN — drop these two rule blocks at cleanup.
+# LEGACY-ippolicy-kind: BEGIN — drop these two rule blocks in 1.1.
 - apiGroups:
   - ingress.k8s.ngrok.com
   resources:
@@ -5556,7 +5515,7 @@ metadata:
   name: ngrok-operator-manager
   namespace: ngrok-operator
   annotations:
-    checksum/controller-role: e52c4d8718b0756f4d6459a5f04d171e4e782ea48e056d940fe3808d2d07e9a9
+    checksum/controller-role: 453c74a278c859ccad18c671922e39c7109dd31564dd0828802d51332d56c3b6
     checksum/rbac: 3c010fd2cf6a534cc29d1483b4abeb16710dfc185eded3d7ac57e5c3289e4ea2
 spec:
   replicas: 1
@@ -5571,7 +5530,7 @@ spec:
         prometheus.io/path: /metrics
         prometheus.io/port: '8080'
         prometheus.io/scrape: 'true'
-        checksum/controller-role: e52c4d8718b0756f4d6459a5f04d171e4e782ea48e056d940fe3808d2d07e9a9
+        checksum/controller-role: 453c74a278c859ccad18c671922e39c7109dd31564dd0828802d51332d56c3b6
         checksum/rbac: 3c010fd2cf6a534cc29d1483b4abeb16710dfc185eded3d7ac57e5c3289e4ea2
         checksum/secret: 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
       labels:

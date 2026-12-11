@@ -9,7 +9,9 @@ spec:
     Verifies the api-manager's legacy finalizer sweeper: legacy v1alpha1
     objects never get an ngrok finalizer, one re-added by hand (as a 0.25 pod
     would during a rollout) is removed again, a foreign finalizer is kept, and
-    the remote IDs don't change.
+    the remote IDs don't change. Since 1.0 the legacy IPPolicy isn't
+    reconciled (K8SOP-361): it never gets an ID, and only its finalizer is
+    checked.
   steps:
   # The legacy objects are created by script, not tracked by chainsaw: chainsaw's
   # own cleanup would delete them before the v1 twins adopt their IDs, and a
@@ -19,14 +21,6 @@ spec:
     try:
     - script:
         content: kubectl create -n "$NAMESPACE" -f legacy-objects.yaml
-    - assert:
-        timeout: 60s
-        resource:
-          apiVersion: ingress.k8s.ngrok.com/v1alpha1
-          kind: IPPolicy
-          metadata:
-            name: sweep
-          (status.id != null): true
     - assert:
         timeout: 60s
         resource:
@@ -43,7 +37,7 @@ spec:
         content: |
           rc=0
           kubectl apply -n "$NAMESPACE" -f v1-objects.yaml || rc=1
-          for kind in ippolicies:ingress.k8s.ngrok.com cloudendpoints:ngrok.k8s.ngrok.com; do
+          for kind in cloudendpoints:ngrok.k8s.ngrok.com; do
             res=${kind%%:*}; legacyRes="$res.${kind#*:}"
             want=$(kubectl get "$legacyRes" sweep -n "$NAMESPACE" --ignore-not-found -o jsonpath='{.status.id}') || rc=1
             if [ -n "$want" ]; then
@@ -56,11 +50,7 @@ spec:
                 # The legacy delete below won't remove it, so delete it directly.
                 echo "ERROR: $res.ngrok.com/sweep never adopted $want; deleting it through the ngrok API"
                 rc=1
-                case "$res" in
-                  ippolicies) path=/ip_policies/$want ;;
-                  cloudendpoints) path=/endpoints/$want ;;
-                esac
-                ../../chainsaw-uninstall/_fixtures/ngrok-api-helper.sh api delete "$path" || rc=1
+                ../../chainsaw-uninstall/_fixtures/ngrok-api-helper.sh api delete "/endpoints/$want" || rc=1
               fi
             fi
             if [ -n "$(kubectl get "$legacyRes" sweep -n "$NAMESPACE" --ignore-not-found -o name)" ]; then
@@ -68,6 +58,9 @@ spec:
               kubectl delete "$legacyRes" sweep -n "$NAMESPACE" --timeout=60s || rc=1
             fi
           done
+          # LEGACY-ippolicy-kind: the legacy IPPolicy has no remote policy to hand over.
+          kubectl patch ippolicies.ingress.k8s.ngrok.com sweep -n "$NAMESPACE" --type=merge -p '{"metadata":{"finalizers":null}}' || true
+          kubectl delete ippolicies.ingress.k8s.ngrok.com sweep -n "$NAMESPACE" --ignore-not-found --timeout=60s || rc=1
           kubectl delete -n "$NAMESPACE" -f v1-objects.yaml --ignore-not-found --timeout=90s || rc=1
           exit $rc
 
@@ -93,8 +86,17 @@ spec:
           set -e
           for res in ippolicies.ingress.k8s.ngrok.com cloudendpoints.ngrok.k8s.ngrok.com; do
             id=$(kubectl get "$res" sweep -n "$NAMESPACE" -o jsonpath='{.status.id}')
-            if [ -z "$id" ]; then
+            # 1.0 doesn't reconcile the legacy IPPolicy, so it must have no ID.
+            case "$res" in
+              ippolicies.*) want_id=no ;;
+              *) want_id=yes ;;
+            esac
+            if [ "$want_id" = yes ] && [ -z "$id" ]; then
               echo "ERROR: $res/sweep has no status.id"
+              exit 1
+            fi
+            if [ "$want_id" = no ] && [ -n "$id" ]; then
+              echo "ERROR: $res/sweep got status.id $id, but 1.0 doesn't reconcile it"
               exit 1
             fi
             kubectl patch "$res" sweep -n "$NAMESPACE" --type=merge \
@@ -130,7 +132,7 @@ spec:
     - script:
         timeout: 60s
         content: |
-          for kind in ippolicies:ingress.k8s.ngrok.com cloudendpoints:ngrok.k8s.ngrok.com; do
+          for kind in cloudendpoints:ngrok.k8s.ngrok.com; do
             res=${kind%%:*}; legacyRes="$res.${kind#*:}"
             want=$(kubectl get "$legacyRes" sweep -n "$NAMESPACE" -o jsonpath='{.status.id}') || exit 1
             if [ -z "$want" ]; then

@@ -958,35 +958,33 @@ resource, see the KubernetesOperator section below.
     `ingress.k8s.ngrok.com` rules. The role names are unchanged.
   - The unused `DefaultIPPolicyResolver`/`StaticIPPolicyResolver` were
     deleted rather than taught about the new group.
-- **R2 (1.0):** the legacy kind is unsupported. Per
-  [specs/crd-group-migration.md](../../specs/crd-group-migration.md#r2-10):
-  - Delete the pair reconciler's legacy half (the list below, from
-    `ippolicy_controller.go` down to `internal/drain`), leaving a
-    single-kind controller.
-  - Add one-way late adoption: a v1 IPPolicy with no ID reads the
-    same-named legacy object as `unstructured` and adopts `status.id`, so a
-    late re-stamp keeps its `ipp_...` ID.
-  - The shared legacy finalizer sweeper strips ngrok finalizers from legacy
-    IPPolicies, and the legacy Go types can then be deleted. The legacy CRD
-    stays installed; removal is opt-in. Drop the keep annotation.
-- **R3 (1.1):** the legacy CRD, its RBAC and late adoption are deleted.
-- **Sweep:** `git grep 'LEGACY-ippolicy-kind'`:
-  - Delete `api/ingress/v1alpha1/ippolicy_types.go` and its scheme entries
-    (regenerate deepcopy). That stops the legacy CRD manifest being emitted.
-  - `ippolicy_controller.go`: delete the legacy `Watches`, the `legacy` half
-    of `ipPolicyPair`, `adopt`, `setPassive`, the stale-ID clear in
-    `syncSurvivors`, and the legacy cases in `writeStatus` and
-    `liveTwinCheck`. What remains is a single-object reconcile; move
-    it back onto `BaseController` if that reads better.
-  - `internal/ippolicy`: drop the legacy compile-time assertion,
-    `ReasonSupersededByV1`, and the legacy test fixtures. `Rule.Metadata`
-    can become `map[string]string`.
-  - `internal/drain`: drop the legacy handler entry and the twin test.
-  - Helm: drop the tagged rule blocks, then
-    `make helm-update-snapshots` and regenerate `manifest-bundle.yaml`.
-  - `.golangci.yml`: delete the `SA1019 ... IPPolicy is deprecated`
-    exclusion. `PROJECT`: delete the `group: ingress`, `kind: IPPolicy`
-    entry.
+- **R2 — 1.0** (K8SOP-361): 1.0 removes the pair reconciler.
+  `IPPolicyReconciler` is back on `BaseController`, as in 0.24, and
+  reconciles only the v1 IPPolicy. The code reads like 0.24's with the v1
+  types, plus the changes made since that aren't about the migration (the
+  `RulesConfigured` cleanup, ngrok-api-go v9, and #915's status write when
+  the remote create or update fails). The conditions are back in
+  `ippolicy_conditions.go` beside the controller. No late adoption: users
+  migrate on 0.25, so a v1 IPPolicy first created on 1.0 gets a new
+  `ipp_...` ID. The shared legacy finalizer sweeper strips finalizers from
+  legacy IPPolicies. Removed in 1.0:
+  - `internal/ippolicy` (`IPPolicyResource`, `Syncer`, `Rule`, the rule diff
+    and conditions wrappers) and the accessors on both types that served it.
+  - The twin logic in `ippolicy_controller.go` (legacy `Watches`, adoption,
+    passive legacy objects, the live twin read and its `APIReader`) and its
+    unit tests; the legacy drain entry and its twin test; the operator-role
+    rule blocks; the SA1019 exclusion and the legacy `PROJECT` entry.
+  - The `helm.sh/resource-policy: keep` marker on the `ippolicies.ngrok.com`
+    CRD. Helm deletes that CRD on uninstall again.
+- **Kept in 1.0, removed in 1.1** (all tagged `LEGACY-ippolicy-kind`):
+  - The legacy Go type `api/ingress/v1alpha1/ippolicy_types.go` and its
+    `addKnownTypes` entries. Every kind keeps its alpha Go types until 1.1.
+  - The legacy CRD.
+  - The api-manager role's `get;list;watch;patch` on legacy `ippolicies`,
+    which the finalizer sweeper uses, and the sweeper's IPPolicy entry.
+  - The legacy rules in the `ippolicy-{editor,viewer}` roles.
+- **R3 — 1.1:** delete everything tagged `LEGACY-ippolicy-kind`, together
+  with the other kinds.
 
 ## Per-shim catalog: AgentEndpoint CRD group move
 

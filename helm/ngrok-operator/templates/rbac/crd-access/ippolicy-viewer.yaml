@@ -25,7 +25,7 @@ rules:
   - ippolicies/status
   verbs:
   - get
-# LEGACY-ippolicy-kind: BEGIN — drop these two rule blocks at cleanup.
+# LEGACY-ippolicy-kind: BEGIN — drop these two rule blocks in 1.1.
 - apiGroups:
   - ingress.k8s.ngrok.com
   resources:

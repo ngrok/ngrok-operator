@@ -61,6 +61,7 @@ spec:
     url: http://localhost:8080
   description: upgrade-legacy-finalizers
 ---
+# LEGACY-ippolicy-kind: delete in 1.1.
 apiVersion: ingress.k8s.ngrok.com/v1alpha1
 kind: IPPolicy
 metadata:
@@ -71,6 +72,7 @@ spec:
     - cidr: 203.0.113.0/24
       action: allow
 ---
+# LEGACY-ippolicy-kind: delete in 1.1.
 apiVersion: ingress.k8s.ngrok.com/v1alpha1
 kind: IPPolicy
 metadata:

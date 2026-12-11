@@ -215,27 +215,10 @@ should match snapshot in default mode:
         resources:
           - ippolicies
         verbs:
-          - delete
           - get
           - list
           - patch
-          - update
           - watch
-      - apiGroups:
-          - ingress.k8s.ngrok.com
-        resources:
-          - ippolicies/finalizers
-        verbs:
-          - patch
-          - update
-      - apiGroups:
-          - ingress.k8s.ngrok.com
-        resources:
-          - ippolicies/status
-        verbs:
-          - get
-          - patch
-          - update
       - apiGroups:
           - ngrok.k8s.ngrok.com
         resources:
@@ -702,27 +685,10 @@ should match snapshot in namespaced mode:
         resources:
           - ippolicies
         verbs:
-          - delete
           - get
           - list
           - patch
-          - update
           - watch
-      - apiGroups:
-          - ingress.k8s.ngrok.com
-        resources:
-          - ippolicies/finalizers
-        verbs:
-          - patch
-          - update
-      - apiGroups:
-          - ingress.k8s.ngrok.com
-        resources:
-          - ippolicies/status
-        verbs:
-          - get
-          - patch
-          - update
       - apiGroups:
           - ngrok.k8s.ngrok.com
         resources:
