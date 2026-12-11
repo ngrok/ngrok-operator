@@ -243,59 +243,6 @@ var _ = Describe("Driver", func() {
 			})
 		})
 
-		// LEGACY-agentendpoint-kind: delete this context at cleanup.
-		Context("When legacy AgentEndpoints from an earlier release exist", func() {
-			It("Keeps the desired ones as twins and deletes the rest", func(ctx SpecContext) {
-				i1 := testutils.NewTestIngressV1("test-ingress", "test-namespace")
-				ic1 := testutils.NewTestIngressClass("test-ingress-class", true, true)
-				s := testutils.NewTestServiceV1("example", "test-namespace")
-				obs := []runtime.Object{ic1, i1, s}
-				c := fake.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(obs...).Build()
-				for _, obj := range obs {
-					Expect(driver.store.Update(obj)).To(Succeed())
-				}
-				Expect(driver.Seed(ctx, c)).To(Succeed())
-
-				By("learning the name of the desired AgentEndpoint")
-				Expect(driver.Sync(ctx, c)).To(Succeed())
-				current := &ngrokv1.AgentEndpointList{}
-				Expect(c.List(ctx, current, client.InNamespace("test-namespace"))).To(Succeed())
-				Expect(current.Items).To(HaveLen(1))
-				desiredName := current.Items[0].Name
-
-				legacyAEP := func(name string, operatorLabels bool) *ngrokv1alpha1.AgentEndpoint {
-					// The list dedupes by UID, which the fake client doesn't set.
-					aep := &ngrokv1alpha1.AgentEndpoint{Name: name, Namespace: "test-namespace", UID: types.UID(name)}
-					if operatorLabels {
-						aep.Labels = driver.controllerLabels.Labels()
-					}
-					return aep
-				}
-				twin := legacyAEP(desiredName, true)
-				stale := legacyAEP("stale", true)
-				user := legacyAEP("user", false)
-				for _, aep := range []*ngrokv1alpha1.AgentEndpoint{twin, stale, user} {
-					Expect(c.Create(ctx, aep)).To(Succeed())
-				}
-
-				Expect(driver.Sync(ctx, c)).To(Succeed())
-
-				Expect(c.Get(ctx, client.ObjectKeyFromObject(twin), &ngrokv1alpha1.AgentEndpoint{})).To(Succeed())
-				Expect(c.Get(ctx, client.ObjectKeyFromObject(user), &ngrokv1alpha1.AgentEndpoint{})).To(Succeed())
-				err := c.Get(ctx, client.ObjectKeyFromObject(stale), &ngrokv1alpha1.AgentEndpoint{})
-				Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the stale legacy AgentEndpoint should be deleted, got %v", err)
-
-				By("deleting the twin once the Ingress is gone")
-				Expect(c.Delete(ctx, i1)).To(Succeed())
-				Expect(driver.store.Delete(i1)).To(Succeed())
-				Expect(driver.Sync(ctx, c)).To(Succeed())
-				err = c.Get(ctx, client.ObjectKeyFromObject(twin), &ngrokv1alpha1.AgentEndpoint{})
-				Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the legacy twin should be deleted with its v1 AgentEndpoint, got %v", err)
-				Expect(c.List(ctx, current, client.InNamespace("test-namespace"))).To(Succeed())
-				Expect(current.Items).To(BeEmpty())
-			})
-		})
-
 		// LEGACY-cloudendpoint-kind: delete this context at cleanup.
 		Context("When legacy CloudEndpoints from an earlier release exist", func() {
 			It("Keeps the desired ones as twins and deletes the rest, legacy first", func(ctx SpecContext) {

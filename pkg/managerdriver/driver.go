@@ -657,12 +657,6 @@ func (d *Driver) Sync(ctx context.Context, c client.Client) error {
 		d.log.Error(err, "error listing agent endpoints")
 		return err
 	}
-	// LEGACY-agentendpoint-kind: delete at cleanup.
-	legacyAgentEndpoints, err := d.listLegacyAgentEndpointsForController(ctx, c)
-	if err != nil {
-		d.log.Error(err, "error listing legacy agent endpoints")
-		return err
-	}
 	currCloudEndpoints, err := d.listCloudEndpointsForController(ctx, c)
 	if err != nil {
 		d.log.Error(err, "error listing cloud endpoints")
@@ -680,7 +674,7 @@ func (d *Driver) Sync(ctx context.Context, c client.Client) error {
 		return err
 	}
 
-	if err := d.applyAgentEndpoints(ctx, c, translationResult.AgentEndpoints, currAgentEndpoints, legacyAgentEndpoints); err != nil {
+	if err := d.applyAgentEndpoints(ctx, c, translationResult.AgentEndpoints, currAgentEndpoints); err != nil {
 		d.log.Error(err, "applying agent endpoints")
 		return err
 	}

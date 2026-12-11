@@ -175,8 +175,8 @@ func runAgentController(_ context.Context, opts agentManagerOpts) error {
 
 	// create default config and clientset for use outside the mgr.Start() blocking loop
 	k8sConfig := ctrl.GetConfigOrDie()
-	// Log each API warning once. Every write to a deprecated kind, such as a
-	// legacy AgentEndpoint, returns the same deprecation warning.
+	// Log each API warning once. Every write to a deprecated kind returns the
+	// same deprecation warning.
 	k8sConfig.WarningHandlerWithContext = ctrllog.NewKubeAPIWarningLogger(ctrllog.KubeAPIWarningLoggerOptions{Deduplicate: true})
 	mgr, err := ctrl.NewManager(k8sConfig, options)
 	if err != nil {

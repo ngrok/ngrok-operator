@@ -30,11 +30,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// LEGACY-agentendpoint-kind: drop this marker at cleanup. While both
-// AgentEndpoint CRDs ship, helm rollback must not delete this one and every
-// re-stamped AgentEndpoint with it.
-// +kubebuilder:metadata:annotations="helm.sh/resource-policy=keep"
-
 // AgentEndpoint is the Schema for the agentendpoints API
 //
 // +kubebuilder:object:root=true

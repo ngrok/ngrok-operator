@@ -41,12 +41,12 @@ import (
 // AgentEndpoint is the Schema for the agentendpoints API
 //
 // Deprecated: use the canonical ngrok.com/v1 AgentEndpoint. This kind is still
-// served and reconciled for one migration release; see
+// served until 1.1 but no longer reconciled; see
 // docs/developer-guide/passivity-shims.md.
 //
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
-// +kubebuilder:deprecatedversion:warning="ngrok.k8s.ngrok.com/v1alpha1 AgentEndpoint is deprecated; use ngrok.com/v1 AgentEndpoint. Re-stamp the apiVersion (spec.metadata must be a map), apply it, wait until Ready, then delete this object."
+// +kubebuilder:deprecatedversion:warning="ngrok.k8s.ngrok.com/v1alpha1 AgentEndpoint is no longer reconciled. Use ngrok.com/v1 AgentEndpoint, and see the 1.0 upgrade guide for objects that were not migrated on 0.25."
 // +kubebuilder:resource:categories="networking";"ngrok"
 // +kubebuilder:resource:shortName=aep
 // +kubebuilder:printcolumn:name="URL",type="string",JSONPath=".spec.url"
