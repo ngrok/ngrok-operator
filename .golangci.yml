@@ -50,30 +50,21 @@ linters:
       - legacy
       - std-error-handling
     rules:
-      # LEGACY-kubernetesoperator-kind: delete this exclusion at cleanup.
-      #
-      # The v1alpha1 KubernetesOperator carries a Go `Deprecated:` marker for
-      # importers, but the operator keeps reading it as a fallback and marking
-      # it superseded during the migration release. staticcheck names the
-      # symbol by its full import path, so match on the bare type name.
-      - linters:
-          - staticcheck
-        text: 'SA1019: .*\bKubernetesOperator is deprecated'
       # LEGACY-ippolicy-kind: delete this exclusion at cleanup.
       #
-      # ingress.k8s.ngrok.com/v1alpha1 IPPolicy carries the same
-      # `Deprecated:` marker treatment as KubernetesOperator above, for the
-      # same reason: the operator's own dual-read code (and the
+      # ingress.k8s.ngrok.com/v1alpha1 IPPolicy carries a Go `Deprecated:`
+      # marker for importers, but the operator's own dual-read code (and the
       # internal/ippolicy.IPPolicyResource compile-time assertion) must keep
-      # referencing the type for the whole migration window. The trailing
-      # " is deprecated" keeps this from also swallowing IPPolicyRule,
-      # IPPolicySpec, IPPolicyStatus, or IPPolicyList, none of which are
-      # deprecated symbols.
+      # referencing the type for the whole migration window. staticcheck
+      # names the symbol by its full import path, so match on the bare type
+      # name. The trailing " is deprecated" keeps this from also swallowing
+      # IPPolicyRule, IPPolicySpec, IPPolicyStatus, or IPPolicyList, none of
+      # which are deprecated symbols.
       - linters:
           - staticcheck
         text: 'SA1019: .*\bIPPolicy is deprecated'
       # LEGACY-agentendpoint-kind: delete this exclusion at cleanup. Same
-      # reasoning as the KubernetesOperator rule above: the operator serves
+      # reasoning as the IPPolicy rule above: the operator serves
       # the deprecated ngrok.k8s.ngrok.com/v1alpha1 AgentEndpoint for the
       # migration window.
       - linters:

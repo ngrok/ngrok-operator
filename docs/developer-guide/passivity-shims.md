@@ -742,14 +742,14 @@ resource, see the KubernetesOperator section below.
     finalizer swept a leftover legacy object no longer blocks the drain.
   - api-manager keeps one tagged legacy cache entry, a
     `PartialObjectMetadata` pinned to the release namespace, and its
-    release-namespace Role keeps `list`, `watch` and `patch` on the legacy
-    kind, both for the finalizer sweeper. agent-manager's entry and the
+    release-namespace Role keeps `get`, `list`, `watch` and `patch` on the
+    legacy kind, both for the finalizer sweeper. agent-manager's entry and the
     agent, bindings-forwarder and cleanup-hook legacy rules are gone, as is
     the legacy block in `cleanup-hook/job.yaml`.
-  - The v1 CRD lost its `helm.sh/resource-policy: keep` marker.
+  - The v1 CRD lost its `helm.sh/resource-policy: keep` marker. The SA1019
+    exclusion in `.golangci.yml` and the legacy `PROJECT` entry are gone.
   - Stay until R3: the legacy Go type and its scheme registration, the
-    SA1019 exclusion, the `PROJECT` entry, the legacy CRD and the crd-access
-    roles' legacy rules.
+    legacy CRD and the crd-access roles' legacy rules.
   - **Keep** `LEGACY-metadata-format`. `MetadataAPIString` and friends are
     still used by Domain, IPPolicy, CloudEndpoint and AgentEndpoint.
 - **R3 — 1.1:** drop the legacy CRD template from `ngrok-crds`. Helm deletes

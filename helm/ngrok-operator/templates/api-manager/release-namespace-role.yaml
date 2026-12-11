@@ -60,12 +60,13 @@ rules:
   - update
 # LEGACY-kubernetesoperator-kind: drop with the legacy CRD in 1.1. The
 # finalizer sweeper (internal/legacy) strips the operator's finalizer from the
-# legacy KubernetesOperator. Its Get reads the cache, so no get.
+# legacy KubernetesOperator.
 - apiGroups:
   - ngrok.k8s.ngrok.com
   resources:
   - kubernetesoperators
   verbs:
+  - get
   - list
   - patch
   - watch
