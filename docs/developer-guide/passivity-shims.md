@@ -616,8 +616,7 @@ concept during the migration window and let the controller resolve either.
   api-manager role keeps its legacy rule for the finalizer
   sweeper (`internal/legacy`), tagged to drop in 1.1.
   `EventDeprecatedAPIGroup` stays in `internal/trafficpolicy` because the
-  Domain, IPPolicy, AgentEndpoint and CloudEndpoint twin reconcilers still
-  emit it.
+  IPPolicy and AgentEndpoint twin reconcilers still emit it.
 - **CRD removal (1.1, K8SOP-354):** delete
   `api/ngrok/v1alpha1/ngroktrafficpolicy_types.go` and its
   `groupversion_info.go` entries, the generated

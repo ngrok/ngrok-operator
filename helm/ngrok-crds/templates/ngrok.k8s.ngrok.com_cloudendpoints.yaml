@@ -50,9 +50,8 @@ spec:
         description: |-
           CloudEndpoint is the Schema for the cloudendpoints API
 
-          Deprecated: use the canonical ngrok.com/v1 CloudEndpoint. This kind is still
-          served and reconciled for one migration release; see
-          docs/developer-guide/passivity-shims.md.
+          Deprecated: use the canonical ngrok.com/v1 CloudEndpoint. This kind is no
+          longer reconciled; see docs/upgrading-to-1.0.md.
         properties:
           apiVersion:
             description: |-

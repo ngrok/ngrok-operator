@@ -117,11 +117,13 @@ type CloudEndpointStatus struct {
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
 }
 
+// LEGACY-cloudendpoint-kind: delete this type, CloudEndpointList and their
+// specs in 1.1, together with the legacy CRD.
+
 // CloudEndpoint is the Schema for the cloudendpoints API
 //
-// Deprecated: use the canonical ngrok.com/v1 CloudEndpoint. This kind is still
-// served and reconciled for one migration release; see
-// docs/developer-guide/passivity-shims.md.
+// Deprecated: use the canonical ngrok.com/v1 CloudEndpoint. This kind is no
+// longer reconciled; see docs/upgrading-to-1.0.md.
 //
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
