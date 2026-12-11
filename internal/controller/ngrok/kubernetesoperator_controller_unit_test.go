@@ -10,7 +10,6 @@ import (
 	"github.com/ngrok/ngrok-api-go/v9"
 	commonv1alpha1 "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/controller"
 	"github.com/ngrok/ngrok-operator/internal/mocks/nmockapi"
 	"github.com/stretchr/testify/assert"
@@ -142,7 +141,6 @@ func TestUpdateStatus_Conditions(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			scheme := runtime.NewScheme()
-			require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
 			require.NoError(t, ngrokv1.AddToScheme(scheme))
 
 			ko := &ngrokv1.KubernetesOperator{
@@ -201,7 +199,6 @@ func TestUpdateStatus_Conditions(t *testing.T) {
 
 func TestUpdate_ExistingOperatorConfigurationFailureRemainsRegistered(t *testing.T) {
 	scheme := runtime.NewScheme()
-	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1.AddToScheme(scheme))
 
 	ko := &ngrokv1.KubernetesOperator{
@@ -390,7 +387,6 @@ func TestBindingCertRenewalState(t *testing.T) {
 func TestInvalidateTLSSecretCSR(t *testing.T) {
 	scheme := runtime.NewScheme()
 	assert.NoError(t, v1.AddToScheme(scheme))
-	assert.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
 	assert.NoError(t, ngrokv1.AddToScheme(scheme))
 
 	secret := &v1.Secret{
@@ -434,7 +430,6 @@ func TestReconcileBindingCertRenewalRequeueAfter(t *testing.T) {
 
 	scheme := runtime.NewScheme()
 	assert.NoError(t, v1.AddToScheme(scheme))
-	assert.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
 	assert.NoError(t, ngrokv1.AddToScheme(scheme))
 
 	secret := &v1.Secret{
@@ -491,7 +486,6 @@ func TestReconcileBindingCertRenewalInvalidatesCSR(t *testing.T) {
 
 	scheme := runtime.NewScheme()
 	assert.NoError(t, v1.AddToScheme(scheme))
-	assert.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
 	assert.NoError(t, ngrokv1.AddToScheme(scheme))
 
 	secret := &v1.Secret{

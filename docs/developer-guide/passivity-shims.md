@@ -734,28 +734,22 @@ resource, see the KubernetesOperator section below.
       release its finalizer, clearing it itself only if that times out, then
       deletes the v1 object (which drains). All names are fully qualified,
       because both kinds share the plural.
-- **R2 — 1.0:** run `git grep 'LEGACY-kubernetesoperator-kind'` and sweep:
-  - Delete `api/ngrok/v1alpha1/kubernetesoperator_types.go`,
-    `kubernetesoperator_status_compat.go` and both tests. This ends
-    `LEGACY-enabledfeatures-format`, K8SOP-306 and K8SOP-321. Drop the tagged
-    `addKnownTypes` entries in `api/ngrok/v1alpha1/groupversion_info.go` and
-    regenerate deepcopy. The legacy CRD itself stays in the chart until R3
-    (keep its generated template by hand, or generate it from a frozen copy).
-  - Delete `internal/controller/ngrok/kubernetesoperator_legacy.go` and its
-    test, the legacy `Watches`, the tagged `reconcileLegacy` block in
-    `Reconcile`, and the tagged drain-guard block at the top of `delete()`.
-  - In `internal/kubernetesoperator/lookup.go`, collapse `Lookup` to a plain
-    v1 Get. Delete `isAuthoritative` and `fromLegacy`.
-  - Drop the tagged legacy cache entries in `cmd/api-manager.go` and
-    `cmd/agent-manager.go`.
-  - Remove both `helm.sh/resource-policy: keep` markers. Helm deletes the
-    bundled CRDs on uninstall again.
-  - Helm: delete the tagged legacy rule blocks in the agent,
-    bindings-forwarder and cleanup-hook roles and in the two crd-access
-    roles, and the legacy block in `cleanup-hook/job.yaml`. The shared R2
-    finalizer sweeper brings its own list/watch/patch on the legacy groups.
-  - Delete the SA1019 exclusion in `.golangci.yml` and the legacy `PROJECT`
-    entry.
+- **R2 — 1.0 (K8SOP-359):** the controller reads and writes only v1.
+  - Deleted `kubernetesoperator_legacy.go` and its test (the legacy
+    `Watches`, `reconcileLegacy`, adoption by the legacy ID, and the drain
+    guard) and `internal/kubernetesoperator`. Readers do a plain v1 Get.
+    Users migrate on 0.25, so 1.0 adopts no legacy ID, and with the legacy
+    finalizer swept a leftover legacy object no longer blocks the drain.
+  - api-manager keeps one tagged legacy cache entry, a
+    `PartialObjectMetadata` pinned to the release namespace, and its
+    release-namespace Role keeps `get`, `list`, `watch` and `patch` on the
+    legacy kind, both for the finalizer sweeper. agent-manager's entry and the
+    agent, bindings-forwarder and cleanup-hook legacy rules are gone, as is
+    the legacy block in `cleanup-hook/job.yaml`.
+  - The v1 CRD lost its `helm.sh/resource-policy: keep` marker. The SA1019
+    exclusion in `.golangci.yml` and the legacy `PROJECT` entry are gone.
+  - Stay until R3: the legacy Go type and its scheme registration, the
+    legacy CRD and the crd-access roles' legacy rules.
   - **Keep** `LEGACY-metadata-format`. `MetadataAPIString` and friends are
     still used by Domain, IPPolicy, CloudEndpoint and AgentEndpoint.
 - **R3 — 1.1:** drop the legacy CRD template from `ngrok-crds`. Helm deletes
