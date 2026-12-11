@@ -35,8 +35,8 @@ input:
                 backend:
                   resource:
                     name: response-503
-                    apiGroup: "ngrok.k8s.ngrok.com"
-                    kind: "NgrokTrafficPolicy"
+                    apiGroup: "ngrok.com"
+                    kind: "TrafficPolicy"
   services:
   - apiVersion: v1
     kind: Service
@@ -51,8 +51,8 @@ input:
         targetPort: http
       type: ClusterIP
   trafficPolicies:
-  - apiVersion: ngrok.k8s.ngrok.com/v1alpha1
-    kind: NgrokTrafficPolicy
+  - apiVersion: ngrok.com/v1
+    kind: TrafficPolicy
     metadata:
       name: response-503
       namespace: default

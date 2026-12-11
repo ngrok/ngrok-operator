@@ -100,7 +100,10 @@ Steps:
 
    References from AgentEndpoint, CloudEndpoint, Ingress, and Gateway API
    routes are resolved by name and namespace, so they keep working across the
-   re-stamp without any edit of their own.
+   re-stamp. Ingress backend `resource` refs and Gateway API `ExtensionRef`
+   filters also name the kind and group. Update those to kind `TrafficPolicy`
+   and group `ngrok.com` before upgrading to 1.0, which rejects
+   `NgrokTrafficPolicy` and `ngrok.k8s.ngrok.com`.
 3. If both a canonical and a deprecated object exist under the same name, the
    canonical one wins silently — that is the expected transitional state
    between the `apply` and the `delete` above.
@@ -113,7 +116,9 @@ Steps:
    superseded the legacy one. `kubectl get domains` shows the legacy kind
    while both exist, so use `domains.ngrok.com` and
    `domains.ingress.k8s.ngrok.com`. See
-   [the Domain controller spec](controllers/domain.md#migration-twin-domains).
+   [the twin rules](crd-group-migration.md#twin-rules-r1). 1.0 removes the
+   twin rules and stops reconciling legacy Domains; 1.1 removes the legacy
+   CRD ([Legacy Domains](controllers/domain.md#legacy-domains)).
 5. The deprecated CRDs are removed over two later releases; see
    [CRD Group Migration](crd-group-migration.md#release-plan). 1.0 stops
    reconciling legacy objects and strips their finalizers, and 1.1 removes the

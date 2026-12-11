@@ -58,18 +58,6 @@ should match snapshot in default mode:
           - list
           - watch
       - apiGroups:
-          - ingress.k8s.ngrok.com
-        resources:
-          - domains
-        verbs:
-          - create
-          - delete
-          - get
-          - list
-          - patch
-          - update
-          - watch
-      - apiGroups:
           - ngrok.com
         resources:
           - domains
@@ -131,14 +119,6 @@ should match snapshot in default mode:
           - get
           - patch
           - update
-      - apiGroups:
-          - ngrok.k8s.ngrok.com
-        resources:
-          - ngroktrafficpolicies
-        verbs:
-          - get
-          - list
-          - watch
       - apiGroups:
           - ngrok.com
         resources:
@@ -221,18 +201,6 @@ should match snapshot in namespaced mode:
           - list
           - watch
       - apiGroups:
-          - ingress.k8s.ngrok.com
-        resources:
-          - domains
-        verbs:
-          - create
-          - delete
-          - get
-          - list
-          - patch
-          - update
-          - watch
-      - apiGroups:
           - ngrok.com
         resources:
           - domains
@@ -294,14 +262,6 @@ should match snapshot in namespaced mode:
           - get
           - patch
           - update
-      - apiGroups:
-          - ngrok.k8s.ngrok.com
-        resources:
-          - ngroktrafficpolicies
-        verbs:
-          - get
-          - list
-          - watch
       - apiGroups:
           - ngrok.com
         resources:

@@ -1,9 +1,8 @@
-# LEGACY-trafficpolicy-kind: delete this fixture at cleanup.
-#
-# Mid-migration shape: the user has re-stamped the policy object to the
-# canonical ngrok.com/v1 TrafficPolicy but has not touched the Ingress, which
-# still names the deprecated apiGroup/kind on its resource backend. The
-# reference is resolved by namespace/name, so it keeps working.
+# An Ingress resource backend that still names the removed
+# ngrok.k8s.ngrok.com NgrokTrafficPolicy is rejected, not resolved to the
+# ngrok.com/v1 TrafficPolicy of the same name, so the /test path is not served.
+# The /served path on the same host still is.
+# Accepted shape: ingress-trafficpolicy-canonical-kind.yaml.
 input:
   ingressClasses:
   - apiVersion: networking.k8s.io/v1
@@ -41,6 +40,13 @@ input:
                     name: response-503
                     apiGroup: "ngrok.k8s.ngrok.com"
                     kind: "NgrokTrafficPolicy"
+              - path: /served
+                pathType: Prefix
+                backend:
+                  service:
+                    name: test-service-1
+                    port:
+                      number: 8080
   services:
   - apiVersion: v1
     kind: Service
@@ -95,17 +101,15 @@ expected:
               config:
                 vars:
                 - request_matched_local_svc: false
-          - name: response-503
+          - name: Generated-Local-Service-Route
             expressions:
-            - req.url.path.startsWith('/test')
+            - req.url.path.startsWith('/served')
             - vars.request_matched_local_svc == false
             actions:
-            - type: custom-response
+            - type: set-vars
               config:
-                status_code: 503
-                content: "Service is temporarily unavailable"
-                headers:
-                  content-type: text/plain
+                vars:
+                - request_matched_local_svc: true
           - name: Generated-Route-Default-Backend
             expressions:
             - vars.request_matched_local_svc == false

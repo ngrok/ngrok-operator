@@ -157,7 +157,6 @@ var _ = BeforeSuite(func() {
 	// assigned to the Gateway resources.
 	err = (&ngrokcontroller.DomainReconciler{
 		Client:        k8sManager.GetClient(),
-		APIReader:     k8sManager.GetAPIReader(),
 		Log:           logf.Log.WithName("controllers").WithName("Domain"),
 		Recorder:      k8sManager.GetEventRecorder("domain-controller"),
 		Scheme:        k8sManager.GetScheme(),

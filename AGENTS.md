@@ -42,9 +42,9 @@ helm/ngrok-operator/         # Helm chart
 
 | API Group | Resources | Controller Location |
 |-----------|-----------|---------------------|
-| **ingress.k8s.ngrok.com/v1alpha1** | Domain, IPPolicy (deprecated; each reconciled with its `ngrok.com/v1` twin) | [internal/controller/ngrok/](internal/controller/ngrok/) |
+| **ingress.k8s.ngrok.com/v1alpha1** | IPPolicy (deprecated; reconciled with its `ngrok.com/v1` twin), Domain (deprecated; not reconciled since 1.0; CRD removed in 1.1) | [internal/controller/ngrok/](internal/controller/ngrok/) |
 | **ingress.k8s.ngrok.com/v1alpha1** | Ingress (networking.k8s.io/v1) | [internal/controller/ingress/](internal/controller/ingress/) |
-| **ngrok.k8s.ngrok.com/v1alpha1** | NgrokTrafficPolicy (deprecated), KubernetesOperator | [internal/controller/ngrok/](internal/controller/ngrok/) |
+| **ngrok.k8s.ngrok.com/v1alpha1** | KubernetesOperator | [internal/controller/ngrok/](internal/controller/ngrok/) |
 | **ngrok.com/v1** | TrafficPolicy, Domain, IPPolicy, KubernetesOperator, CloudEndpoint (CloudEndpoint with its deprecated `ngrok.k8s.ngrok.com/v1alpha1` twin) | [internal/controller/ngrok/](internal/controller/ngrok/) |
 | **ngrok.com/v1** | AgentEndpoint (with its deprecated `ngrok.k8s.ngrok.com/v1alpha1` twin) | [internal/controller/agent/](internal/controller/agent/) |
 | **bindings.k8s.ngrok.com/v1alpha1** | BindingConfiguration, BoundEndpoint | [internal/controller/bindings/](internal/controller/bindings/) |
@@ -93,7 +93,7 @@ make undeploy               # Remove from cluster
 ## Rules
 
 - Always register new APIs with `AddToScheme` in manager setup
-- Update RBAC markers (`// +kubebuilder:rbac:...`) when adding permissions
+- Do NOT add RBAC markers (`// +kubebuilder:rbac:...`). RBAC permissions for each running component and service account are managed in helm RBAC files (templates/<component>/role.yaml)
 - Use status subresource (`r.Status().Update()`) for status-only updates
 - Manage finalizers on resource deletion to clean up external resources
 - Requeue on transient ngrok API errors (return `ctrl.Result{Requeue: true}`)

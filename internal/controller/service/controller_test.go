@@ -30,7 +30,6 @@ import (
 	"strings"
 	"time"
 
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/annotations"
@@ -209,7 +208,7 @@ var _ = Describe("ServiceController", func() {
 			legacy *ngrokv1alpha1.AgentEndpoint
 			// legacyDomain, when set, is the Domain the legacy AgentEndpoint
 			// reports in its status.
-			legacyDomain *ingressv1alpha1.Domain
+			legacyDomain *ngrokv1.Domain
 		)
 
 		BeforeEach(func() {
@@ -314,10 +313,10 @@ var _ = Describe("ServiceController", func() {
 		When("the service is a TLS endpoint", func() {
 			BeforeEach(func() {
 				modifiers.Add(AddAnnotation(Annotation_URL, "tls://legacy.example.com:443"))
-				legacyDomain = &ingressv1alpha1.Domain{
+				legacyDomain = &ngrokv1.Domain{
 					Name:      "legacy-example-com",
 					Namespace: namespace,
-					Spec:      ingressv1alpha1.DomainSpec{Domain: "legacy.example.com"},
+					Spec:      ngrokv1.DomainSpec{Domain: "legacy.example.com"},
 				}
 			})
 
@@ -394,7 +393,7 @@ var _ = Describe("ServiceController", func() {
 			legacy *ngrokv1alpha1.CloudEndpoint
 			// legacyDomain is the Domain the legacy CloudEndpoint reports in
 			// its status.
-			legacyDomain *ingressv1alpha1.Domain
+			legacyDomain *ngrokv1.Domain
 			// extraLegacy is a second legacy CloudEndpoint without an ID,
 			// created before the controller first handles the service.
 			extraLegacy *ngrokv1alpha1.CloudEndpoint
@@ -404,10 +403,10 @@ var _ = Describe("ServiceController", func() {
 		BeforeEach(func() {
 			withExtra = false
 			extraLegacy = nil
-			legacyDomain = &ingressv1alpha1.Domain{
+			legacyDomain = &ngrokv1.Domain{
 				Name:      "legacy-example-com",
 				Namespace: namespace,
-				Spec:      ingressv1alpha1.DomainSpec{Domain: "legacy.example.com"},
+				Spec:      ngrokv1.DomainSpec{Domain: "legacy.example.com"},
 			}
 			// Start ignored, so the legacy CloudEndpoint exists before the
 			// controller first handles the service.
@@ -908,16 +907,16 @@ var _ = Describe("ServiceController", func() {
 
 				When("service has a traffic policy annotation", func() {
 					var (
-						policy     *ngrokv1alpha1.NgrokTrafficPolicy
+						policy     *ngrokv1.TrafficPolicy
 						policyName string
 					)
 
 					BeforeEach(func() {
 						policyName = fmt.Sprintf("test-policy-collapsed-%d", rand.IntN(100000))
-						policy = &ngrokv1alpha1.NgrokTrafficPolicy{
+						policy = &ngrokv1.TrafficPolicy{
 							Name:      policyName,
 							Namespace: namespace,
-							Spec: ngrokv1alpha1.NgrokTrafficPolicySpec{
+							Spec: ngrokv1.TrafficPolicySpec{
 								Policy: json.RawMessage(`{"on_tcp_connect": [{"actions": [{"type": "restrict-ips", "config": {"deny": ["5.6.7.8/32"]}}]}]}`),
 							},
 						}
@@ -952,7 +951,7 @@ var _ = Describe("ServiceController", func() {
 						})
 
 						// Update the policy
-						fetched := &ngrokv1alpha1.NgrokTrafficPolicy{}
+						fetched := &ngrokv1.TrafficPolicy{}
 						Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(policy), fetched)).To(Succeed())
 						fetched.Spec.Policy = json.RawMessage(`{"on_tcp_connect": [{"actions": [{"type": "restrict-ips", "config": {"allow": ["5.6.7.8/32"]}}]}]}`)
 						Expect(k8sClient.Update(ctx, fetched)).To(Succeed())
@@ -1362,16 +1361,16 @@ var _ = Describe("ServiceController", func() {
 
 			When("service has a traffic policy annotation", func() {
 				var (
-					policy     *ngrokv1alpha1.NgrokTrafficPolicy
+					policy     *ngrokv1.TrafficPolicy
 					policyName string
 				)
 
 				BeforeEach(func() {
 					policyName = fmt.Sprintf("test-policy-%d", rand.IntN(100000))
-					policy = &ngrokv1alpha1.NgrokTrafficPolicy{
+					policy = &ngrokv1.TrafficPolicy{
 						Name:      policyName,
 						Namespace: namespace,
-						Spec: ngrokv1alpha1.NgrokTrafficPolicySpec{
+						Spec: ngrokv1.TrafficPolicySpec{
 							Policy: json.RawMessage(`{"on_tcp_connect": [{"actions": [{"type": "restrict-ips", "config": {"deny": ["1.2.3.4/32"]}}]}]}`),
 						},
 					}
@@ -1410,7 +1409,7 @@ var _ = Describe("ServiceController", func() {
 						})
 
 						// Update the policy
-						fetched := &ngrokv1alpha1.NgrokTrafficPolicy{}
+						fetched := &ngrokv1.TrafficPolicy{}
 						Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(policy), fetched)).To(Succeed())
 						fetched.Spec.Policy = json.RawMessage(`{"on_tcp_connect": [{"actions": [{"type": "restrict-ips", "config": {"allow": ["1.2.3.4/32"]}}]}]}`)
 						Expect(k8sClient.Update(ctx, fetched)).To(Succeed())

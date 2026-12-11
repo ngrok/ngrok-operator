@@ -210,35 +210,18 @@ rules:
   - list
   - watch
 # --- ingress.k8s.ngrok.com ---
-# LEGACY-domain-kind: BEGIN — drop these three rule blocks at cleanup.
+# Legacy Domains are no longer reconciled. The legacy finalizer sweeper
+# (internal/legacy, K8SOP-365) still strips ngrok finalizers from them.
+# LEGACY-domain-kind: drop with the legacy CRD in 1.1.
 - apiGroups:
   - ingress.k8s.ngrok.com
   resources:
   - domains
   verbs:
-  - create
-  - delete
   - get
   - list
   - patch
-  - update
   - watch
-- apiGroups:
-  - ingress.k8s.ngrok.com
-  resources:
-  - domains/finalizers
-  verbs:
-  - patch
-  - update
-- apiGroups:
-  - ingress.k8s.ngrok.com
-  resources:
-  - domains/status
-  verbs:
-  - get
-  - patch
-  - update
-# LEGACY-domain-kind: END
 # LEGACY-ippolicy-kind: BEGIN — drop these three rule blocks at cleanup.
 - apiGroups:
   - ingress.k8s.ngrok.com
@@ -336,8 +319,8 @@ rules:
 # namespace, independent of `watchNamespace`. Its rules live in
 # release-namespace-role.yaml.
 
-# LEGACY-trafficpolicy-kind: BEGIN — drop these two rule blocks at cleanup.
-# patch lets internal/legacy strip ngrok finalizers (K8SOP-365).
+# LEGACY-trafficpolicy-kind: drop with the NgrokTrafficPolicy CRD in 1.1.
+# Only internal/legacy reads these now, to strip ngrok finalizers (K8SOP-365).
 - apiGroups:
   - ngrok.k8s.ngrok.com
   resources:
@@ -347,25 +330,14 @@ rules:
   - list
   - patch
   - watch
-- apiGroups:
-  - ngrok.k8s.ngrok.com
-  resources:
-  - ngroktrafficpolicies/status
-  verbs:
-  - get
-  - patch
-  - update
-# LEGACY-trafficpolicy-kind: END
 # --- ngrok.com ---
-# Canonical ngrok.com/v1 TrafficPolicy rules. These mirror the legacy
-# ngroktrafficpolicies pair above: read verbs on the resource itself, write
+# ngrok.com/v1 TrafficPolicy rules: read verbs on the resource itself, write
 # verbs only on the status subresource. The api-manager reads traffic policies
 # and reports conditions on them; it never creates or deletes them.
 #
 # list/watch are load-bearing — TrafficPolicyReconciler does For(&TrafficPolicy{}),
 # both endpoint controllers Watches() it, and driver.Seed lists it. Without them
-# the informer cache cannot start and the canonical kind silently stops working
-# while the deprecated kind keeps going.
+# the informer cache cannot start and traffic policies silently stop working.
 - apiGroups:
   - ngrok.com
   resources:

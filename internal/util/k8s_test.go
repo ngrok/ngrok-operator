@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	batchv1 "k8s.io/api/batch/v1"
@@ -18,21 +18,21 @@ import (
 )
 
 func TestToClientObjects(t *testing.T) {
-	s := []ingressv1alpha1.Domain{}
+	s := []ngrokv1.Domain{}
 	assert.Empty(t, ToClientObjects(s))
 
-	s = []ingressv1alpha1.Domain{
+	s = []ngrokv1.Domain{
 		{
 			Name:      "test",
 			Namespace: "default",
-			Spec: ingressv1alpha1.DomainSpec{
+			Spec: ngrokv1.DomainSpec{
 				Domain: "test.ngrok.io",
 			},
 		},
 		{
 			Name:      "test2",
 			Namespace: "other",
-			Spec: ingressv1alpha1.DomainSpec{
+			Spec: ngrokv1.DomainSpec{
 				Domain: "test.ngrok.io",
 			},
 		},

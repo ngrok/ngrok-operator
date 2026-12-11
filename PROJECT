@@ -9,12 +9,12 @@ multigroup: true
 projectName: ngrok-operator
 repo: github.com/ngrok/ngrok-operator
 resources:
-# LEGACY-domain-kind: delete this scaffold entry at cleanup; the canonical
-# replacement is the ngrok.com/v1 Domain entry below.
+# LEGACY-domain-kind: delete this scaffold entry in 1.1; the canonical
+# replacement is the ngrok.com/v1 Domain entry below. No controller: since 1.0
+# nothing reconciles the legacy kind.
 - api:
     crdVersion: v1
     namespaced: true
-  controller: true
   domain: k8s.ngrok.com
   group: ingress
   kind: Domain
@@ -38,17 +38,6 @@ resources:
   domain: k8s.ngrok.com
   group: gateway
   kind: HTTPRoute
-  version: v1alpha1
-# LEGACY-trafficpolicy-kind: delete this scaffold entry at cleanup; the
-# canonical replacement is the TrafficPolicy entry below.
-- api:
-    crdVersion: v1
-    namespaced: true
-  controller: true
-  domain: k8s.ngrok.com
-  group: ngrok
-  kind: NgrokTrafficPolicy
-  path: github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1
   version: v1alpha1
 - api:
     crdVersion: v1

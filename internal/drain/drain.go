@@ -111,10 +111,6 @@ func (d *Drainer) DrainAll(ctx context.Context) (*DrainResult, error) {
 		// sharing a tunnel, the v1 delete is the one that closes it.
 		{"AgentEndpoint (ngrok.k8s.ngrok.com/v1alpha1)", &ngrokv1alpha1.AgentEndpointList{}, false, d.drainOperatorResource},
 		{"AgentEndpoint", &ngrokv1.AgentEndpointList{}, false, d.drainOperatorResource},
-		// LEGACY-domain-kind: delete the legacy Domain entry at cleanup. It
-		// stays ahead of the v1 entry so that, for a twin pair sharing a
-		// reservation, the v1 delete is the one that applies its reclaim policy.
-		{"Domain (ingress.k8s.ngrok.com/v1alpha1)", &ingressv1alpha1.DomainList{}, false, d.drainOperatorResource},
 		{"Domain", &ngrokv1.DomainList{}, false, d.drainOperatorResource},
 		// LEGACY-ippolicy-kind: delete the legacy IPPolicy entry at cleanup. It
 		// stays ahead of the v1 entry so that, for a twin pair sharing a remote

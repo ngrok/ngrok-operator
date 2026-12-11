@@ -206,7 +206,8 @@ Current sentinel tags:
   `ngrok.k8s.ngrok.com/v1alpha1 NgrokTrafficPolicy` →
   `ngrok.com/v1 TrafficPolicy`. Covers both the kind change and the group
   move, since we fold them into a single dual-CRD migration rather than
-  paying two dual-read cycles.
+  paying two dual-read cycles. Controller code removed in 1.0 (K8SOP-362).
+  The API type, CRD and crd-access roles go in 1.1.
 - `LEGACY-kubernetesoperator-kind` — CRD **kind and group** move for an
   operator-written kind: `ngrok.k8s.ngrok.com/v1alpha1 KubernetesOperator` →
   `ngrok.com/v1 KubernetesOperator`. Unlike `LEGACY-trafficpolicy-kind`, users
@@ -488,6 +489,29 @@ this two-release pattern: relax CEL to accept coexistence, dual-read,
 emit `DeprecatedField` events, normalize in-memory only, sentinel-tag
 every legacy-only code path.
 
+## 1.0 decisions for the CRD moves
+
+The per-kind sections below were written before the 1.0 cleanup started.
+Where their R2 items disagree, these decisions (2026-12) win, and each kind's
+cleanup PR corrects its own section:
+
+- No late ID adoption. Users migrate on 0.25 before upgrading.
+- The alpha Go types, scheme registration and legacy CRDs stay until 1.1 for
+  every kind.
+- Each kind's cleanup PR removes its `PROJECT` entry and its SA1019 lint
+  exclusion. Nothing in the build reads `PROJECT`, and once the controllers
+  stop using the alpha type the exclusion has nothing left to suppress.
+- The drainer drops its legacy entries at 1.0.
+- The api-manager role keeps one rule per legacy kind for the finalizer
+  sweeper, with `get`, `list`, `watch` and `patch`, tagged
+  `# LEGACY-<kind>-kind: drop with the legacy CRD in 1.1.` The sweeper patches
+  `metadata.finalizers` on the object itself, so it needs no `/finalizers` or
+  `/status` rule. The other legacy rule blocks for the kind go.
+  KubernetesOperator also keeps api-manager's legacy cache entry, which the
+  sweeper needs to see the release namespace.
+- Leftover legacy objects, operator-generated ones included, go inert and
+  disappear with their CRDs in 1.1.
+
 ## Per-shim catalog: TrafficPolicy CRD kind + group rename
 
 This is the pattern for renaming a CRD **kind** or moving it between API
@@ -577,57 +601,31 @@ concept during the migration window and let the controller resolve either.
     aggregation templates are tagged for whole-file deletion; the
     `trafficpolicy-editor.yaml` / `trafficpolicy-viewer.yaml` siblings
     replace them.
-- **R-cleanup:** `git grep 'LEGACY-trafficpolicy-kind'` and sweep:
-  - Delete `api/ngrok/v1alpha1/ngroktrafficpolicy_types.go` (regen
-    `zz_generated.deepcopy.go` drops the `NgrokTrafficPolicy*` method
-    set), the two entries in `groupversion_info.go::addKnownTypes`.
-  - `internal/controller/ngrok/trafficpolicy_controller.go`: delete the
-    `NgrokTrafficPolicyReconciler` alias and the `ngrokv1alpha1` import;
-    the generic `PolicyReconciler` and the canonical alias stay untouched.
-    Delete the matching setup block in `cmd/api-manager.go`.
-  - `internal/trafficpolicy/resource.go`: drop the `NgrokTrafficPolicy`
-    compile-time assertion. The interface and constraint stay.
-  - `internal/controller/ngrok/trafficpolicy_conditions_test.go`: drop the
-    legacy entry from `trafficPolicyKinds` and the legacy
-    `reconcile.Reconciler` assertion. The tables keep working with one kind.
-  - `internal/store/cachestores.go`: drop the `NgrokTrafficPolicyV1`
-    field, its initializer, and the `*ngrokv1alpha1.NgrokTrafficPolicy`
-    dispatch cases in Get/Add/Delete.
-  - `internal/store/store.go`: drop `GetNgrokTrafficPolicyV1`, drop the
-    `LegacyKind` field on `TrafficPolicyLookup`, and collapse
-    `ResolveTrafficPolicy` to a bare `GetTrafficPolicyV1` call.
-  - `internal/trafficpolicy/manager.go`: delete the fallback block in
-    `resolveRef`, `warnDeprecatedAPIGroup`, `EventDeprecatedAPIGroup`,
-    and inline `marshalTrafficPolicy` back into the canonical branch.
-  - `pkg/managerdriver`: drop the `NgrokTrafficPolicy` case in
-    `handleExtensionRef` and the LegacyKind log branch; drop the
-    `NgrokTrafficPolicy` case in `listObjectsForType` and the Seed
-    entry; narrow the kind/group acceptance in
-    `translate_ingresses.go` and `translate_gatewayapi.go`; collapse
-    the `owningKind` LegacyKind branch.
-  - Endpoint controllers: delete the legacy `Watches` calls; narrow the
-    mapper type switches to `*ngrokv1.TrafficPolicy` only.
-  - Helm: delete
-    `helm/ngrok-crds/templates/ngrok.k8s.ngrok.com_ngroktrafficpolicies.yaml`,
-    the two `ngroktrafficpolicy-{editor,viewer}.yaml` templates, and the
-    tagged rule blocks in `api-manager/role.yaml` and `agent/role.yaml`.
-    Drop the two `ngroktrafficpolicy-*` entries and the deprecated-kind case
-    from `tests/rbac/crd-access_test.yaml`, then
-    `make helm-update-snapshots` and regenerate `manifest-bundle.yaml`.
-    Note the CRD manifest is controller-gen output, so it carries no
-    sentinel of its own — deleting `ngroktrafficpolicy_types.go` is what
-    stops it being emitted.
-  - Tests: delete `internal/testutils::NewTestNgrokTrafficPolicy` and the
-    legacy-kind fixtures
-    `pkg/managerdriver/testdata/translator/ingress-trafficpolicy-mixed-kind.yaml`
-    and `gwapi-trafficpolicy-annotation.yaml`; narrow
-    `TranslatorTestCase.Input.TrafficPolicies` back to
-    `[]*ngrokv1.TrafficPolicy` and drop the type switch in
-    `loadTranslatorTestCase`; drop the legacy specs in
-    `driver_test.go`'s "dual-kind extensionRef resolution" context.
-  - `.golangci.yml`: delete the `SA1019 ... NgrokTrafficPolicy is
-    deprecated` exclusion rule.
-  - `PROJECT`: delete the legacy scaffold entry.
+- **Controller cleanup (1.0, K8SOP-362):** removed every
+  `NgrokTrafficPolicy` read path outside `api/`. The kind-owned files
+  (`trafficpolicy_controller.go`, `trafficpolicy_conditions.go`,
+  `internal/trafficpolicy/{indexer,manager}.go`) were restored from the 0.24
+  cut and renamed to `ngrok.com/v1`, so the generic `PolicyReconciler`, the
+  `TrafficPolicyResource` interface (`resource.go`) and `LookupPolicy` are
+  gone. The store keeps only `GetTrafficPolicyV1`, without
+  `ResolveTrafficPolicy` or `TrafficPolicyLookup`. Ingress backend `resource`
+  refs and HTTPRoute `ExtensionRef` filters accept only kind `TrafficPolicy`
+  in group `ngrok.com`. The old kind and group are rejected with an error
+  that names the new ones, not aliased. The agent role's legacy rule block,
+  the `SA1019` lint exclusion and the `PROJECT` entry are deleted. The
+  api-manager role keeps its legacy rule for the finalizer
+  sweeper (`internal/legacy`), tagged to drop in 1.1.
+  `EventDeprecatedAPIGroup` stays in `internal/trafficpolicy` because the
+  Domain, IPPolicy, AgentEndpoint and CloudEndpoint twin reconcilers still
+  emit it.
+- **CRD removal (1.1, K8SOP-354):** delete
+  `api/ngrok/v1alpha1/ngroktrafficpolicy_types.go` and its
+  `groupversion_info.go` entries, the generated
+  `ngrok.k8s.ngrok.com_ngroktrafficpolicies.yaml` CRD, the
+  `ngroktrafficpolicy-{editor,viewer}.yaml` crd-access templates and their
+  entries in `tests/rbac/crd-access_test.yaml`, and the api-manager sweeper
+  rule. These are the remaining
+  `LEGACY-trafficpolicy-kind` hits after 1.0.
 
 #### Why we don't shortcut the TrafficPolicy kind + group migration
 
@@ -860,31 +858,35 @@ resource, see the KubernetesOperator section below.
     legacy rules tagged.
   - **Users** re-stamp the Domains they created, with the `jq` snippet in
     the 0.25 upgrade guide.
-- **R2 — 1.0** (see the spec): the pair reconciler goes; the v1 controller
-  goes back to a single-kind controller. The shared legacy finalizer sweeper
-  strips finalizers from legacy Domains. No late adoption for Domain: a
-  re-stamped v1 Domain re-finds its reservation by hostname. Remove in this
-  release, by
-  `git grep 'LEGACY-domain-kind'`:
-  - `internal/domain/resource_legacy.go`, `domain_migration_test.go`,
-    `pkg/managerdriver/domains_migration_test.go`, and the tagged halves of
-    `lookup.go` (`Pair.Legacy`, `Matched`, `v1TakesOver`, legacy branches of
-    `Authoritative`, `ByHostname`, `HostnameOf`) and `ensure.go` (`EnsureV1`
-    collapses to create-with-defaults).
-  - Pair reconciler: the legacy `Watches`, adoption, the legacy branches of
-    `Reconcile`/`reconcilePair`/`finalizeDelete`, `liveTwinHolding`,
-    `classifyTwinRead`, `holdsReservation`, `canAdopt`, `supersede`, `warnDeprecatedLegacy`,
-    `warnTwinMismatch`, and the migration event constants. Optionally move the
-    one-object reconcile back onto `BaseController.Reconcile`.
-  - The tagged watches, storeFed entries, seed and list cases, store field,
-    drain entry, operator-role rule blocks, `testutils.NewLegacyDomain`, the
-    chainsaw `domain-migration` test.
-  - The legacy Go type `api/ingress/v1alpha1/domain_types.go`, its scheme
-    entries, the SA1019 exclusion and the `PROJECT` entry. The sweeper watches
-    metadata only, so it doesn't need them. controller-gen then stops
-    emitting `ingress.k8s.ngrok.com_domains.yaml`, but the CRD stays installed
-    in 1.0: keep that template as a static file behind
-    `ngrok-crds.legacy.install`.
+- **R2 — 1.0** (see the spec, K8SOP-360): 1.0 removes the pair reconciler.
+  `DomainReconciler` is back on `BaseController`, as in 0.24, and reconciles
+  only the v1 Domain; the code reads like 0.24's with the v1 types, plus the
+  changes made since that aren't about the migration (wildcard coverage,
+  server-side filtering, pushing the spec on adoption, the 413 adoption). The
+  shared legacy finalizer sweeper strips finalizers from legacy Domains. No
+  late adoption for Domain: a re-stamped v1 Domain re-finds its reservation by
+  hostname, and nothing reconciles a legacy-only Domain. Removed in 1.0:
+  - The kind-agnostic layer: `internal/domain/resource.go`,
+    `resource_legacy.go`, `lookup.go` and `ensure.go`. Conditions stay in
+    `internal/domain/conditions.go` (the manager reads them, and the
+    controller package imports `internal/domain`) but take `*ngrokv1.Domain`.
+    Readers and writers use `ngrokv1.Domain` directly again: the driver's
+    `applyDomains` is `CreateOrPatch` and `getOrCreateDomain` is a Get then a
+    Create, as in 0.24. The `WithAPIReader` options were removed with
+    `EnsureV1`.
+  - The twin logic and migration events in `domain_controller.go`; the legacy
+    watches, storeFed entries, seed and list cases, store field and drain
+    entry; the operator-role rule blocks; the migration tests and the
+    chainsaw `domain-migration` test; the SA1019 exclusion.
+  - The `helm.sh/resource-policy: keep` marker on the `domains.ngrok.com`
+    CRD. Helm deletes that CRD on uninstall again.
+- **Kept in 1.0, removed in 1.1** (all tagged `LEGACY-domain-kind`):
+  - The legacy Go type `api/ingress/v1alpha1/domain_types.go`, its
+    `addKnownTypes` entries and the `ingressv1alpha1.AddToScheme` calls. Every
+    kind keeps its alpha Go types until 1.1, so no 1.0 PR removes them.
+  - The legacy CRD and the legacy `PROJECT` entry (now without a controller).
+  - The api-manager role's `get;list;watch;patch` on legacy `domains`, which
+    the finalizer sweeper uses, and the sweeper's Domain entry.
 - **R3 — 1.1:** delete the static legacy CRD template and the remaining legacy
   RBAC (the tagged rules in the `domain-{editor,viewer}` roles), together with
   the other kinds.

@@ -81,6 +81,7 @@ spec:
     - cidr: 198.51.100.0/24
       action: allow
 ---
+# LEGACY-domain-kind: delete in 1.1.
 apiVersion: ingress.k8s.ngrok.com/v1alpha1
 kind: Domain
 metadata:
@@ -89,6 +90,7 @@ spec:
   domain: (join('', ['k8sop-upgrade-twin', $ngrokDomainSuffix]))
   description: upgrade-legacy-finalizers
 ---
+# LEGACY-domain-kind: delete in 1.1.
 apiVersion: ingress.k8s.ngrok.com/v1alpha1
 kind: Domain
 metadata:

@@ -408,8 +408,8 @@ spec:
         description: |-
           Domain is the Schema for the domains API
 
-          Deprecated: use the canonical ngrok.com/v1 Domain. This kind is still
-          served and reconciled for one migration release; see
+          Deprecated: use the canonical ngrok.com/v1 Domain. Since 1.0 this kind is
+          still served but no longer reconciled; see
           docs/developer-guide/passivity-shims.md.
         properties:
           apiVersion:
@@ -1074,8 +1074,7 @@ spec:
                   targetRef:
                     description: |-
                       Reference to a TrafficPolicy resource to attach to the Endpoint. The
-                      referenced NgrokTrafficPolicy must live in the same namespace as the
-                      endpoint.
+                      referenced TrafficPolicy must live in the same namespace as the endpoint.
                     properties:
                       name:
                         description: The name of the Kubernetes resource being referenced
@@ -1365,7 +1364,7 @@ spec:
               trafficPolicy:
                 description: |-
                   TrafficPolicy attached to this CloudEndpoint, either inline or by reference
-                  to an NgrokTrafficPolicy resource in the same namespace as the endpoint.
+                  to a TrafficPolicy resource in the same namespace as the endpoint.
                 properties:
                   inline:
                     description: |-
@@ -1376,8 +1375,7 @@ spec:
                   targetRef:
                     description: |-
                       Reference to a TrafficPolicy resource to attach to the Endpoint. The
-                      referenced NgrokTrafficPolicy must live in the same namespace as the
-                      endpoint.
+                      referenced TrafficPolicy must live in the same namespace as the endpoint.
                     properties:
                       name:
                         description: The name of the Kubernetes resource being referenced
@@ -1515,7 +1513,6 @@ kind: CustomResourceDefinition
 metadata:
   annotations:
     controller-gen.kubebuilder.io/version: v0.23.0
-    helm.sh/resource-policy: keep
   name: domains.ngrok.com
 spec:
   group: ngrok.com
@@ -2526,7 +2523,6 @@ kind: CustomResourceDefinition
 metadata:
   annotations:
     controller-gen.kubebuilder.io/version: v0.23.0
-    helm.sh/resource-policy: keep
   name: trafficpolicies.ngrok.com
 spec:
   group: ngrok.com
@@ -2868,8 +2864,7 @@ spec:
                   targetRef:
                     description: |-
                       Reference to a TrafficPolicy resource to attach to the Endpoint. The
-                      referenced NgrokTrafficPolicy must live in the same namespace as the
-                      endpoint.
+                      referenced TrafficPolicy must live in the same namespace as the endpoint.
                     properties:
                       name:
                         description: The name of the Kubernetes resource being referenced
@@ -3176,8 +3171,7 @@ spec:
                   targetRef:
                     description: |-
                       Reference to a TrafficPolicy resource to attach to the Endpoint. The
-                      referenced NgrokTrafficPolicy must live in the same namespace as the
-                      endpoint.
+                      referenced TrafficPolicy must live in the same namespace as the endpoint.
                     properties:
                       name:
                         description: The name of the Kubernetes resource being referenced
@@ -3777,20 +3771,6 @@ rules:
   - get
   - list
   - watch
-# LEGACY-domain-kind: BEGIN — drop this rule block at cleanup.
-- apiGroups:
-  - ingress.k8s.ngrok.com
-  resources:
-  - domains
-  verbs:
-  - create
-  - delete
-  - get
-  - list
-  - patch
-  - update
-  - watch
-# LEGACY-domain-kind: END
 # AgentEndpoints create ngrok.com/v1 Domains for their hostnames.
 - apiGroups:
   - ngrok.com
@@ -3862,17 +3842,7 @@ rules:
 # state via a release-namespace-pinned cache scope; its rules live in
 # release-namespace-role.yaml.
 
-# LEGACY-trafficpolicy-kind: BEGIN — drop this rule block at cleanup.
-- apiGroups:
-  - ngrok.k8s.ngrok.com
-  resources:
-  - ngroktrafficpolicies
-  verbs:
-  - get
-  - list
-  - watch
-# LEGACY-trafficpolicy-kind: END
-# Canonical ngrok.com/v1 TrafficPolicy rule
+# ngrok.com/v1 TrafficPolicy rule
 - apiGroups:
   - ngrok.com
   resources:
@@ -4164,35 +4134,18 @@ rules:
   - list
   - watch
 # --- ingress.k8s.ngrok.com ---
-# LEGACY-domain-kind: BEGIN — drop these three rule blocks at cleanup.
+# Legacy Domains are no longer reconciled. The legacy finalizer sweeper
+# (internal/legacy, K8SOP-365) still strips ngrok finalizers from them.
+# LEGACY-domain-kind: drop with the legacy CRD in 1.1.
 - apiGroups:
   - ingress.k8s.ngrok.com
   resources:
   - domains
   verbs:
-  - create
-  - delete
   - get
   - list
   - patch
-  - update
   - watch
-- apiGroups:
-  - ingress.k8s.ngrok.com
-  resources:
-  - domains/finalizers
-  verbs:
-  - patch
-  - update
-- apiGroups:
-  - ingress.k8s.ngrok.com
-  resources:
-  - domains/status
-  verbs:
-  - get
-  - patch
-  - update
-# LEGACY-domain-kind: END
 # LEGACY-ippolicy-kind: BEGIN — drop these three rule blocks at cleanup.
 - apiGroups:
   - ingress.k8s.ngrok.com
@@ -4290,8 +4243,8 @@ rules:
 # namespace, independent of `watchNamespace`. Its rules live in
 # release-namespace-role.yaml.
 
-# LEGACY-trafficpolicy-kind: BEGIN — drop these two rule blocks at cleanup.
-# patch lets internal/legacy strip ngrok finalizers (K8SOP-365).
+# LEGACY-trafficpolicy-kind: drop with the NgrokTrafficPolicy CRD in 1.1.
+# Only internal/legacy reads these now, to strip ngrok finalizers (K8SOP-365).
 - apiGroups:
   - ngrok.k8s.ngrok.com
   resources:
@@ -4301,25 +4254,14 @@ rules:
   - list
   - patch
   - watch
-- apiGroups:
-  - ngrok.k8s.ngrok.com
-  resources:
-  - ngroktrafficpolicies/status
-  verbs:
-  - get
-  - patch
-  - update
-# LEGACY-trafficpolicy-kind: END
 # --- ngrok.com ---
-# Canonical ngrok.com/v1 TrafficPolicy rules. These mirror the legacy
-# ngroktrafficpolicies pair above: read verbs on the resource itself, write
+# ngrok.com/v1 TrafficPolicy rules: read verbs on the resource itself, write
 # verbs only on the status subresource. The api-manager reads traffic policies
 # and reports conditions on them; it never creates or deletes them.
 #
 # list/watch are load-bearing — TrafficPolicyReconciler does For(&TrafficPolicy{}),
 # both endpoint controllers Watches() it, and driver.Seed lists it. Without them
-# the informer cache cannot start and the canonical kind silently stops working
-# while the deprecated kind keeps going.
+# the informer cache cannot start and traffic policies silently stop working.
 - apiGroups:
   - ngrok.com
   resources:
@@ -4800,7 +4742,7 @@ rules:
   - domains/status
   verbs:
   - get
-# LEGACY-domain-kind: BEGIN — drop these two rule blocks at cleanup. The role
+# LEGACY-domain-kind: BEGIN — drop these two rule blocks in 1.1. The role
 # keeps its name, so bindings to it keep working.
 - apiGroups:
   - ingress.k8s.ngrok.com
@@ -4851,7 +4793,7 @@ rules:
   - domains/status
   verbs:
   - get
-# LEGACY-domain-kind: BEGIN — drop these two rule blocks at cleanup. The role
+# LEGACY-domain-kind: BEGIN — drop these two rule blocks in 1.1. The role
 # keeps its name, so bindings to it keep working.
 - apiGroups:
   - ingress.k8s.ngrok.com
@@ -5507,7 +5449,7 @@ metadata:
   name: ngrok-operator-agent
   namespace: ngrok-operator
   annotations:
-    checksum/rbac: d42dc584ad96f196402a59bae6f301f62a6ccb3daa906dc4df6d31698fec0c74
+    checksum/rbac: 9518d7945c14f43b2e59fd94efa05180e4fcfe1c4cf95e64ecb893e622d8e848
 spec:
   replicas: 1
   selector:
@@ -5521,7 +5463,7 @@ spec:
         prometheus.io/path: /metrics
         prometheus.io/port: '8080'
         prometheus.io/scrape: 'true'
-        checksum/rbac: d42dc584ad96f196402a59bae6f301f62a6ccb3daa906dc4df6d31698fec0c74
+        checksum/rbac: 9518d7945c14f43b2e59fd94efa05180e4fcfe1c4cf95e64ecb893e622d8e848
         checksum/secret: 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
       labels:
         app.kubernetes.io/name: ngrok-operator
@@ -5613,7 +5555,7 @@ metadata:
   name: ngrok-operator-manager
   namespace: ngrok-operator
   annotations:
-    checksum/controller-role: 5267911f197f58db667e998825334b10007b02ae91932017dcd66fd98907e72a
+    checksum/controller-role: e52c4d8718b0756f4d6459a5f04d171e4e782ea48e056d940fe3808d2d07e9a9
     checksum/rbac: 3c010fd2cf6a534cc29d1483b4abeb16710dfc185eded3d7ac57e5c3289e4ea2
 spec:
   replicas: 1
@@ -5628,7 +5570,7 @@ spec:
         prometheus.io/path: /metrics
         prometheus.io/port: '8080'
         prometheus.io/scrape: 'true'
-        checksum/controller-role: 5267911f197f58db667e998825334b10007b02ae91932017dcd66fd98907e72a
+        checksum/controller-role: e52c4d8718b0756f4d6459a5f04d171e4e782ea48e056d940fe3808d2d07e9a9
         checksum/rbac: 3c010fd2cf6a534cc29d1483b4abeb16710dfc185eded3d7ac57e5c3289e4ea2
         checksum/secret: 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
       labels:

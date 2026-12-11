@@ -36,7 +36,6 @@ import (
 
 	"github.com/go-logr/logr"
 	common "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/controller"
@@ -241,7 +240,6 @@ func (r *AgentEndpointReconciler) SetupWithManagerNamed(mgr ctrl.Manager, contro
 
 		opts := []domainpkg.ManagerOption{
 			domainpkg.WithControllerLabels(r.ControllerLabels),
-			domainpkg.WithAPIReader(mgr.GetAPIReader()),
 		}
 
 		if r.DefaultDomainReclaimPolicy != nil {
@@ -289,20 +287,7 @@ func (r *AgentEndpointReconciler) SetupWithManagerNamed(mgr ctrl.Manager, contro
 		// the same namespace/name key as the v1 twin, which is what makes the
 		// two reconcile as a pair.
 		Watches(&ngrokv1alpha1.AgentEndpoint{}, &handler.EnqueueRequestForObject{}, changed).
-		// LEGACY-trafficpolicy-kind: BEGIN
-		// Watch the deprecated ngrok.k8s.ngrok.com/v1alpha1 NgrokTrafficPolicy
-		// so endpoints that still resolve through the fallback path
-		// re-enqueue on legacy-kind updates. Delete this Watches call at
-		// cleanup; the canonical Watches below stays.
 		Watches(
-			&ngrokv1alpha1.NgrokTrafficPolicy{},
-			r.enqueueFor(r.findAgentEndpointForTrafficPolicy),
-		).
-		// LEGACY-trafficpolicy-kind: END
-		Watches(
-			// Canonical ngrok.com/v1 TrafficPolicy watches — the endpoint's
-			// spec.trafficPolicy.targetRef is untyped-by-kind, so the same
-			// mapper enqueues on either kind by namespace/name key.
 			&ngrokv1.TrafficPolicy{},
 			r.enqueueFor(r.findAgentEndpointForTrafficPolicy),
 		).
@@ -312,11 +297,6 @@ func (r *AgentEndpointReconciler) SetupWithManagerNamed(mgr ctrl.Manager, contro
 		).
 		Watches(
 			&ngrokv1.Domain{},
-			r.enqueueFor(r.findAgentEndpointsForDomain),
-		).
-		// LEGACY-domain-kind: delete this Watches call at cleanup.
-		Watches(
-			&ingressv1alpha1.Domain{},
 			r.enqueueFor(r.findAgentEndpointsForDomain),
 		).
 		Complete(r)
@@ -670,16 +650,8 @@ func (r *AgentEndpointReconciler) listAgentEndpoints(ctx context.Context, opts .
 
 // findAgentEndpointForTrafficPolicy searches for any AgentEndpoint CRs that
 // reference a particular TrafficPolicy in the policy's namespace.
-//
-// The mapper is kind-agnostic by construction: it accepts anything satisfying
-// trafficpolicypkg.TrafficPolicyResource, which today means both the canonical
-// ngrok.com/v1 TrafficPolicy and the deprecated
-// ngrok.k8s.ngrok.com/v1alpha1 NgrokTrafficPolicy. That works because the
-// endpoint index key is composite namespace/name only, with no kind component.
-// Testing against the interface rather than a list of concrete types means
-// this function needs no edit when the legacy kind is dropped.
 func (r *AgentEndpointReconciler) findAgentEndpointForTrafficPolicy(ctx context.Context, o client.Object) []ctrl.Request {
-	if _, ok := o.(trafficpolicypkg.TrafficPolicyResource); !ok {
+	if _, ok := o.(*ngrokv1.TrafficPolicy); !ok {
 		return nil
 	}
 
@@ -732,12 +704,14 @@ func (r *AgentEndpointReconciler) findAgentEndpointForSecret(ctx context.Context
 }
 
 // findAgentEndpointsForDomain searches for any AgentEndpoint CRs that reference a particular Domain
-func (r *AgentEndpointReconciler) findAgentEndpointsForDomain(ctx context.Context, domain client.Object) []ctrl.Request {
-	// Get the domain name from the Domain CR
-	domainName, ok := domainpkg.HostnameOf(domain)
+func (r *AgentEndpointReconciler) findAgentEndpointsForDomain(ctx context.Context, o client.Object) []ctrl.Request {
+	domain, ok := o.(*ngrokv1.Domain)
 	if !ok {
 		return nil
 	}
+
+	// Get the domain name from the Domain CR
+	domainName := domain.Spec.Domain
 
 	endpoints, err := r.listAgentEndpoints(ctx, client.InNamespace(domain.GetNamespace()))
 	if err != nil {

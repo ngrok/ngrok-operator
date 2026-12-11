@@ -4,7 +4,7 @@ Should match snapshot:
     kind: Deployment
     metadata:
       annotations:
-        checksum/rbac: d8158b4e9f63b201a7246cd7c55278221e2a17f962b16eb730b6c83a8ef5f423
+        checksum/rbac: c960ded25b61f28cd24561ac852569789ed74bd62801a9813b1bd30626d428a9
       labels:
         app.kubernetes.io/component: agent
         app.kubernetes.io/instance: RELEASE-NAME
@@ -25,7 +25,7 @@ Should match snapshot:
       template:
         metadata:
           annotations:
-            checksum/rbac: d8158b4e9f63b201a7246cd7c55278221e2a17f962b16eb730b6c83a8ef5f423
+            checksum/rbac: c960ded25b61f28cd24561ac852569789ed74bd62801a9813b1bd30626d428a9
             checksum/secret: 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
             prometheus.io/path: /metrics
             prometheus.io/port: "8080"
@@ -131,18 +131,6 @@ Should match snapshot:
           - list
           - watch
       - apiGroups:
-          - ingress.k8s.ngrok.com
-        resources:
-          - domains
-        verbs:
-          - create
-          - delete
-          - get
-          - list
-          - patch
-          - update
-          - watch
-      - apiGroups:
           - ngrok.com
         resources:
           - domains
@@ -204,14 +192,6 @@ Should match snapshot:
           - get
           - patch
           - update
-      - apiGroups:
-          - ngrok.k8s.ngrok.com
-        resources:
-          - ngroktrafficpolicies
-        verbs:
-          - get
-          - list
-          - watch
       - apiGroups:
           - ngrok.com
         resources:

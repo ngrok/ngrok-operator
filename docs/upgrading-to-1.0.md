@@ -102,6 +102,43 @@ AgentEndpoints. A legacy AgentEndpoint with no v1 twin goes offline as soon as
 The operator creates its own KubernetesOperator and the endpoints it
 generates from Services, Ingresses and Gateways; 0.25 migrates those for you.
 
+## References must name `TrafficPolicy` in `ngrok.com`
+
+Ingress backends and Gateway API routes can point at a traffic policy by kind
+and group. 1.0 accepts only `kind: TrafficPolicy` in group `ngrok.com` there,
+and rejects `kind: NgrokTrafficPolicy` and group `ngrok.k8s.ngrok.com` instead
+of resolving them to the migrated policy, and logs an error for each one.
+
+- A rejected Ingress path is not served.
+- A rejected Ingress default backend skips the whole Ingress.
+- A rejected `ExtensionRef` filter, on a route rule or on one of its
+  `backendRefs`, is dropped, and **the route keeps serving without that
+  policy**. If the policy enforces authentication or IP restrictions, the
+  route is open until you fix the reference.
+
+Update these references while you are on 0.25, where both forms still work.
+These commands list the ones that still use the old names.
+
+```bash
+kubectl get ingress -A -o json | jq -r '
+  .items[] | . as $i
+  | [.spec.defaultBackend, (.spec.rules[]?.http.paths[]?.backend)][]
+  | .resource | select(. != null)
+  | select((.kind | ascii_downcase) == "ngroktrafficpolicy" or ((.apiGroup // "") | ascii_downcase) == "ngrok.k8s.ngrok.com")
+  | "ingress \($i.metadata.namespace)/\($i.metadata.name)"' | sort -u
+
+kubectl get httproutes -A -o json | jq -r '
+  .items[] | . as $r
+  | .spec.rules[]? | (.filters[]?, .backendRefs[]?.filters[]?)
+  | select(.type == "ExtensionRef") | .extensionRef
+  | select((.kind | ascii_downcase) == "ngroktrafficpolicy" or ((.group // "") | ascii_downcase) == "ngrok.k8s.ngrok.com")
+  | "httproute \($r.metadata.namespace)/\($r.metadata.name)"' | sort -u
+```
+
+Both commands print nothing once every reference names `TrafficPolicy` in
+`ngrok.com`. References by name alone, such as the `ngrok.com/traffic-policy`
+annotation and endpoint `trafficPolicy.targetRef`, need no change.
+
 ## Legacy objects lose their ngrok finalizers
 
 1.0 no longer reconciles the deprecated `v1alpha1` kinds:
@@ -125,12 +162,12 @@ What this means for you:
 - **Deleting a legacy object never deletes its ngrok resource.** With a v1
   twin, the twin keeps managing it. Without one, the ngrok resource is left in
   your account, unmanaged.
-- **Migrate a missed object the same way as on 0.25:** apply the v1 twin,
-  wait for it to hold the legacy ID, then delete the legacy object. If you
-  already deleted the legacy object, re-creating it as `ngrok.com/v1` works for
-  a Domain, which finds its reservation by hostname. For a CloudEndpoint or an
-  IPPolicy it creates a new ngrok resource; delete the old one in the ngrok
+- **A missed object can't be migrated on 1.0.** 1.0 never reads a legacy
+  object's ID, so a v1 object created on 1.0 gets a new ngrok resource. That
+  works for a Domain, which finds its reservation by hostname. For a
+  CloudEndpoint or an IPPolicy, delete the old resource in the ngrok
   dashboard or with the ngrok API, and update anything that referenced its ID.
+  To keep the ID, roll back to 0.25 and migrate there.
 - **Other finalizers are left alone.** Only the two ngrok keys are removed.
 - **`BoundEndpoint` and `BindingConfiguration` are not affected.** They have no
   `ngrok.com/v1` version and stay until bindings is removed.

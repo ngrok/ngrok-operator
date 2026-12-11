@@ -44,7 +44,6 @@ import (
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/go-logr/logr"
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/ngrok/ngrok-operator/internal/controller"
 	"github.com/ngrok/ngrok-operator/internal/deprecation"
@@ -370,8 +369,6 @@ func (r *GatewayReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		&gatewayv1.HTTPRoute{},
 		// &corev1.Service{},
 		&ngrokv1.Domain{},
-		// LEGACY-domain-kind: drop the legacy Domain entry at cleanup.
-		&ingressv1alpha1.Domain{},
 	}
 
 	bldr := ctrl.NewControllerManagedBy(mgr).For(&gatewayv1.Gateway{})

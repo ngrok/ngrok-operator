@@ -32,7 +32,7 @@ import (
 
 	"github.com/go-logr/logr"
 	"github.com/ngrok/ngrok-api-go/v9"
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/ngrok/ngrok-operator/internal/drain"
 	"github.com/ngrok/ngrok-operator/internal/ngrokapi"
 	"github.com/ngrok/ngrok-operator/internal/util"
@@ -290,9 +290,9 @@ func TestBaseController_Reconcile_Delete_NotFound(t *testing.T) {
 func TestBaseController_ReconcileStatus_SetsObservedGeneration(t *testing.T) {
 	ctx := context.Background()
 	s := runtime.NewScheme()
-	require.NoError(t, ingressv1alpha1.AddToScheme(s))
+	require.NoError(t, ngrokv1.AddToScheme(s))
 
-	domain := &ingressv1alpha1.Domain{
+	domain := &ngrokv1.Domain{
 		Name:       "test-domain",
 		Namespace:  "default",
 		Generation: 3,
@@ -300,7 +300,7 @@ func TestBaseController_ReconcileStatus_SetsObservedGeneration(t *testing.T) {
 
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(domain).WithStatusSubresource(domain).Build()
 
-	bc := &BaseController[*ingressv1alpha1.Domain]{
+	bc := &BaseController[*ngrokv1.Domain]{
 		Kube:     c,
 		Log:      logr.Discard(),
 		Recorder: events.NewFakeRecorder(10),
@@ -308,7 +308,7 @@ func TestBaseController_ReconcileStatus_SetsObservedGeneration(t *testing.T) {
 
 	require.NoError(t, bc.ReconcileStatus(ctx, domain, nil))
 
-	updated := &ingressv1alpha1.Domain{}
+	updated := &ngrokv1.Domain{}
 	require.NoError(t, c.Get(ctx, types.NamespacedName{Name: "test-domain", Namespace: "default"}, updated))
 	assert.Equal(t, int64(3), updated.Status.ObservedGeneration)
 }

@@ -14,7 +14,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/ngrok/ngrok-operator/internal/controller/labels"
 )
@@ -33,7 +32,6 @@ func TestApplyDomains_BackfillsLegacyOnlyDomain(t *testing.T) {
 
 	scheme := runtime.NewScheme()
 	require.NoError(t, clientgoscheme.AddToScheme(scheme))
-	require.NoError(t, ingressv1alpha1.AddToScheme(scheme)) // LEGACY-domain-kind: delete at cleanup.
 	require.NoError(t, ngrokv1.AddToScheme(scheme))
 
 	existing := &ngrokv1.Domain{
