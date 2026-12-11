@@ -161,10 +161,6 @@ const (
 	//
 	// If you plan on running the ngrok-operator-agent deployment at a replica count greater than 1 for high availability/resiliency, this will save you more money than the above strategy.
 	IRMappingStrategy_EndpointsVerbose IRMappingStrategy = "endpoints-verbose"
-
-	// Translation into edges is deprecated and will be removed soon. The IR translation layer does not handle this process, but
-	// adding support for it in the enum makes it easier to track how resources are being translated.
-	IRMappingStrategy_Edges IRMappingStrategy = "edges"
 )
 
 type IRTLSTermination struct {
