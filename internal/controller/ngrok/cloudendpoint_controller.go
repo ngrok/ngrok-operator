@@ -253,9 +253,6 @@ func (r *CloudEndpointReconciler) update(ctx context.Context, clep *ngrokv1.Clou
 		r.Recorder.Eventf(clep, nil, v1.EventTypeWarning, "EndpointNotFound", "Reconcile", fmt.Sprintf("Failed to find endpoint %s by ID. Creating a new one", clep.Status.ID))
 		clep.Status.ID = ""
 		clep.Status.AssignedURL = ""
-		if err := r.controller.ReconcileStatus(ctx, clep, nil); err != nil {
-			return err
-		}
 		return r.createWithPolicy(ctx, clep, domainResult, policy)
 	}
 	if err != nil {
