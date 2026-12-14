@@ -28,8 +28,6 @@ import (
 	"encoding/json"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-
-	common "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
 )
 
 // CloudEndpointSpec defines the desired state of CloudEndpoint
@@ -119,15 +117,17 @@ type CloudEndpointStatus struct {
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
 }
 
+// LEGACY-cloudendpoint-kind: delete this type, CloudEndpointList and their
+// specs in 1.1, together with the legacy CRD.
+
 // CloudEndpoint is the Schema for the cloudendpoints API
 //
-// Deprecated: use the canonical ngrok.com/v1 CloudEndpoint. This kind is still
-// served and reconciled for one migration release; see
-// docs/developer-guide/passivity-shims.md.
+// Deprecated: use the canonical ngrok.com/v1 CloudEndpoint. This kind is no
+// longer reconciled; see docs/upgrading-to-1.0.md.
 //
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
-// +kubebuilder:deprecatedversion:warning="ngrok.k8s.ngrok.com/v1alpha1 CloudEndpoint is deprecated; use ngrok.com/v1 CloudEndpoint. Re-stamp the apiVersion (spec.metadata must be a map), apply it, wait until Ready, then delete this object."
+// +kubebuilder:deprecatedversion:warning="ngrok.k8s.ngrok.com/v1alpha1 CloudEndpoint is no longer reconciled. Use ngrok.com/v1 CloudEndpoint, and see the 1.0 upgrade guide for objects that were not migrated on 0.25."
 // +kubebuilder:resource:categories="networking";"ngrok"
 // +kubebuilder:resource:shortName=clep
 // +kubebuilder:printcolumn:name="ID",type="string",JSONPath=".status.id"
@@ -199,46 +199,3 @@ func (c *CloudEndpoint) GetURL() string {
 func (c *CloudEndpoint) GetBindings() []string {
 	return c.Spec.Bindings
 }
-
-// LEGACY-cloudendpoint-kind: BEGIN
-// These accessors satisfy cloudendpoint.Resource and go away when this type is
-// deleted at cleanup; the interface and its generic consumers stay.
-
-// GetID returns the ngrok API ID assigned to this endpoint, if any.
-func (c *CloudEndpoint) GetID() string {
-	return c.Status.ID
-}
-
-// SetID records the ngrok API ID assigned to this endpoint.
-func (c *CloudEndpoint) SetID(id string) {
-	c.Status.ID = id
-}
-
-// SetAssignedURL records the URL the ngrok API assigned to this endpoint.
-func (c *CloudEndpoint) SetAssignedURL(url string) {
-	c.Status.AssignedURL = url
-}
-
-// GetDescription returns the human-readable description from the spec.
-func (c *CloudEndpoint) GetDescription() string {
-	return c.Spec.Description
-}
-
-// GetMetadataAPIString returns the spec metadata encoded as the string the
-// ngrok API stores. Legacy free-text and non-string values pass through
-// verbatim, exactly as the operator has always sent them.
-func (c *CloudEndpoint) GetMetadataAPIString() string {
-	return common.MetadataAPIString(c.Spec.Metadata)
-}
-
-// GetPoolingEnabled returns the spec pooling setting, if set.
-func (c *CloudEndpoint) GetPoolingEnabled() *bool {
-	return c.Spec.PoolingEnabled
-}
-
-// ResetStatus clears the whole status.
-func (c *CloudEndpoint) ResetStatus() {
-	c.Status = CloudEndpointStatus{}
-}
-
-// LEGACY-cloudendpoint-kind: END

@@ -43,7 +43,6 @@ import (
 	bindingsv1alpha1 "github.com/ngrok/ngrok-operator/api/bindings/v1alpha1"
 	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/util"
 )
 
@@ -100,11 +99,6 @@ func (d *Drainer) DrainAll(ctx context.Context) (*DrainResult, error) {
 		{"Service", &corev1.ServiceList{}, false, d.drainUserResource},
 		{"Gateway", &gatewayv1.GatewayList{}, true, d.drainUserResource},
 		// Operator resources: delete or retain based on policy
-		// LEGACY-cloudendpoint-kind: delete the legacy CloudEndpoint entry at
-		// cleanup. It stays ahead of the v1 entry so that, for a twin pair
-		// sharing a remote endpoint, the legacy delete releases its finalizer
-		// without an ngrok call and the v1 delete removes the endpoint once.
-		{"CloudEndpoint (ngrok.k8s.ngrok.com/v1alpha1)", &ngrokv1alpha1.CloudEndpointList{}, false, d.drainOperatorResource},
 		{"CloudEndpoint", &ngrokv1.CloudEndpointList{}, false, d.drainOperatorResource},
 		{"AgentEndpoint", &ngrokv1.AgentEndpointList{}, false, d.drainOperatorResource},
 		{"Domain", &ngrokv1.DomainList{}, false, d.drainOperatorResource},

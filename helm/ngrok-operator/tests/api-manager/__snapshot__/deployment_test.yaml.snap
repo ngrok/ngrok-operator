@@ -4,7 +4,7 @@ Should match all-options snapshot:
     kind: Deployment
     metadata:
       annotations:
-        checksum/controller-role: ac1098a7943f38d4c44305b4c414affc4236235ad8243e5e426df74869afe12c
+        checksum/controller-role: 713170fcc9216b15010cfdcb8d84e40d4801d983335d6d9a6b2944c45681abe9
         checksum/rbac: 133c53d32600d926996f00745a08c48b776ffd5eb0a899e65f9bc0326702d9c0
       labels:
         app.kubernetes.io/component: controller
@@ -26,7 +26,7 @@ Should match all-options snapshot:
       template:
         metadata:
           annotations:
-            checksum/controller-role: ac1098a7943f38d4c44305b4c414affc4236235ad8243e5e426df74869afe12c
+            checksum/controller-role: 713170fcc9216b15010cfdcb8d84e40d4801d983335d6d9a6b2944c45681abe9
             checksum/rbac: 133c53d32600d926996f00745a08c48b776ffd5eb0a899e65f9bc0326702d9c0
             checksum/secret: 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
             prometheus.io/path: /metrics
@@ -420,28 +420,10 @@ Should match all-options snapshot:
         resources:
           - cloudendpoints
         verbs:
-          - create
-          - delete
           - get
           - list
           - patch
-          - update
           - watch
-      - apiGroups:
-          - ngrok.k8s.ngrok.com
-        resources:
-          - cloudendpoints/finalizers
-        verbs:
-          - patch
-          - update
-      - apiGroups:
-          - ngrok.k8s.ngrok.com
-        resources:
-          - cloudendpoints/status
-        verbs:
-          - get
-          - patch
-          - update
       - apiGroups:
           - ngrok.k8s.ngrok.com
         resources:
@@ -629,7 +611,7 @@ Should match default snapshot:
     kind: Deployment
     metadata:
       annotations:
-        checksum/controller-role: ac1098a7943f38d4c44305b4c414affc4236235ad8243e5e426df74869afe12c
+        checksum/controller-role: 713170fcc9216b15010cfdcb8d84e40d4801d983335d6d9a6b2944c45681abe9
         checksum/rbac: 133c53d32600d926996f00745a08c48b776ffd5eb0a899e65f9bc0326702d9c0
       labels:
         app.kubernetes.io/component: controller
@@ -651,7 +633,7 @@ Should match default snapshot:
       template:
         metadata:
           annotations:
-            checksum/controller-role: ac1098a7943f38d4c44305b4c414affc4236235ad8243e5e426df74869afe12c
+            checksum/controller-role: 713170fcc9216b15010cfdcb8d84e40d4801d983335d6d9a6b2944c45681abe9
             checksum/rbac: 133c53d32600d926996f00745a08c48b776ffd5eb0a899e65f9bc0326702d9c0
             checksum/secret: 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
             prometheus.io/path: /metrics
@@ -1032,28 +1014,10 @@ Should match default snapshot:
         resources:
           - cloudendpoints
         verbs:
-          - create
-          - delete
           - get
           - list
           - patch
-          - update
           - watch
-      - apiGroups:
-          - ngrok.k8s.ngrok.com
-        resources:
-          - cloudendpoints/finalizers
-        verbs:
-          - patch
-          - update
-      - apiGroups:
-          - ngrok.k8s.ngrok.com
-        resources:
-          - cloudendpoints/status
-        verbs:
-          - get
-          - patch
-          - update
       - apiGroups:
           - ngrok.k8s.ngrok.com
         resources:

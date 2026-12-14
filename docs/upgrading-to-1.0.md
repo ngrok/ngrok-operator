@@ -275,3 +275,16 @@ starts. Migrate each one on 0.25 first, as described in the
 An AgentEndpoint has no ngrok ID, so unlike the other kinds a missed one can
 still be re-created as `ngrok.com/v1` on 1.0, and its endpoint comes back
 online.
+
+## CloudEndpoint
+
+1.0 reconciles only `ngrok.com/v1` CloudEndpoints. A
+`ngrok.k8s.ngrok.com/v1alpha1` CloudEndpoint stays in the cluster but no
+longer updates or deletes its ngrok endpoint. Migrate each one on 0.25 first,
+as described in the
+[0.25 guide](upgrading-to-0.25.md#cloud-endpoints).
+
+A v1 CloudEndpoint created on 1.0 for a legacy one gets a new endpoint, not
+the legacy endpoint's ID. The old endpoint keeps its URL until you delete it in
+the ngrok dashboard or with the ngrok API, so the new one can't take that URL
+unless both enable pooling.
