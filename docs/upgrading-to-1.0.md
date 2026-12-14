@@ -153,9 +153,9 @@ of `http://my-svc.my-ns`.
 
 ### Remove the bindings Helm values
 
-The chart fails to render while `ngrok.features.bindings` or
-`components.bindingsForwarder` is set, even to `enabled: false`. Delete both
-from your values before upgrading.
+The chart rejects values it does not know, so it fails to render while
+`ngrok.features.bindings` or `components.bindingsForwarder` is set, even to
+`enabled: false`. Delete both from your values before upgrading.
 
 The KubernetesOperator's `spec.binding` and `status.bindingsIngressEndpoint`
 fields and the `bindings` value of `spec.enabledFeatures` are gone from
@@ -168,12 +168,13 @@ Upgrading deletes no Services. Each `BoundEndpoint` had two of them. One has
 the endpoint's name and lives in the target namespace. The other lives in the
 operator namespace.
 Both stop working when the bindings-forwarder is removed. Once nothing calls
-the old `my-svc.my-ns` names, delete them. These labels are set only on
-Services the bindings feature created:
+the old `my-svc.my-ns` names, delete them. Each one carries the operator
+namespace in a label, so these commands delete only this install's Services.
+Another install in the same cluster that still uses bindings keeps its own.
 
 ```bash
-kubectl delete service -A -l ngrok.com/endpoint-binding-name
-kubectl delete service -A -l bindings.k8s.ngrok.com/endpoint-binding-name
+kubectl delete service -A -l ngrok.com/endpoint-binding-namespace=<operator-namespace>
+kubectl delete service -A -l bindings.k8s.ngrok.com/endpoint-binding-namespace=<operator-namespace>
 ```
 
 The second command covers Services last written before 0.24 and may find

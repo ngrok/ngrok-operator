@@ -327,9 +327,6 @@
                                 }
                             },
                             "additionalProperties": false
-                        },
-                        "bindings": {
-                            "description": "Removed in 1.0 with Kubernetes bindings. Accepted here only so the chart can fail saying so."
                         }
                     },
                     "additionalProperties": false
@@ -750,9 +747,6 @@
                         }
                     },
                     "additionalProperties": false
-                },
-                "bindingsForwarder": {
-                    "description": "Removed in 1.0 with Kubernetes bindings. Accepted here only so the chart can fail saying so."
                 }
             },
             "additionalProperties": false

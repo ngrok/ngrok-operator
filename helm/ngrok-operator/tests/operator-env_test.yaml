@@ -185,15 +185,6 @@ tests:
       - failedTemplate:
           errorPattern: "at '/components/apiManager': additional properties 'ngrok' not allowed"
 
-  - it: fails on values for Kubernetes bindings, removed in 1.0
-    template: api-manager/deployment.yaml
-    set:
-      ngrok.features.bindings.enabled: false
-      components.bindingsForwarder.replicaCount: 1
-    asserts:
-      - failedTemplate:
-          errorPattern: "(?s)Kubernetes bindings was removed in 1.0.*ngrok.features.bindings.*components.bindingsForwarder"
-
   # LEGACY-values-layout: BEGIN
   - it: fails on values from the pre-0.25 layout
     template: api-manager/deployment.yaml

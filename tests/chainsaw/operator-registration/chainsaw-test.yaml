@@ -25,3 +25,57 @@ spec:
             (id != null && starts_with(id, 'k8sop_')): true
             (uri != null): true
 
+
+  # The controller copies status.enabledFeatures from the ngrok API's response,
+  # so these asserts pass only if the API accepted each update. Removing a
+  # feature is what 1.0 does to a registration that had bindings enabled.
+  - name: update enabledFeatures on the live registration
+    try:
+    - patch:
+        resource:
+          apiVersion: ngrok.com/v1
+          kind: KubernetesOperator
+          metadata:
+            name: ngrok-operator
+            namespace: ngrok-operator
+          spec:
+            enabledFeatures:
+            - ingress
+            - gateway
+    - assert:
+        resource:
+          apiVersion: ngrok.com/v1
+          kind: KubernetesOperator
+          metadata:
+            name: ngrok-operator
+            namespace: ngrok-operator
+          status:
+            enabledFeatures:
+            - ingress
+            - gateway
+    - patch:
+        resource:
+          apiVersion: ngrok.com/v1
+          kind: KubernetesOperator
+          metadata:
+            name: ngrok-operator
+            namespace: ngrok-operator
+          spec:
+            enabledFeatures:
+            - ingress
+    - assert:
+        resource:
+          apiVersion: ngrok.com/v1
+          kind: KubernetesOperator
+          metadata:
+            name: ngrok-operator
+            namespace: ngrok-operator
+          status:
+            enabledFeatures:
+            - ingress
+    finally:
+    # Restore the feature list if a step above failed partway.
+    - script:
+        content: |
+          kubectl patch kubernetesoperators.ngrok.com ngrok-operator -n ngrok-operator \
+            --type=merge -p '{"spec":{"enabledFeatures":["ingress"]}}'

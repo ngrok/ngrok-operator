@@ -1,5 +1,4 @@
 {{- include "ngrok-operator.validateValues" . }}{{- /* LEGACY-values-layout: delete this line */}}
-{{- include "ngrok-operator.validateRemovedValues" . }}
 {{- $component := "controller" }}
 {{- $values := fromYaml (include "ngrok-operator.componentValues" (dict "context" $ "component" "apiManager")) }}
 apiVersion: apps/v1

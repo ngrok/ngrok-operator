@@ -37,6 +37,7 @@ import (
 
 	"github.com/spf13/cobra"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
@@ -433,6 +434,15 @@ func runNormalMode(ctx context.Context, opts apiManagerOpts, k8sClient client.Cl
 
 // loadManager loads the controller-runtime manager with the provided options
 func loadManager(k8sConfig *rest.Config, opts apiManagerOpts) (manager.Manager, error) {
+	discoveryClient, err := discovery.NewDiscoveryClientForConfig(k8sConfig)
+	if err != nil {
+		return nil, fmt.Errorf("unable to create discovery client: %w", err)
+	}
+	legacyKinds, err := installedKinds(discoveryClient, legacyCachePins)
+	if err != nil {
+		return nil, err
+	}
+
 	options := ctrl.Options{
 		Scheme: scheme,
 		Metrics: server.Options{
@@ -443,7 +453,7 @@ func loadManager(k8sConfig *rest.Config, opts apiManagerOpts) (manager.Manager, 
 		LeaderElection:         opts.electionID != "",
 		LeaderElectionID:       opts.electionID,
 
-		Cache: managerCacheOptions(opts),
+		Cache: managerCacheOptions(opts, legacyKinds),
 	}
 
 	mgr, err := ctrl.NewManager(k8sConfig, options)
@@ -454,27 +464,41 @@ func loadManager(k8sConfig *rest.Config, opts apiManagerOpts) (manager.Manager, 
 	return mgr, nil
 }
 
-// legacyKubernetesOperatorMetadata keys the cache entry for the legacy
-// KubernetesOperator by GVK, so no code outside api/ names the legacy Go type.
-// The cache keys ByObject entries by GVK, so this pins the finalizer sweeper's
-// metadata watch exactly as the typed object would.
-// LEGACY-kubernetesoperator-kind: drop with the legacy CRD in 1.1.
-func legacyKubernetesOperatorMetadata() *metav1.PartialObjectMetadata {
-	obj := &metav1.PartialObjectMetadata{}
-	obj.SetGroupVersionKind(schema.GroupVersionKind{Group: "ngrok.k8s.ngrok.com", Version: "v1alpha1", Kind: "KubernetesOperator"})
-	return obj
+// legacyCachePins are the legacy kinds the finalizer sweeper (internal/legacy)
+// watches whose objects live only in the release namespace. Each is pinned
+// there, or the sweeper would miss it under a watch namespace and otherwise
+// list it cluster-wide, which the release-namespace Role does not allow.
+// LEGACY: drop with the legacy CRDs in 1.1.
+var legacyCachePins = []schema.GroupVersionKind{
+	{Group: "ngrok.k8s.ngrok.com", Version: "v1alpha1", Kind: "KubernetesOperator"},
+	legacy.BoundEndpointGVK,
 }
 
-// boundEndpointMetadata keys the cache entry for leftover BoundEndpoints by
-// GVK, like legacyKubernetesOperatorMetadata.
-// LEGACY-boundendpoint-kind: drop with the legacy CRD in 1.1.
-func boundEndpointMetadata() *metav1.PartialObjectMetadata {
-	obj := &metav1.PartialObjectMetadata{}
-	obj.SetGroupVersionKind(legacy.BoundEndpointGVK)
-	return obj
+// installedKinds returns the kinds in gvks whose CRD the API server serves.
+// The cache resolves every ByObject entry when the manager is built, so pinning
+// a kind whose CRD is gone would stop the manager from starting, before the
+// sweeper's own missing-CRD skip runs.
+func installedKinds(dc discovery.DiscoveryInterface, gvks []schema.GroupVersionKind) ([]schema.GroupVersionKind, error) {
+	var installed []schema.GroupVersionKind
+	for _, gvk := range gvks {
+		resources, err := dc.ServerResourcesForGroupVersion(gvk.GroupVersion().String())
+		if apierrors.IsNotFound(err) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("looking up %s: %w", gvk.GroupVersion(), err)
+		}
+		for _, r := range resources.APIResources {
+			if r.Kind == gvk.Kind {
+				installed = append(installed, gvk)
+				break
+			}
+		}
+	}
+	return installed, nil
 }
 
-func managerCacheOptions(opts apiManagerOpts) cache.Options {
+func managerCacheOptions(opts apiManagerOpts, legacyKinds []schema.GroupVersionKind) cache.Options {
 	// The KubernetesOperator CR is a singleton owned by the operator and always
 	// lives in the release namespace, regardless of `watchNamespace`. Pin its
 	// cache scope to the release namespace so the controller can always list/watch
@@ -486,25 +510,14 @@ func managerCacheOptions(opts apiManagerOpts) cache.Options {
 					opts.namespace: {},
 				},
 			},
-			// LEGACY-kubernetesoperator-kind: drop with the legacy CRD in 1.1.
-			// The finalizer sweeper (internal/legacy) watches the legacy KO's
-			// metadata. Pin it to the release namespace too, or the sweeper
-			// misses it under a watch namespace, and otherwise lists it
-			// cluster-wide, which the release-namespace Role does not allow.
-			legacyKubernetesOperatorMetadata(): {
-				Namespaces: map[string]cache.Config{
-					opts.namespace: {},
-				},
-			},
-			// The legacy finalizer sweeper reads BoundEndpoints, which the
-			// removed bindings poller created in the release namespace; drop
-			// in 1.1 with the legacy package.
-			boundEndpointMetadata(): {
-				Namespaces: map[string]cache.Config{
-					opts.namespace: {},
-				},
-			},
 		},
+	}
+	for _, gvk := range legacyKinds {
+		obj := &metav1.PartialObjectMetadata{}
+		obj.SetGroupVersionKind(gvk)
+		o.ByObject[obj] = cache.ByObject{
+			Namespaces: map[string]cache.Config{opts.namespace: {}},
+		}
 	}
 	if opts.ingressWatchNamespace != "" {
 		o.DefaultNamespaces = map[string]cache.Config{

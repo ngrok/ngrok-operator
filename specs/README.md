@@ -69,7 +69,6 @@ This directory contains the v1 specifications for the ngrok-operator. These spec
 - [trafficpolicy.md](crds/trafficpolicy.md) — TrafficPolicy (`ngrok.com`)
 - [domain.md](crds/domain.md) — Domain (`ngrok.com`)
 - [ippolicy.md](crds/ippolicy.md) — IPPolicy (`ngrok.com`)
-- [boundendpoint.md](crds/boundendpoint.md) — BoundEndpoint (`bindings.k8s.ngrok.com`, inert since 1.0, deleted in 1.1)
 - [privateendpoint.md](crds/privateendpoint.md) — PrivateEndpoint (`ngrok.com`)
 
 ### [controllers/](controllers/) — Controller Behavior

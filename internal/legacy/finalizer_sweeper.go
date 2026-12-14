@@ -60,16 +60,14 @@ var Kinds = []schema.GroupVersionKind{
 	BoundEndpointGVK,                     // LEGACY-boundendpoint-kind: drop in 1.1.
 }
 
-// The sweeper only watches metadata and patches metadata.finalizers. It reads
-// no status and no v1 objects (see the 1.0 migration assumption in decide.go).
-// +kubebuilder:rbac:groups=ngrok.k8s.ngrok.com,resources=agentendpoints;cloudendpoints;kubernetesoperators;ngroktrafficpolicies,verbs=list;watch;patch
-// +kubebuilder:rbac:groups=ingress.k8s.ngrok.com,resources=domains;ippolicies,verbs=list;watch;patch
-
 // FinalizerSweeper removes the ngrok operator's finalizers from legacy
 // v1alpha1 objects, so that deleting the legacy CRDs in 1.1 never leaves
 // objects stuck Terminating. It never calls the ngrok API and never changes or
 // deletes a remote resource. It keeps running for the life of the process, so
 // finalizers that 0.25 pods re-add during a rollout are removed again.
+//
+// It only watches metadata and patches metadata.finalizers. It reads no status
+// and no v1 objects (see the 1.0 migration assumption in decide.go).
 type FinalizerSweeper struct {
 	// Client reads legacy object metadata from the manager's cache and patches
 	// the finalizers.
