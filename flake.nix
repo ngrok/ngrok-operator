@@ -131,7 +131,8 @@
 
           shellHook = ''
             export KUBEBUILDER_ASSETS="$(setup-envtest use $ENVTEST_K8S_VERSION -p path)"
-            devhelp
+            # Only greet people; keep scripted and agent shells quiet.
+            if [[ $- == *i* ]]; then devhelp; fi
           '';
         };
       }
