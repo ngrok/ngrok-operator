@@ -23,8 +23,9 @@ remaining() {
   fi
 }
 
-# CRD deletion is asynchronous, so give the rest a moment to go.
-for _ in $(seq 20); do
+# CRD deletion is asynchronous, and the API server can take well over 20s to
+# finish it on a busy CI runner, so allow up to a minute.
+for _ in $(seq 60); do
   leftover=$(remaining) || exit 1
   [ -z "$leftover" ] && break
   sleep 1
