@@ -64,12 +64,12 @@ func (c errClient) Get(_ context.Context, _ client.ObjectKey, _ client.Object, _
 	return c.err
 }
 
-func newAgentEndpoint(namespace string, cfg *ngrokv1alpha1.TrafficPolicyCfg) *ngrokv1alpha1.AgentEndpoint {
-	return &ngrokv1alpha1.AgentEndpoint{
+func newAgentEndpoint(namespace string, cfg *ngrokv1.TrafficPolicyCfg) *ngrokv1.AgentEndpoint {
+	return &ngrokv1.AgentEndpoint{
 		Name:       "test-aep",
 		Namespace:  namespace,
 		Generation: 7,
-		Spec: ngrokv1alpha1.AgentEndpointSpec{
+		Spec: ngrokv1.AgentEndpointSpec{
 			URL:           "tcp://1.tcp.ngrok.io:1234",
 			TrafficPolicy: cfg,
 		},
@@ -112,7 +112,7 @@ func TestResolve_NoPolicy_ClearsCondition(t *testing.T) {
 func TestResolve_Inline(t *testing.T) {
 	m, _ := newTestManager(t)
 	body := `{"on_http_request":[{"name":"rate-limit"}]}`
-	ep := newAgentEndpoint("ns", &ngrokv1alpha1.TrafficPolicyCfg{
+	ep := newAgentEndpoint("ns", &ngrokv1.TrafficPolicyCfg{
 		Inline: json.RawMessage(body),
 	})
 
@@ -138,8 +138,8 @@ func TestResolve_TargetRef_SameNamespace(t *testing.T) {
 	policy := newPolicy("my-policy", "ns", `{"on_http_request":[{"name":"log"}]}`)
 	m, _ := newTestManager(t, policy)
 
-	ep := newAgentEndpoint("ns", &ngrokv1alpha1.TrafficPolicyCfg{
-		Reference: &ngrokv1alpha1.K8sObjectRef{Name: "my-policy"},
+	ep := newAgentEndpoint("ns", &ngrokv1.TrafficPolicyCfg{
+		Reference: &ngrokv1.K8sObjectRef{Name: "my-policy"},
 	})
 
 	res, err := m.Resolve(context.Background(), ep)
@@ -158,8 +158,8 @@ func TestResolve_TargetRef_ResolvesInEndpointNamespace(t *testing.T) {
 	otherNs := newPolicy("shared", "policies", `{"on_http_request":[{"name":"other-ns"}]}`)
 	m, _ := newTestManager(t, otherNs)
 
-	ep := newAgentEndpoint("apps", &ngrokv1alpha1.TrafficPolicyCfg{
-		Reference: &ngrokv1alpha1.K8sObjectRef{Name: "shared"},
+	ep := newAgentEndpoint("apps", &ngrokv1.TrafficPolicyCfg{
+		Reference: &ngrokv1.K8sObjectRef{Name: "shared"},
 	})
 
 	res, err := m.Resolve(context.Background(), ep)
@@ -172,8 +172,8 @@ func TestResolve_TargetRef_ResolvesInEndpointNamespace(t *testing.T) {
 
 func TestResolve_TargetRef_Missing_SetsErrorCondition(t *testing.T) {
 	m, rec := newTestManager(t)
-	ep := newAgentEndpoint("ns", &ngrokv1alpha1.TrafficPolicyCfg{
-		Reference: &ngrokv1alpha1.K8sObjectRef{Name: "missing"},
+	ep := newAgentEndpoint("ns", &ngrokv1.TrafficPolicyCfg{
+		Reference: &ngrokv1.K8sObjectRef{Name: "missing"},
 	})
 
 	res, err := m.Resolve(context.Background(), ep)
@@ -205,8 +205,8 @@ func TestResolve_TargetRef_GetError_IsRetryable(t *testing.T) {
 	m, _ := newTestManager(t)
 	m.Client = errClient{Client: m.Client, err: errors.NewServiceUnavailable("apiserver down")}
 
-	ep := newAgentEndpoint("ns", &ngrokv1alpha1.TrafficPolicyCfg{
-		Reference: &ngrokv1alpha1.K8sObjectRef{Name: "whatever"},
+	ep := newAgentEndpoint("ns", &ngrokv1.TrafficPolicyCfg{
+		Reference: &ngrokv1.K8sObjectRef{Name: "whatever"},
 	})
 
 	res, err := m.Resolve(context.Background(), ep)
@@ -221,7 +221,7 @@ func TestResolve_Inline_MalformedJSON_TerminalError(t *testing.T) {
 	// Inline policy that bypassed admission with malformed JSON is a terminal
 	// configuration error, not an infinite requeue.
 	m, _ := newTestManager(t)
-	ep := newAgentEndpoint("ns", &ngrokv1alpha1.TrafficPolicyCfg{
+	ep := newAgentEndpoint("ns", &ngrokv1.TrafficPolicyCfg{
 		Inline: json.RawMessage(`{not valid json`),
 	})
 
@@ -239,9 +239,9 @@ func TestResolve_Inline_MalformedJSON_TerminalError(t *testing.T) {
 
 func TestResolve_InvalidUnion_SetsErrorCondition(t *testing.T) {
 	m, _ := newTestManager(t)
-	ep := newAgentEndpoint("ns", &ngrokv1alpha1.TrafficPolicyCfg{
+	ep := newAgentEndpoint("ns", &ngrokv1.TrafficPolicyCfg{
 		Inline:    json.RawMessage(`{}`),
-		Reference: &ngrokv1alpha1.K8sObjectRef{Name: "x"},
+		Reference: &ngrokv1.K8sObjectRef{Name: "x"},
 	})
 
 	res, err := m.Resolve(context.Background(), ep)
@@ -256,7 +256,7 @@ func TestResolve_InvalidUnion_SetsErrorCondition(t *testing.T) {
 
 func TestMarkApplied_FlipsConditionTrueAfterResolve(t *testing.T) {
 	m, _ := newTestManager(t)
-	ep := newAgentEndpoint("ns", &ngrokv1alpha1.TrafficPolicyCfg{
+	ep := newAgentEndpoint("ns", &ngrokv1.TrafficPolicyCfg{
 		Inline: json.RawMessage(`{}`),
 	})
 
@@ -285,7 +285,7 @@ func TestMarkApplied_Noop_WhenNoPolicyConfigured(t *testing.T) {
 
 func TestSetError_FlipsConditionToFalse(t *testing.T) {
 	m, _ := newTestManager(t)
-	ep := newAgentEndpoint("ns", &ngrokv1alpha1.TrafficPolicyCfg{
+	ep := newAgentEndpoint("ns", &ngrokv1.TrafficPolicyCfg{
 		Inline: json.RawMessage(`{}`),
 	})
 
@@ -305,7 +305,7 @@ func TestSetError_FlipsConditionToFalse(t *testing.T) {
 
 func TestResolve_Success_ClearsStalePriorFailure(t *testing.T) {
 	m, _ := newTestManager(t)
-	ep := newAgentEndpoint("ns", &ngrokv1alpha1.TrafficPolicyCfg{
+	ep := newAgentEndpoint("ns", &ngrokv1.TrafficPolicyCfg{
 		Inline: json.RawMessage(`{}`),
 	})
 	// Seed a False condition from a previous, now-resolved failure.
@@ -328,7 +328,7 @@ func TestResolve_Success_ClearsStalePriorFailure(t *testing.T) {
 
 func TestResolve_Success_LeavesTrueConditionUntouched(t *testing.T) {
 	m, _ := newTestManager(t)
-	ep := newAgentEndpoint("ns", &ngrokv1alpha1.TrafficPolicyCfg{
+	ep := newAgentEndpoint("ns", &ngrokv1.TrafficPolicyCfg{
 		Inline: json.RawMessage(`{}`),
 	})
 	m.MarkApplied(ep)
@@ -352,14 +352,14 @@ func TestResolve_Success_LeavesTrueConditionUntouched(t *testing.T) {
 func TestIntendedSource(t *testing.T) {
 	cases := []struct {
 		name       string
-		cfg        *ngrokv1alpha1.TrafficPolicyCfg
+		cfg        *ngrokv1.TrafficPolicyCfg
 		wantSource string
 	}{
 		{name: "nil cfg", cfg: nil, wantSource: SourceNone},
-		{name: "inline", cfg: &ngrokv1alpha1.TrafficPolicyCfg{Inline: json.RawMessage(`{}`)}, wantSource: SourceInline},
+		{name: "inline", cfg: &ngrokv1.TrafficPolicyCfg{Inline: json.RawMessage(`{}`)}, wantSource: SourceInline},
 		{
 			name:       "ref",
-			cfg:        &ngrokv1alpha1.TrafficPolicyCfg{Reference: &ngrokv1alpha1.K8sObjectRef{Name: "p"}},
+			cfg:        &ngrokv1.TrafficPolicyCfg{Reference: &ngrokv1.K8sObjectRef{Name: "p"}},
 			wantSource: "p",
 		},
 	}

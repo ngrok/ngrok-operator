@@ -241,28 +241,10 @@ should match snapshot in default mode:
         resources:
           - agentendpoints
         verbs:
-          - create
-          - delete
           - get
           - list
           - patch
-          - update
           - watch
-      - apiGroups:
-          - ngrok.k8s.ngrok.com
-        resources:
-          - agentendpoints/finalizers
-        verbs:
-          - patch
-          - update
-      - apiGroups:
-          - ngrok.k8s.ngrok.com
-        resources:
-          - agentendpoints/status
-        verbs:
-          - get
-          - patch
-          - update
       - apiGroups:
           - ngrok.k8s.ngrok.com
         resources:
@@ -728,28 +710,10 @@ should match snapshot in namespaced mode:
         resources:
           - agentendpoints
         verbs:
-          - create
-          - delete
           - get
           - list
           - patch
-          - update
           - watch
-      - apiGroups:
-          - ngrok.k8s.ngrok.com
-        resources:
-          - agentendpoints/finalizers
-        verbs:
-          - patch
-          - update
-      - apiGroups:
-          - ngrok.k8s.ngrok.com
-        resources:
-          - agentendpoints/status
-        verbs:
-          - get
-          - patch
-          - update
       - apiGroups:
           - ngrok.k8s.ngrok.com
         resources:

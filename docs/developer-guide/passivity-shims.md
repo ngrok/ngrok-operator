@@ -1047,29 +1047,22 @@ resource, see the KubernetesOperator section below.
   - RBAC: `ngrok.com` `agentendpoints` rules in the api-manager and agent
     roles and the `agentendpoint-{editor,viewer}` roles; the legacy rules are
     tagged.
-- **R2 (1.0):** the pair reconciler goes back to a single-kind reconcile on
-  the v1 kind. Delete the legacy watch and indexes, `agentEndpointPair`'s
-  legacy half, `setPassive`, `liveTwinCheck`, the legacy re-read in
-  `closeOrphanedTunnel`, the legacy deletes in the managerdriver and the
-  Service controller, and the Service name reuse and status fallback. The
-  kind-agnostic finalizer sweeper from the spec strips the legacy finalizers.
-  There is no late adoption: an AgentEndpoint has no remote ID.
-  - Remove the `helm.sh/resource-policy: keep` marker on the
-    `agentendpoints.ngrok.com` CRD, so Helm deletes it on uninstall again.
-  - Unlike the kinds with a remote resource, an unmigrated legacy
-    AgentEndpoint does not keep running: its tunnel lives in the agent, so it
-    goes offline when the 1.0 agent starts. The 1.0 guide must say so.
-  - Once the managerdriver's legacy deletes are gone, an Ingress- or
-    Gateway-generated legacy AgentEndpoint (no owner reference) outlives its
-    source and shows up in the "legacy with no v1 twin" listing as if the user
-    had to migrate it. The spec's sweeper only strips finalizers and has no
-    delete permission, so R2 must decide who deletes legacy AgentEndpoints
-    that carry a controller-name label: the sweeper with added delete RBAC,
-    or a one-shot in the managerdriver.
-- **R3 (1.1):** `git grep 'LEGACY-agentendpoint-kind'` and delete the rest:
-  `api/ngrok/v1alpha1/agentendpoint_types.go` and its CRD, the drain entry,
-  the legacy RBAC, the `.golangci.yml` exclusion and the tests tagged for
-  deletion. The shared-type aliases in `api/ngrok/v1alpha1/common_types.go`
+- **R2 (1.0, K8SOP-363):** the controller is 0.24's again, on
+  `BaseController` and the v1 kind, plus the changes made since that aren't
+  about the migration. From the pair reconciler it keeps only the
+  orphaned-tunnel close. A replica that reconciles a gone AgentEndpoint
+  re-reads it without the cache and closes its own tunnel. `pkg/agent` takes
+  the plain v1 spec again. The managerdriver and the Service controller no
+  longer touch legacy AgentEndpoints, and the drainer drops its legacy entry.
+  An unmigrated legacy AgentEndpoint goes offline when the 1.0 agent starts.
+  Re-stamping it as `ngrok.com/v1` brings it back, since there is no remote ID
+  to keep. Leftover legacy AgentEndpoints, operator-generated ones included,
+  go inert once the sweeper strips their finalizers, and go with the CRD in
+  1.1. The api-manager role keeps `get;list;watch;patch` on legacy
+  `agentendpoints` for the sweeper. The v1 CRD drops
+  `helm.sh/resource-policy: keep`.
+- **R3 (1.1):** the legacy Go type, its CRD and the remaining legacy RBAC are
+  deleted. The shared-type aliases in `api/ngrok/v1alpha1/common_types.go`
   go with the last `v1alpha1` endpoint kind.
 
 ## Per-shim catalog: CloudEndpoint CRD group move

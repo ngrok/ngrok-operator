@@ -7,13 +7,14 @@ import (
 	"slices"
 	"sync"
 
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"golang.ngrok.com/ngrok/v2"
 )
 
 // endpointConfig is the desired state a forwarder was created from. It is
 // kept so an unchanged reconcile can skip rebinding the tunnel.
 type endpointConfig struct {
-	spec          EndpointSpec
+	spec          ngrokv1.AgentEndpointSpec
 	trafficPolicy string
 	clientCerts   []tls.Certificate
 	agentTLS      *AgentTLSTermination

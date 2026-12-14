@@ -1,15 +1,19 @@
 package agent
 
 import (
+	"context"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/client-go/kubernetes/scheme"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
+	"sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/ngrok/ngrok-operator/internal/controller/labels"
@@ -56,6 +60,14 @@ var _ = Describe("AgentEndpoint with several agent replicas", func() {
 			DomainManager:        dm,
 			TrafficPolicyManager: trafficpolicypkg.NewManager(k8sClient, recorder),
 		}
+		// The other replica's manager is never started. The test drives its
+		// reconciler by hand, so it sees the delete only as a missing object.
+		otherMgr, err := ctrl.NewManager(cfg, ctrl.Options{
+			Scheme:  scheme.Scheme,
+			Metrics: server.Options{BindAddress: "0"},
+		})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(other.SetupWithManagerNamed(otherMgr, "other-replica")).To(Succeed())
 
 		aep := &ngrokv1.AgentEndpoint{
 			Name:      name,
@@ -83,5 +95,46 @@ var _ = Describe("AgentEndpoint with several agent replicas", func() {
 		_, err = other.Reconcile(ctx, ctrl.Request{NamespacedName: key})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(otherDriver.DeleteCalls).To(ContainElement(agent.DeleteCall{Name: tunnel}))
+	})
+
+	It("keeps the tunnel when only its cache has lost the object", func(ctx SpecContext) {
+		namespace := "replicas-" + RandomString(8)
+		Expect(k8sClient.Create(ctx, &corev1.Namespace{Name: namespace})).To(Succeed())
+		DeferCleanup(func(ctx SpecContext) {
+			Expect(k8sClient.Delete(ctx, &corev1.Namespace{Name: namespace})).To(Succeed())
+		})
+
+		aep := &ngrokv1.AgentEndpoint{
+			Name:      name,
+			Namespace: namespace,
+			Spec: ngrokv1.AgentEndpointSpec{
+				URL:      url,
+				Upstream: ngrokv1.EndpointUpstream{URL: "http://svc:80"},
+			},
+		}
+		Expect(k8sClient.Create(ctx, aep)).To(Succeed())
+
+		// A cache that hasn't seen the object yet reports NotFound, but the API
+		// server still has it.
+		apiClient, err := client.NewWithWatch(cfg, client.Options{Scheme: scheme.Scheme})
+		Expect(err).NotTo(HaveOccurred())
+		staleCache := interceptor.NewClient(apiClient, interceptor.Funcs{
+			Get: func(_ context.Context, _ client.WithWatch, key client.ObjectKey, _ client.Object, _ ...client.GetOption) error {
+				return apierrors.NewNotFound(ngrokv1.GroupVersion.WithResource("agentendpoints").GroupResource(), key.Name)
+			},
+		})
+		// Reconcile stops at the NotFound check and never reaches
+		// BaseController, so this reconciler needs no SetupWithManager.
+		driver := agent.NewMockAgentDriver()
+		r := &AgentEndpointReconciler{
+			Client:      staleCache,
+			APIReader:   k8sClient,
+			Log:         logf.Log.WithName("stale-replica"),
+			AgentDriver: driver,
+		}
+
+		_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(aep)})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(driver.DeleteCalls).To(BeEmpty())
 	})
 })

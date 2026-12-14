@@ -38,7 +38,6 @@ import (
 	"time"
 
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	domainpkg "github.com/ngrok/ngrok-operator/internal/domain"
 	"github.com/ngrok/ngrok-operator/internal/testutils"
 	"github.com/ngrok/ngrok-operator/pkg/agent"
@@ -413,7 +412,7 @@ var _ = Describe("AgentEndpoint Controller", func() {
 					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
-					TrafficPolicy: &ngrokv1alpha1.TrafficPolicyCfg{
+					TrafficPolicy: &ngrokv1.TrafficPolicyCfg{
 						Inline: []byte(`{"on_http_request":[]}`),
 					},
 				},
@@ -469,8 +468,8 @@ var _ = Describe("AgentEndpoint Controller", func() {
 					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
-					TrafficPolicy: &ngrokv1alpha1.TrafficPolicyCfg{
-						Reference: &ngrokv1alpha1.K8sObjectRef{
+					TrafficPolicy: &ngrokv1.TrafficPolicyCfg{
+						Reference: &ngrokv1.K8sObjectRef{
 							Name: "referenced-policy",
 						},
 					},
@@ -517,8 +516,8 @@ var _ = Describe("AgentEndpoint Controller", func() {
 					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
-					TrafficPolicy: &ngrokv1alpha1.TrafficPolicyCfg{
-						Reference: &ngrokv1alpha1.K8sObjectRef{
+					TrafficPolicy: &ngrokv1.TrafficPolicyCfg{
+						Reference: &ngrokv1.K8sObjectRef{
 							Name: "missing-policy",
 						},
 					},
@@ -550,9 +549,9 @@ var _ = Describe("AgentEndpoint Controller", func() {
 					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
-					TrafficPolicy: &ngrokv1alpha1.TrafficPolicyCfg{
+					TrafficPolicy: &ngrokv1.TrafficPolicyCfg{
 						Inline:    []byte(`{}`),
-						Reference: &ngrokv1alpha1.K8sObjectRef{Name: "policy"},
+						Reference: &ngrokv1.K8sObjectRef{Name: "policy"},
 					},
 				},
 			}
@@ -583,8 +582,8 @@ var _ = Describe("AgentEndpoint Controller", func() {
 					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
-					TrafficPolicy: &ngrokv1alpha1.TrafficPolicyCfg{
-						Reference: &ngrokv1alpha1.K8sObjectRef{
+					TrafficPolicy: &ngrokv1.TrafficPolicyCfg{
+						Reference: &ngrokv1.K8sObjectRef{
 							Name: "test-policy",
 						},
 					},
@@ -644,8 +643,8 @@ var _ = Describe("AgentEndpoint Controller", func() {
 					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
-					TrafficPolicy: &ngrokv1alpha1.TrafficPolicyCfg{
-						Reference: &ngrokv1alpha1.K8sObjectRef{
+					TrafficPolicy: &ngrokv1.TrafficPolicyCfg{
+						Reference: &ngrokv1.K8sObjectRef{
 							Name: "update-policy",
 						},
 					},
@@ -796,7 +795,7 @@ var _ = Describe("AgentEndpoint Controller", func() {
 					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
-					ClientCertificateRefs: []ngrokv1alpha1.K8sObjectRef{
+					ClientCertificateRefs: []ngrokv1.K8sObjectRef{
 						{Name: "missing-secret"},
 					},
 				},
@@ -837,7 +836,7 @@ var _ = Describe("AgentEndpoint Controller", func() {
 					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
-					ClientCertificateRefs: []ngrokv1alpha1.K8sObjectRef{
+					ClientCertificateRefs: []ngrokv1.K8sObjectRef{
 						{Name: "invalid-cert"},
 					},
 				},
@@ -877,7 +876,7 @@ var _ = Describe("AgentEndpoint Controller", func() {
 					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
-					ClientCertificateRefs: []ngrokv1alpha1.K8sObjectRef{
+					ClientCertificateRefs: []ngrokv1.K8sObjectRef{
 						{Name: "no-crt-secret"},
 					},
 				},
@@ -918,7 +917,7 @@ var _ = Describe("AgentEndpoint Controller", func() {
 					URL:      "tls://tls-term-ok.example.com",
 					Upstream: ngrokv1.EndpointUpstream{URL: "http://test-service:80"},
 					TLSTermination: &ngrokv1.EndpointTLSTermination{
-						ServerCertificateRef: ngrokv1alpha1.K8sObjectRef{Name: "tls-term-server"},
+						ServerCertificateRef: ngrokv1.K8sObjectRef{Name: "tls-term-server"},
 					},
 				},
 			}
@@ -946,7 +945,7 @@ var _ = Describe("AgentEndpoint Controller", func() {
 					URL:      "tls://tls-term-missing.example.com",
 					Upstream: ngrokv1.EndpointUpstream{URL: "http://test-service:80"},
 					TLSTermination: &ngrokv1.EndpointTLSTermination{
-						ServerCertificateRef: ngrokv1alpha1.K8sObjectRef{Name: "missing-server-cert"},
+						ServerCertificateRef: ngrokv1.K8sObjectRef{Name: "missing-server-cert"},
 					},
 				},
 			}
@@ -981,7 +980,7 @@ var _ = Describe("AgentEndpoint Controller", func() {
 					URL:      "tls://tls-term-bad.example.com",
 					Upstream: ngrokv1.EndpointUpstream{URL: "http://test-service:80"},
 					TLSTermination: &ngrokv1.EndpointTLSTermination{
-						ServerCertificateRef: ngrokv1alpha1.K8sObjectRef{Name: "tls-term-bad"},
+						ServerCertificateRef: ngrokv1.K8sObjectRef{Name: "tls-term-bad"},
 					},
 				},
 			}
@@ -1016,9 +1015,9 @@ var _ = Describe("AgentEndpoint Controller", func() {
 					URL:      "tls://tls-term-mtls-bad.example.com",
 					Upstream: ngrokv1.EndpointUpstream{URL: "http://test-service:80"},
 					TLSTermination: &ngrokv1.EndpointTLSTermination{
-						ServerCertificateRef: ngrokv1alpha1.K8sObjectRef{Name: "tls-term-mtls-server"},
+						ServerCertificateRef: ngrokv1.K8sObjectRef{Name: "tls-term-mtls-server"},
 						MutualTLS: &ngrokv1.EndpointMutualTLS{
-							ClientCAsRef: ngrokv1alpha1.K8sObjectRef{Name: "tls-term-mtls-no-ca"},
+							ClientCAsRef: ngrokv1.K8sObjectRef{Name: "tls-term-mtls-no-ca"},
 						},
 					},
 				},
@@ -1055,9 +1054,9 @@ var _ = Describe("AgentEndpoint Controller", func() {
 					URL:      "tls://tls-mode-request.example.com",
 					Upstream: ngrokv1.EndpointUpstream{URL: "http://test-service:80"},
 					TLSTermination: &ngrokv1.EndpointTLSTermination{
-						ServerCertificateRef: ngrokv1alpha1.K8sObjectRef{Name: "tls-mode-server"},
+						ServerCertificateRef: ngrokv1.K8sObjectRef{Name: "tls-mode-server"},
 						MutualTLS: &ngrokv1.EndpointMutualTLS{
-							ClientCAsRef: ngrokv1alpha1.K8sObjectRef{Name: "tls-mode-ca"},
+							ClientCAsRef: ngrokv1.K8sObjectRef{Name: "tls-mode-ca"},
 							Mode:         ngrokv1.EndpointMutualTLSModeRequest,
 						},
 					},
@@ -1087,7 +1086,7 @@ var _ = Describe("AgentEndpoint Controller", func() {
 					URL:      "https://tls-term-bad-url.example.com",
 					Upstream: ngrokv1.EndpointUpstream{URL: "http://test-service:80"},
 					TLSTermination: &ngrokv1.EndpointTLSTermination{
-						ServerCertificateRef: ngrokv1alpha1.K8sObjectRef{Name: "irrelevant"},
+						ServerCertificateRef: ngrokv1.K8sObjectRef{Name: "irrelevant"},
 					},
 				},
 			}
@@ -1189,7 +1188,7 @@ var _ = Describe("AgentEndpoint Controller", func() {
 					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
-					TrafficPolicy: &ngrokv1alpha1.TrafficPolicyCfg{
+					TrafficPolicy: &ngrokv1.TrafficPolicyCfg{
 						Inline: []byte(`{"on_http_request":[]}`),
 					},
 				},
@@ -1306,8 +1305,8 @@ var _ = Describe("AgentEndpoint Controller", func() {
 					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
-					TrafficPolicy: &ngrokv1alpha1.TrafficPolicyCfg{
-						Reference: &ngrokv1alpha1.K8sObjectRef{
+					TrafficPolicy: &ngrokv1.TrafficPolicyCfg{
+						Reference: &ngrokv1.K8sObjectRef{
 							Name: "runtime-auto-policy",
 						},
 					},
@@ -1412,7 +1411,7 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
-					ClientCertificateRefs: []ngrokv1alpha1.K8sObjectRef{
+					ClientCertificateRefs: []ngrokv1.K8sObjectRef{
 						{Name: "watch-test-cert"},
 					},
 				},
@@ -1640,7 +1639,7 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 						},
 					},
 					Status: ngrokv1.AgentEndpointStatus{
-						DomainRef: &ngrokv1alpha1.K8sObjectRefOptionalNamespace{
+						DomainRef: &ngrokv1.K8sObjectRefOptionalNamespace{
 							Name:      staleDomain.GetName(),
 							Namespace: new(staleDomain.GetNamespace()),
 						},
@@ -1874,7 +1873,7 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 			Eventually(func(g Gomega) {
 				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
-				obj.Status.DomainRef = &ngrokv1alpha1.K8sObjectRefOptionalNamespace{
+				obj.Status.DomainRef = &ngrokv1.K8sObjectRefOptionalNamespace{
 					Name:      "stale-example-com",
 					Namespace: new(namespace),
 				}
@@ -1944,7 +1943,7 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 			Eventually(func(g Gomega) {
 				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
-				obj.Status.DomainRef = &ngrokv1alpha1.K8sObjectRefOptionalNamespace{
+				obj.Status.DomainRef = &ngrokv1.K8sObjectRefOptionalNamespace{
 					Name:      staleDomain.Name,
 					Namespace: new(namespace),
 				}

@@ -44,29 +44,6 @@ func (d *Driver) listAgentEndpointsForController(ctx context.Context, c client.C
 	return out, nil
 }
 
-// listLegacyAgentEndpointsForController is listAgentEndpointsForController
-// for the deprecated ngrok.k8s.ngrok.com/v1alpha1 kind.
-//
-// LEGACY-agentendpoint-kind: delete at cleanup.
-func (d *Driver) listLegacyAgentEndpointsForController(ctx context.Context, c client.Client) ([]ngrokv1alpha1.AgentEndpoint, error) {
-	seen := map[types.UID]struct{}{}
-	out := []ngrokv1alpha1.AgentEndpoint{}
-	for _, sel := range d.controllerLabels.Selectors() {
-		var l ngrokv1alpha1.AgentEndpointList
-		if err := c.List(ctx, &l, sel); err != nil {
-			return nil, err
-		}
-		for _, item := range l.Items {
-			if _, ok := seen[item.UID]; ok {
-				continue
-			}
-			seen[item.UID] = struct{}{}
-			out = append(out, item)
-		}
-	}
-	return out, nil
-}
-
 // listCloudEndpointsForController is the CloudEndpoint counterpart to
 // listAgentEndpointsForController.
 func (d *Driver) listCloudEndpointsForController(ctx context.Context, c client.Client) ([]ngrokv1.CloudEndpoint, error) {

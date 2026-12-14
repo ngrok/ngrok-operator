@@ -98,8 +98,8 @@ func newTestDriver(a *fakeAgent) *driver {
 
 // specWith returns an endpoint spec; a different description makes it a
 // different config, so the driver has to rebind.
-func specWith(description string) EndpointSpec {
-	return EndpointSpec{
+func specWith(description string) ngrokv1.AgentEndpointSpec {
+	return ngrokv1.AgentEndpointSpec{
 		URL:         "https://example.ngrok.app",
 		Upstream:    ngrokv1.EndpointUpstream{URL: "http://svc.default:80"},
 		Description: description,
@@ -209,7 +209,7 @@ func TestCreateAgentEndpointSkipsUnchangedRebind(t *testing.T) {
 	certB := tls.Certificate{Certificate: [][]byte{[]byte("cert-b")}}
 
 	type inputs struct {
-		spec     EndpointSpec
+		spec     ngrokv1.AgentEndpointSpec
 		policy   string
 		certs    []tls.Certificate
 		agentTLS *AgentTLSTermination

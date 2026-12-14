@@ -174,12 +174,9 @@ func (r *ServiceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		}
 	}
 
-	// LEGACY-agentendpoint-kind, LEGACY-cloudendpoint-kind: delete at cleanup.
-	// Legacy endpoints aren't watched, only listed by owner when the v1 one is
-	// created or the Service stops wanting one.
-	if err := mgr.GetFieldIndexer().IndexField(context.Background(), &ngrokv1alpha1.AgentEndpoint{}, OwnerReferencePath, serviceOwnerUID); err != nil {
-		return err
-	}
+	// LEGACY-cloudendpoint-kind: delete at cleanup.
+	// Legacy CloudEndpoints aren't watched, only listed by owner when the v1
+	// one is created or the Service stops wanting one.
 	if err := mgr.GetFieldIndexer().IndexField(context.Background(), &ngrokv1alpha1.CloudEndpoint{}, OwnerReferencePath, serviceOwnerUID); err != nil {
 		return err
 	}
@@ -862,9 +859,13 @@ func newServiceCloudEndpointReconciler() serviceSubresourceReconciler {
 
 // serviceCloudEndpointReconciler manages a Service's ngrok.com/v1
 // CloudEndpoint, and the legacy CloudEndpoints an earlier release created for
-// it. It works like serviceAgentEndpointReconciler, except a Service can have
-// several legacy CloudEndpoints (a rollback adds one), so Reconcile picks
-// which one the v1 CloudEndpoint takes over.
+// it. The embedded baseSubresourceReconciler does the usual work on the v1
+// objects. This wrapper names the first v1 CloudEndpoint after a legacy one,
+// so the two are twins, deletes the legacy CloudEndpoints that are no longer
+// needed, and reports the load balancer status through the legacy twin until
+// the v1 one has a domainRef. A Service can have several legacy
+// CloudEndpoints (a rollback adds one), so Reconcile picks which one the v1
+// CloudEndpoint takes over.
 //
 // LEGACY-cloudendpoint-kind: at cleanup, replace with the plain
 // baseSubresourceReconciler it embeds.
@@ -990,7 +991,7 @@ func pickLegacyCloudEndpointTwin(legacy []ngrokv1alpha1.CloudEndpoint) string {
 }
 
 func newServiceAgentEndpointReconciler() serviceSubresourceReconciler {
-	return &serviceAgentEndpointReconciler{
+	return &baseSubresourceReconciler[ngrokv1.AgentEndpoint, *ngrokv1.AgentEndpoint]{
 		listOwned: func(ctx context.Context, c client.Client, opts ...client.ListOption) ([]ngrokv1.AgentEndpoint, error) {
 			endpoints := &ngrokv1.AgentEndpointList{}
 			if err := c.List(ctx, endpoints, opts...); err != nil {
@@ -1010,125 +1011,6 @@ func newServiceAgentEndpointReconciler() serviceSubresourceReconciler {
 			return updateStatus(ctx, c, svc, endpoint)
 		},
 	}
-}
-
-// serviceAgentEndpointReconciler manages a Service's ngrok.com/v1
-// AgentEndpoint, and the legacy AgentEndpoint an earlier release created for
-// it.
-//
-// The embedded baseSubresourceReconciler does the usual work on the v1
-// objects: create what's missing, update what drifted, delete what's no
-// longer wanted. This wrapper adds the migration from the legacy kind:
-//
-//   - GetOwnedResources also lists the Service's legacy AgentEndpoints into
-//     r.legacy, kept apart from the v1 ones the base reconciler manages.
-//   - Reconcile names the first v1 AgentEndpoint after the legacy one, so the
-//     two are twins and the agent hands the tunnel over without closing it,
-//     and deletes legacy AgentEndpoints that are no longer needed.
-//   - UpdateServiceStatus falls back to the legacy twin for the load balancer
-//     status until the v1 AgentEndpoint has its own Domain.
-//
-// LEGACY-agentendpoint-kind: at cleanup, replace with the plain
-// baseSubresourceReconciler it embeds.
-type serviceAgentEndpointReconciler struct {
-	baseSubresourceReconciler[ngrokv1.AgentEndpoint, *ngrokv1.AgentEndpoint]
-
-	legacy []ngrokv1alpha1.AgentEndpoint
-}
-
-// GetOwnedResources returns the Service's v1 AgentEndpoints. The legacy ones
-// are kept aside: they aren't the status source and don't count towards what
-// the Service waits on.
-func (r *serviceAgentEndpointReconciler) GetOwnedResources(ctx context.Context, c client.Client, svc *corev1.Service) ([]client.Object, error) {
-	owned, err := r.baseSubresourceReconciler.GetOwnedResources(ctx, c, svc)
-	if err != nil {
-		return nil, err
-	}
-
-	legacy := &ngrokv1alpha1.AgentEndpointList{}
-	if err := c.List(ctx, legacy,
-		client.InNamespace(svc.Namespace),
-		client.MatchingFields{OwnerReferencePath: string(svc.UID)},
-	); err != nil {
-		return nil, err
-	}
-	r.legacy = legacy.Items
-	return owned, nil
-}
-
-// UpdateServiceStatus reports through the legacy twin of a v1 AgentEndpoint
-// that has no domainRef yet. The twin serves the same Domain, so a TLS
-// Service keeps its load balancer status while the v1 AgentEndpoint takes
-// over, instead of clearing it until the v1 one is reconciled.
-func (r *serviceAgentEndpointReconciler) UpdateServiceStatus(ctx context.Context, c client.Client, svc *corev1.Service, o client.Object) error {
-	aep, ok := o.(*ngrokv1.AgentEndpoint)
-	if !ok {
-		return nil
-	}
-	if aep.GetDomainRef() == nil {
-		for i := range r.legacy {
-			if twin := &r.legacy[i]; twin.Name == aep.Name && twin.GetDomainRef() != nil {
-				return updateStatus(ctx, c, svc, twin)
-			}
-		}
-	}
-	return updateStatus(ctx, c, svc, aep)
-}
-
-// Reconcile hands the Service's legacy AgentEndpoint over to a v1 one. The
-// first v1 AgentEndpoint takes the legacy one's name, so the two are twins
-// and the v1 one takes over its tunnel. The twin is left alone while the
-// Service still wants an AgentEndpoint, and deleted with the v1 one when it
-// doesn't. Any other legacy AgentEndpoint, such as one a rolled-back release
-// created next to an existing v1 one, has no twin and would serve a second
-// tunnel on the same URL, so it is deleted.
-func (r *serviceAgentEndpointReconciler) Reconcile(ctx context.Context, c client.Client, objects []client.Object) error {
-	// Find the AgentEndpoint the Service wants, and where it sits in objects.
-	// objects is nil when the Service no longer wants any.
-	var desired []*ngrokv1.AgentEndpoint
-	at := -1
-	for i, o := range objects {
-		if aep, ok := o.(*ngrokv1.AgentEndpoint); ok {
-			desired = append(desired, aep)
-			at = i
-		}
-	}
-
-	// Pick the name of the legacy AgentEndpoint to keep as the v1 one's twin.
-	// It stays empty, so every legacy AgentEndpoint is deleted below, when
-	// the Service wants no AgentEndpoint.
-	twin := ""
-	switch {
-	case len(desired) != 1:
-	case len(r.owned) == 1:
-		// The v1 AgentEndpoint exists already. Its legacy twin, if any, has
-		// the same name.
-		twin = r.owned[0].Name
-	case len(r.owned) == 0 && len(r.legacy) == 1:
-		// The first v1 AgentEndpoint for a Service from an earlier release.
-		// The desired one has only a GenerateName, so the base reconciler
-		// would create it under a new random name with no twin. Give it the
-		// legacy one's name instead. The other subresource reconcilers read
-		// objects concurrently, so rename a copy.
-		twin = r.legacy[0].Name
-		named := desired[0].DeepCopy()
-		named.Name = twin
-		named.GenerateName = ""
-		objects = slices.Clone(objects)
-		objects[at] = named
-	}
-
-	// Delete every legacy AgentEndpoint except the twin.
-	for i := range r.legacy {
-		if r.legacy[i].Name == twin {
-			continue
-		}
-		if err := c.Delete(ctx, &r.legacy[i]); client.IgnoreNotFound(err) != nil {
-			return err
-		}
-	}
-
-	return r.baseSubresourceReconciler.Reconcile(ctx, c, objects)
 }
 
 func getTrafficPolicyForService(ctx context.Context, c client.Client, svc *corev1.Service) (*ngrokv1.TrafficPolicy, error) {

@@ -28,7 +28,7 @@ The 0.25 guide has the steps for each kind:
 [NgrokTrafficPolicy](upgrading-to-0.25.md#migrate-ngroktrafficpolicy-to-trafficpolicy),
 [Domain](upgrading-to-0.25.md#domain-moves-to-ngrokcomv1),
 [IPPolicy](upgrading-to-0.25.md#migrate-ippolicy-to-ngrokcomv1),
-[AgentEndpoint](upgrading-to-0.25.md#migrate-agentendpoint-to-ngrokcomv1) and
+[AgentEndpoint](upgrading-to-0.25.md#agent-endpoints) and
 [CloudEndpoint](upgrading-to-0.25.md#migrate-cloudendpoint-to-ngrokcomv1).
 
 Migrate in this order for each object:
@@ -167,7 +167,9 @@ What this means for you:
   works for a Domain, which finds its reservation by hostname. For a
   CloudEndpoint or an IPPolicy, delete the old resource in the ngrok
   dashboard or with the ngrok API, and update anything that referenced its ID.
-  To keep the ID, roll back to 0.25 and migrate there.
+  To keep the ID, roll back to 0.25 and migrate there. An AgentEndpoint has
+  no ID, so re-creating it on 1.0 brings it back (see
+  [AgentEndpoint](#agentendpoint)).
 - **Other finalizers are left alone.** Only the two ngrok keys are removed.
 - **`BoundEndpoint` and `BindingConfiguration` are not affected.** They have no
   `ngrok.com/v1` version and stay until bindings is removed.
@@ -261,3 +263,15 @@ creates for its release. A leftover `ngrok.k8s.ngrok.com/v1alpha1`
 KubernetesOperator is ignored apart from losing its finalizer, and the
 uninstall hook no longer deletes it before draining. Nothing to do if you
 upgraded through 0.25 (see [Upgrading to 0.25](upgrading-to-0.25.md)).
+
+## AgentEndpoint
+
+1.0 reconciles only `ngrok.com/v1` AgentEndpoints. A
+`ngrok.k8s.ngrok.com/v1alpha1` AgentEndpoint without a `ngrok.com/v1` twin
+stays in the cluster, but its endpoint goes offline as soon as the 1.0 agent
+starts. Migrate each one on 0.25 first, as described in the
+[0.25 guide](upgrading-to-0.25.md#agent-endpoints).
+
+An AgentEndpoint has no ngrok ID, so unlike the other kinds a missed one can
+still be re-created as `ngrok.com/v1` on 1.0, and its endpoint comes back
+online.
