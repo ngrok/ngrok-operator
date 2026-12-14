@@ -164,24 +164,22 @@ func TestCalculateCloudEndpointReadyCondition_MultipleIssues(t *testing.T) {
 	assert.Equal(t, "Certificate provisioning in progress", readyCondition.Message)
 }
 
-func TestCalculateCloudEndpointReadyCondition_UnknownState(t *testing.T) {
-	// This should not happen in practice, but test the default case
+func TestCalculateCloudEndpointReadyCondition_TrafficPolicyFailure(t *testing.T) {
 	endpoint := createTestCloudEndpointWithConditions("test-endpoint", "default", []metav1.Condition{
 		{
-			Type:   ConditionCloudEndpointCreated,
-			Status: metav1.ConditionTrue,
-			Reason: ReasonCloudEndpointCreated,
+			Type:    ConditionTrafficPolicy,
+			Status:  metav1.ConditionFalse,
+			Reason:  "TrafficPolicyNotFound",
+			Message: "policy missing",
 		},
 	})
 	domainResult := createReadyDomainResult()
 
-	// Manually set a condition that would cause the switch to hit default case
-	// This is a bit artificial but tests the default branch
 	calculateCloudEndpointReadyCondition(endpoint, domainResult)
 
 	readyCondition := meta.FindStatusCondition(endpoint.Status.Conditions, ConditionCloudEndpointReady)
 	assert.NotNil(t, readyCondition)
-	assert.Equal(t, metav1.ConditionTrue, readyCondition.Status)
-	assert.Equal(t, ReasonCloudEndpointActive, readyCondition.Reason)
-	assert.Equal(t, "CloudEndpoint is active and ready", readyCondition.Message)
+	assert.Equal(t, metav1.ConditionFalse, readyCondition.Status)
+	assert.Equal(t, "TrafficPolicyNotFound", readyCondition.Reason)
+	assert.Equal(t, "policy missing", readyCondition.Message)
 }
