@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Prepares an Amp orb for ngrok-operator development. Only Amp runs this
+# (https://ampcode.com/docs/orbs/customizing). It runs again on top of earlier
+# snapshots, so every step skips work that is already done.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+step() {
+	local name=$1 start=$SECONDS
+	shift
+	echo "==> $name"
+	"$@"
+	echo "    $name took $((SECONDS - start))s"
+}
+
+install_buildx() {
+	# Docker Engine is in the orb image, but buildx is not; `make docker-build` needs it.
+	if ! docker buildx version >/dev/null 2>&1; then
+		sudo apt-get update -qq
+		sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq docker-buildx-plugin
+	fi
+}
+
+start_docker() {
+	# Agent shells do not get the docker group, so open the socket to the
+	# (single) orb user; kind and the Makefile call docker without sudo.
+	local dropin=/etc/systemd/system/docker.socket.d/amp-orb.conf
+	if [ ! -f "$dropin" ]; then
+		sudo install -d "$(dirname "$dropin")"
+		printf '[Socket]\nSocketMode=0666\n' | sudo tee "$dropin" >/dev/null
+		sudo systemctl daemon-reload
+		sudo systemctl restart docker.socket
+	fi
+	# systemd keeps Docker running in every orb restored from the snapshot.
+	sudo systemctl enable --now docker.socket docker.service
+}
+
+warm_devshell() {
+	# Realizes the flake's toolchain, runs its shellHook (which downloads the
+	# envtest binaries), and fills the Go module and build caches.
+	nix develop --command bash -c 'go mod download && go build ./...'
+	# Login shells, including the one that starts Amp, source this instead of
+	# evaluating the flake each time; .agents/resume installs that hook. The
+	# wrapper drops build-sandbox settings that would leak into every agent
+	# command: a per-shell TMPDIR, Nix's PYTHONPATH, and SHELL.
+	local cache="$HOME/.cache/ngrok-operator/devshell.sh"
+	mkdir -p "$(dirname "$cache")"
+	{
+		echo '_ngrok_operator_shell=${SHELL-}'
+		nix print-dev-env
+		cat <<'EOF'
+rm -rf "$NIX_BUILD_TOP"
+unset NIX_BUILD_TOP TMP TMPDIR TEMP TEMPDIR PYTHONPATH
+SHELL=$_ngrok_operator_shell
+unset _ngrok_operator_shell
+EOF
+	} >"$cache.tmp"
+	mv "$cache.tmp" "$cache"
+}
+
+write_orb_notes() {
+	# Replace the block on every run so snapshots pick up edits to these notes.
+	local notes="$HOME/.config/amp/AGENTS.md"
+	mkdir -p "$(dirname "$notes")"
+	touch "$notes"
+	sed -i '/^<!-- ngrok-operator orb notes -->$/,/^<!-- \/ngrok-operator orb notes -->$/d' "$notes"
+	cat >>"$notes" <<'EOF'
+<!-- ngrok-operator orb notes -->
+## ngrok-operator in this orb
+
+- Docker runs under systemd and works without sudo. Shells load the repo's Nix devShell (go, kind, kubectl, helm, chainsaw) automatically, so don't wrap commands in `nix develop`.
+- For a local cluster, run `make kind-create`, then `make deploy`, which builds the image, loads it into kind, and installs the chart with `$NGROK_ACCESS_TOKEN`. `make kind-delete` removes the cluster.
+- Endpoints need a hostname the ngrok account can reserve. List the account's domains with `curl -s -H "Authorization: Bearer $NGROK_ACCESS_TOKEN" -H "Ngrok-Version: 2" https://api.ngrok.com/reserved_domains`. On a paid account, any unused `*.ngrok.app` name works. Pick a unique one for manual tests, such as `<name>-k8sop-<suffix>.ngrok.app`, rather than reusing existing domains that CI and other developers rely on.
+- Domains the operator reserves use the Delete reclaim policy, so deleting the test resources releases them. Delete them, then `make undeploy`, before `make kind-delete`: deleting the cluster first skips the operator's cleanup and leaves the domains and the operator's registration in the ngrok account.
+<!-- /ngrok-operator orb notes -->
+EOF
+}
+
+step "docker buildx" install_buildx
+step "docker daemon" start_docker
+step "nix devShell and Go caches" warm_devshell
+step "orb notes" write_orb_notes

@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Runs every time an Amp orb starts or wakes. Amp resets ~/.bash_profile in
+# shared snapshots, so the devShell hook is added here rather than in setup.
+set -euo pipefail
+
+marker="# ngrok-operator Nix devShell"
+if ! grep -Fqx "$marker" "$HOME/.bash_profile" 2>/dev/null; then
+	# Unconditional: Amp's executor reads this profile from / before it changes
+	# into the repo, and agent commands inherit its environment. No
+	# IN_NIX_SHELL guard either: /etc/profile resets PATH in nested login
+	# shells, so they must load the cached environment again.
+	cat >>"$HOME/.bash_profile" <<'EOF'
+
+# ngrok-operator Nix devShell
+if [[ -f "$HOME/.cache/ngrok-operator/devshell.sh" ]]; then
+	source "$HOME/.cache/ngrok-operator/devshell.sh"
+fi
+EOF
+fi
