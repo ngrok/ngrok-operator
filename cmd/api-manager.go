@@ -37,6 +37,7 @@ import (
 
 	"github.com/spf13/cobra"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
@@ -269,7 +270,7 @@ func startOperator(ctx context.Context, opts apiManagerOpts) error {
 		return errors.New("POD_NAMESPACE environment variable should be set, but was not")
 	}
 
-	mgr, err := loadManager(k8sConfig, opts)
+	mgr, err := loadManager(k8sConfig, opts, k8sClient.RESTMapper())
 	if err != nil {
 		return fmt.Errorf("unable to load manager: %w", err)
 	}
@@ -457,7 +458,15 @@ func runNormalMode(ctx context.Context, opts apiManagerOpts, k8sClient client.Cl
 }
 
 // loadManager loads the controller-runtime manager with the provided options
-func loadManager(k8sConfig *rest.Config, opts apiManagerOpts) (manager.Manager, error) {
+func loadManager(k8sConfig *rest.Config, opts apiManagerOpts, mapper meta.RESTMapper) (manager.Manager, error) {
+	legacyGVK := legacyKubernetesOperatorMetadata().GroupVersionKind()
+	_, err := mapper.RESTMapping(legacyGVK.GroupKind(), legacyGVK.Version)
+	if err != nil && !meta.IsNoMatchError(err) {
+		return nil, fmt.Errorf("looking up legacy KubernetesOperator: %w", err)
+	}
+	// ByObject entries are resolved while constructing the cache, before the
+	// sweeper can skip missing CRDs. Only pin the legacy kind when it is served.
+	legacyKOInstalled := err == nil
 	options := ctrl.Options{
 		Scheme: scheme,
 		Metrics: server.Options{
@@ -468,7 +477,7 @@ func loadManager(k8sConfig *rest.Config, opts apiManagerOpts) (manager.Manager, 
 		LeaderElection:         opts.electionID != "",
 		LeaderElectionID:       opts.electionID,
 
-		Cache: managerCacheOptions(opts),
+		Cache: managerCacheOptions(opts, legacyKOInstalled),
 	}
 
 	mgr, err := ctrl.NewManager(k8sConfig, options)
@@ -490,7 +499,7 @@ func legacyKubernetesOperatorMetadata() *metav1.PartialObjectMetadata {
 	return obj
 }
 
-func managerCacheOptions(opts apiManagerOpts) cache.Options {
+func managerCacheOptions(opts apiManagerOpts, legacyKOInstalled bool) cache.Options {
 	// The KubernetesOperator CR is a singleton owned by the operator and always
 	// lives in the release namespace, regardless of `watchNamespace`. Pin its
 	// cache scope to the release namespace so the controller can always list/watch
@@ -502,17 +511,14 @@ func managerCacheOptions(opts apiManagerOpts) cache.Options {
 					opts.namespace: {},
 				},
 			},
-			// LEGACY-kubernetesoperator-kind: drop with the legacy CRD in 1.1.
-			// The finalizer sweeper (internal/legacy) watches the legacy KO's
-			// metadata. Pin it to the release namespace too, or the sweeper
-			// misses it under a watch namespace, and otherwise lists it
-			// cluster-wide, which the release-namespace Role does not allow.
-			legacyKubernetesOperatorMetadata(): {
-				Namespaces: map[string]cache.Config{
-					opts.namespace: {},
-				},
-			},
 		},
+	}
+	// LEGACY-kubernetesoperator-kind: drop with the legacy CRD in 1.1.
+	// Keep the sweeper in the release namespace even when watchNamespace differs.
+	if legacyKOInstalled {
+		o.ByObject[legacyKubernetesOperatorMetadata()] = cache.ByObject{
+			Namespaces: map[string]cache.Config{opts.namespace: {}},
+		}
 	}
 	if opts.ingressWatchNamespace != "" {
 		o.DefaultNamespaces = map[string]cache.Config{

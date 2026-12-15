@@ -75,6 +75,26 @@
             "description": "When true, the ngrok CRDs will be installed alongside the operator",
             "default": true
         },
+        "ngrok-crds": {
+            "type": "object",
+            "properties": {
+                "legacy": {
+                    "type": "object",
+                    "properties": {
+                        "install": {
+                            "type": "boolean",
+                            "description": "Keep legacy CRDs installed. Set false only after all operators run 1.0 and legacy ngrok finalizers have cleared.",
+                            "default": true
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "global": {
+                    "description": "Global values passed to the CRDs subchart by Helm"
+                }
+            },
+            "additionalProperties": false
+        },
         "ngrok": {
             "type": "object",
             "properties": {

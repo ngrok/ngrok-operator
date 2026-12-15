@@ -1,2 +1,6 @@
 # Default values for ngrok-crds.
 # This is a CRD-only chart with minimal configuration options.
+
+# Keep legacy CRDs until every operator is on 1.0 and has swept their finalizers.
+legacy:
+  install: true

@@ -89,9 +89,11 @@ To run multiple ngrok-operator instances in the same cluster (e.g., in different
 
 ### Custom Resource Definitions installation
 
-| Name          | Description                                                        | Value  |
-| ------------- | ------------------------------------------------------------------ | ------ |
-| `installCRDs` | When true, the ngrok CRDs will be installed alongside the operator | `true` |
+| Name                        | Description                                                                                                      | Value  |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------ |
+| `installCRDs`               | When true, the ngrok CRDs will be installed alongside the operator                                               | `true` |
+| `ngrok-crds.legacy.install` | Keep legacy CRDs installed. Set false only after all operators run 1.0 and legacy ngrok finalizers have cleared. | `true` |
+| `ngrok-crds.global`         | Global values passed to the CRDs subchart by Helm                                                                |        |
 
 ### ngrok
 

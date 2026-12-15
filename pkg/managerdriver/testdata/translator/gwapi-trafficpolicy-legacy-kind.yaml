@@ -1,7 +1,7 @@
 # HTTPRoute ExtensionRef filters that still name the removed
 # ngrok.k8s.ngrok.com NgrokTrafficPolicy are rejected, not resolved to the
-# ngrok.com/v1 TrafficPolicy of the same name. The filter is dropped, on a rule
-# and on a backendRef alike, and both routes keep serving without the policy.
+# ngrok.com/v1 TrafficPolicy of the same name. Both rule and backend filters
+# fail closed instead of forwarding traffic without the policy.
 input:
   gatewayClasses:
   - apiVersion: gateway.networking.k8s.io/v1
@@ -65,13 +65,31 @@ input:
             kind: Service
             name: test-service-2
             port: 8080
-            weight: 1
+            weight: 3
             filters:
             - type: ExtensionRef
               extensionRef:
                 group: ngrok.k8s.ngrok.com
                 kind: NgrokTrafficPolicy
                 name: response-503
+          - group: ""
+            kind: Service
+            name: test-service-1
+            port: 8080
+            weight: 1
+      - matches:
+          - path:
+              type: PathPrefix
+              value: /
+        backendRefs:
+          - name: test-service-1
+            port: 8080
+        filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: ngrok.com
+            kind: TrafficPolicy
+            name: response-503
   services:
   - apiVersion: v1
     kind: Service
@@ -128,16 +146,63 @@ expected:
       trafficPolicy:
         inline:
             on_http_request:
-              - name: Generated-Route
+              - name: Gen-Random-Number
                 expressions:
                   - "req.url.path.startsWith('/backend-filter')"
                 actions:
+                  - type: set-vars
+                    config:
+                      vars:
+                        - weighted_route_random_num: "${rand.int(0,3)}"
+              - name: Unresolved-TrafficPolicy
+                expressions:
+                  - "req.url.path.startsWith('/backend-filter')"
+                  - "int(vars.weighted_route_random_num) <= 2"
+                actions:
+                  - type: custom-response
+                    config:
+                      status_code: 500
+                      content: "The HTTPRoute traffic policy could not be resolved"
+                      headers:
+                        content-type: text/plain
+              - name: Generated-Route
+                expressions:
+                  - "req.url.path.startsWith('/backend-filter')"
+                  - "int(vars.weighted_route_random_num) >= 3 && int(vars.weighted_route_random_num) <= 3"
+                actions:
                   - type: forward-internal
                     config:
-                      url: "https://e3b0c-test-service-2-default-8080.internal"
+                      url: "https://e3b0c-test-service-1-default-8080.internal"
+              - name: Unresolved-TrafficPolicy
+                expressions:
+                  - "req.url.path.startsWith('/rule-filter')"
+                actions:
+                  - type: custom-response
+                    config:
+                      status_code: 500
+                      content: "The HTTPRoute traffic policy could not be resolved"
+                      headers:
+                        content-type: text/plain
               - name: Generated-Route
                 expressions:
                   - "req.url.path.startsWith('/rule-filter')"
+                actions:
+                  - type: forward-internal
+                    config:
+                      url: "https://e3b0c-test-service-1-default-8080.internal"
+              - name: response-503
+                expressions:
+                  - "req.url.path.startsWith('/')"
+                actions:
+                  - type: custom-response
+                    config:
+                      status_code: 503
+                      content: "Service is temporarily unavailable"
+                      headers:
+                        content-type: text/plain
+              - name: Generated-Route
+                expressions:
+                  - "req.url.path.startsWith('/')"
                 actions:
                   - type: forward-internal
                     config:
@@ -164,15 +229,3 @@ expected:
       url: "https://e3b0c-test-service-1-default-8080.internal"
       upstream:
         url: "http://test-service-1.default:8080"
-  - apiVersion: ngrok.com/v1
-    kind: AgentEndpoint
-    metadata:
-      labels:
-        ngrok.com/controller-name: test-manager-name
-        ngrok.com/controller-namespace: test-manager-namespace
-      name: e3b0c-test-service-2-default-8080
-      namespace: default
-    spec:
-      url: "https://e3b0c-test-service-2-default-8080.internal"
-      upstream:
-        url: "http://test-service-2.default:8080"

@@ -49,15 +49,20 @@ input:
             weight: 1
         filters:
         - type: ExtensionRef # Bad Group
-          group: "foo.com"
-          kind: TrafficPolicy
+          extensionRef:
+            group: "foo.com"
+            kind: TrafficPolicy
+            name: response-policy
         - type: ExtensionRef # Bad Kind
-          group: "ngrok.com"
-          kind: SomeResource
+          extensionRef:
+            group: "ngrok.com"
+            kind: SomeResource
+            name: response-policy
         - type: ExtensionRef # Missing traffic policy
-          group: ""
-          kind: "TrafficPolicy"
-          name: missing-trafficpolicy
+          extensionRef:
+            group: "ngrok.com"
+            kind: "TrafficPolicy"
+            name: missing-trafficpolicy
   services:
   - apiVersion: v1
     kind: Service
@@ -85,6 +90,16 @@ expected:
       trafficPolicy:
         inline:
             on_http_request:
+              - name: Unresolved-TrafficPolicy
+                expressions:
+                  - "req.url.path.startsWith('/test-service-1')"
+                actions:
+                  - type: custom-response
+                    config:
+                      status_code: 500
+                      content: "The HTTPRoute traffic policy could not be resolved"
+                      headers:
+                        content-type: text/plain
               - name: Generated-Route
                 expressions:
                   - "req.url.path.startsWith('/test-service-1')"

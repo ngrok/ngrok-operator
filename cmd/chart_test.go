@@ -28,6 +28,54 @@ import (
 
 var chartDir = filepath.Join("..", "helm", "ngrok-operator")
 
+func TestLegacyCRDInstallation(t *testing.T) {
+	helm, err := exec.LookPath("helm")
+	require.NoError(t, err)
+	for _, chart := range []string{"ngrok-operator", "ngrok-crds"} {
+		for _, install := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/legacy=%t", chart, install), func(t *testing.T) {
+				key := "legacy.install"
+				if chart == "ngrok-operator" {
+					key = "ngrok-crds." + key
+				}
+				args := []string{"template", "t", filepath.Join("..", "helm", chart)}
+				// Exercise defaults as well as the explicit opt-out.
+				if !install {
+					args = append(args, "--set", key+"=false")
+				}
+				out, err := exec.Command(helm, args...).CombinedOutput()
+				require.NoError(t, err, string(out))
+				var names []string
+				for _, doc := range strings.Split(string(out), "\n---") {
+					var obj struct {
+						Kind     string                `json:"kind"`
+						Metadata struct{ Name string } `json:"metadata"`
+					}
+					require.NoError(t, yaml.Unmarshal([]byte(doc), &obj))
+					if obj.Kind == "CustomResourceDefinition" {
+						names = append(names, obj.Metadata.Name)
+					}
+				}
+				for _, name := range []string{
+					"agentendpoints.ngrok.k8s.ngrok.com", "cloudendpoints.ngrok.k8s.ngrok.com",
+					"kubernetesoperators.ngrok.k8s.ngrok.com", "ngroktrafficpolicies.ngrok.k8s.ngrok.com",
+					"domains.ingress.k8s.ngrok.com", "ippolicies.ingress.k8s.ngrok.com",
+				} {
+					if install {
+						assert.Contains(t, names, name)
+					} else {
+						assert.NotContains(t, names, name)
+					}
+				}
+				for _, name := range []string{"agentendpoints", "cloudendpoints", "kubernetesoperators", "trafficpolicies", "domains", "ippolicies", "privateendpoints"} {
+					assert.Contains(t, names, name+".ngrok.com")
+				}
+				assert.Contains(t, names, "boundendpoints.bindings.k8s.ngrok.com")
+			})
+		}
+	}
+}
+
 // chartEnv is files/operator-env.yaml: each setting's variable by its path.
 func chartEnv(t *testing.T) map[string]string {
 	t.Helper()

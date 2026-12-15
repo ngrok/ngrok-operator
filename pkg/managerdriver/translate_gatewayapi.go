@@ -512,7 +512,13 @@ func (t *translator) httpRouteRulesToIR(irVHost *ir.IRVirtualHost, httpRoute *ga
 				// For each GatewayAPI filter for the route, we will inject additional config into the route's traffic policy
 				filterTrafficPolicy, err := t.gatewayAPIFilterToTrafficPolicy(filter, httpRoute.Namespace, t.store, irRoute.HTTPMatchCriteria)
 				if err != nil {
-					t.log.Error(err, "skipping filter with error")
+					t.log.Error(err, "unable to process HTTPRoute filter")
+					if filter.Type == gatewayv1.HTTPRouteFilterExtensionRef {
+						// Keep the match, but never forward without its policy or
+						// fall through to a less restrictive route.
+						irRoute.TrafficPolicies = []*trafficpolicy.TrafficPolicy{unresolvedHTTPRoutePolicy()}
+						break
+					}
 					continue
 				}
 				irRoute.TrafficPolicies = append(irRoute.TrafficPolicies, filterTrafficPolicy)
@@ -535,6 +541,16 @@ func (t *translator) httpRouteRulesToIR(irVHost *ir.IRVirtualHost, httpRoute *ga
 		}
 	}
 	return routesToAdd
+}
+
+func unresolvedHTTPRoutePolicy() *trafficpolicy.TrafficPolicy {
+	policy := trafficpolicy.NewTrafficPolicy()
+	policy.AddRuleOnHTTPRequest(trafficpolicy.Rule{
+		Name: "Unresolved-TrafficPolicy",
+		Actions: []trafficpolicy.Action{trafficpolicy.NewCustomResponseAction(500,
+			"The HTTPRoute traffic policy could not be resolved", map[string]string{"content-type": "text/plain"})},
+	})
+	return policy
 }
 
 // #region Find Gateway listeners for HTTPRoute
@@ -1140,6 +1156,12 @@ func (t *translator) httpRouteBackendToIR(httpRoute *gatewayv1.HTTPRoute, backen
 				"backendRef", backendRef,
 				"filter", filter,
 			)
+			if filter.Type == gatewayv1.HTTPRouteFilterExtensionRef {
+				// Retain this backend's weight, but reject requests selected for
+				// it rather than sending them to an unprotected upstream.
+				destination.TrafficPolicies = []*trafficpolicy.TrafficPolicy{unresolvedHTTPRoutePolicy()}
+				return destination, nil
+			}
 			continue
 		}
 		destination.TrafficPolicies = append(destination.TrafficPolicies, filterPolicy)

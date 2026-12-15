@@ -45,8 +45,13 @@ crdAccessRoles:
 ## @section Custom Resource Definitions installation
 ##
 ## @param installCRDs When true, the ngrok CRDs will be installed alongside the operator
+## @param ngrok-crds.legacy.install Keep legacy CRDs installed. Set false only after all operators run 1.0 and legacy ngrok finalizers have cleared.
+## @extra ngrok-crds.global Global values passed to the CRDs subchart by Helm
 ##
 installCRDs: true
+ngrok-crds:
+  legacy:
+    install: true
 
 ##
 ## @section ngrok

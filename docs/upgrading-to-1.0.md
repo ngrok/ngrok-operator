@@ -112,9 +112,12 @@ of resolving them to the migrated policy, and logs an error for each one.
 - A rejected Ingress path is not served.
 - A rejected Ingress default backend skips the whole Ingress.
 - A rejected `ExtensionRef` filter, on a route rule or on one of its
-  `backendRefs`, is dropped, and **the route keeps serving without that
-  policy**. If the policy enforces authentication or IP restrictions, the
-  route is open until you fix the reference.
+  `backendRefs`, produces **HTTP 500 instead of forwarding without the
+  policy**. A rule-level failure rejects every request matching that rule;
+  a backend-level failure rejects requests selected for that backend without
+  redistributing its weight. Missing policies and other unresolved
+  `ExtensionRef` filters fail closed the same way. Fix the reference to
+  restore service; the operator does not alias legacy kind/group names.
 
 Update these references while you are on 0.25, where both forms still work.
 These commands list the ones that still use the old names.
@@ -189,8 +192,8 @@ namespaces still relies on to clean up ngrok resources.
 
 ### Check that no legacy object keeps an ngrok finalizer
 
-Before upgrading to 1.1, check that this prints nothing. It prints `ERROR`
-lines if it cannot read a kind.
+Before removing legacy CRDs or upgrading to 1.1, check that this prints
+nothing. It prints `ERROR` lines if it cannot read a kind.
 
 ```bash
 for res in \
@@ -212,6 +215,31 @@ do
     | "\($res) \(.metadata.namespace)/\(.metadata.name)"'
 done
 ```
+
+### Remove legacy CRDs only after the operator upgrade completes
+
+Keep `ngrok-crds.legacy.install=true` (the default) during the upgrade from
+0.25. Wait for **every** operator and agent rollout to finish, then check the
+finalizers above. Removing the CRDs in the same upgrade can make old 0.25 pods
+delete remote resources while they still reconcile legacy objects.
+
+Afterward, perform a second Helm upgrade with your normal values and
+`--set ngrok-crds.legacy.install=false`. This deletes the six legacy CRDs and
+all objects stored under them. It leaves `ngrok.com/v1` and bindings CRDs
+installed. The api-manager can restart without the legacy CRDs.
+
+The chart refuses removal while a legacy object still carries an ngrok
+finalizer. This check uses live Kubernetes lookups; offline `helm template`
+does not run it. GitOps tools that render offline must enforce the staged
+rollout and finalizer check themselves. The check does not verify v1 twins,
+detect an old operator that could re-add finalizers, or preserve objects held
+by unrelated finalizers. Never use it as a substitute for migrating on 0.25
+and waiting for all old pods to exit.
+
+For a separately installed `ngrok-crds` chart, set `legacy.install=false` on
+that release instead. With `installCRDs=false`, delete the legacy CRDs through
+your CRD management process only after the same checks. Once you remove the
+CRDs, do not roll back to 0.25 without first restoring them.
 
 ### Manual fallback
 
