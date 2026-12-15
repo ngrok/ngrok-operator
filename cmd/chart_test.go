@@ -46,7 +46,7 @@ func TestLegacyCRDInstallation(t *testing.T) {
 				out, err := exec.Command(helm, args...).CombinedOutput()
 				require.NoError(t, err, string(out))
 				var names []string
-				for _, doc := range strings.Split(string(out), "\n---") {
+				for doc := range strings.SplitSeq(string(out), "\n---") {
 					var obj struct {
 						Kind     string                `json:"kind"`
 						Metadata struct{ Name string } `json:"metadata"`

@@ -112,7 +112,7 @@ func TestManagerWithOptionalLegacyCRD(t *testing.T) {
 	kube, err := client.New(cfg, client.Options{Scheme: scheme})
 	require.NoError(t, err)
 	for _, ns := range []string{"operator", "apps"} {
-		require.NoError(t, kube.Create(t.Context(), &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: ns}}))
+		require.NoError(t, kube.Create(t.Context(), &corev1.Namespace{Name: ns}))
 	}
 	for _, installed := range []bool{false, true} {
 		name := "without legacy CRDs"
