@@ -674,6 +674,7 @@ spec:
     storage: true
     subresources:
       status: {}
+#
 
 ---
 # Source: ngrok-operator/charts/ngrok-crds/templates/ingress.k8s.ngrok.com_ippolicies.yaml
@@ -881,6 +882,7 @@ spec:
     storage: true
     subresources:
       status: {}
+#
 
 ---
 # Source: ngrok-operator/charts/ngrok-crds/templates/ngrok.com_agentendpoints.yaml
@@ -3020,6 +3022,7 @@ spec:
     storage: true
     subresources:
       status: {}
+#
 
 ---
 # Source: ngrok-operator/charts/ngrok-crds/templates/ngrok.k8s.ngrok.com_cloudendpoints.yaml
@@ -3274,6 +3277,7 @@ spec:
     storage: true
     subresources:
       status: {}
+#
 
 ---
 # Source: ngrok-operator/charts/ngrok-crds/templates/ngrok.k8s.ngrok.com_kubernetesoperators.yaml
@@ -3560,6 +3564,7 @@ spec:
     storage: true
     subresources:
       status: {}
+#
 
 ---
 # Source: ngrok-operator/charts/ngrok-crds/templates/ngrok.k8s.ngrok.com_ngroktrafficpolicies.yaml
@@ -3713,6 +3718,7 @@ spec:
     storage: true
     subresources:
       status: {}
+#
 
 ---
 # Source: ngrok-operator/templates/agent/role.yaml
@@ -5560,6 +5566,30 @@ metadata:
   name: ngrok
 spec:
   controller: k8s.ngrok.com/ingress-controller
+
+---
+# Source: ngrok-operator/charts/ngrok-crds/templates/ingress.k8s.ngrok.com_domains.yaml
+#
+
+---
+# Source: ngrok-operator/charts/ngrok-crds/templates/ingress.k8s.ngrok.com_ippolicies.yaml
+#
+
+---
+# Source: ngrok-operator/charts/ngrok-crds/templates/ngrok.k8s.ngrok.com_agentendpoints.yaml
+#
+
+---
+# Source: ngrok-operator/charts/ngrok-crds/templates/ngrok.k8s.ngrok.com_cloudendpoints.yaml
+#
+
+---
+# Source: ngrok-operator/charts/ngrok-crds/templates/ngrok.k8s.ngrok.com_kubernetesoperators.yaml
+#
+
+---
+# Source: ngrok-operator/charts/ngrok-crds/templates/ngrok.k8s.ngrok.com_ngroktrafficpolicies.yaml
+#
 ---
 # Source: ngrok-operator/templates/cleanup-hook/rbac.yaml
 apiVersion: v1
