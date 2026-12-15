@@ -4,6 +4,8 @@ The merge queue can build five entries concurrently, but every real-account E2E 
 
 This describes the repository at `55120f3ce7332062f38e10fe8539162cadc81185` and GitHub settings and run evidence read on 2026-12-15. It documents existing behavior, not authorization to change workflows or repository settings.
 
+See the [CI optimization plan](./ci-optimization-plan.md) for proposed improvements and the isolation gates required before concurrent E2E runs.
+
 ## CI runs on PRs, synthetic merge groups, and main
 
 [ci.yaml](../../.github/workflows/ci.yaml) runs on PRs targeting main, pushes to main, and `merge_group: checks_requested`. A merge-group run checks GitHub's synthetic candidate containing the queued change(s) and their base, rather than simply reusing the PR head's checks. The queue may invalidate and rebuild candidates when earlier entries change or fail.
