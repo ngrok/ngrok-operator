@@ -65,7 +65,51 @@ These changes can be reviewed independently of remote-resource isolation:
 
 Keep controller behavior in envtest, pure branching in unit tests, and real ngrok/cluster behavior in Chainsaw. Profile uninstall scenarios before moving coverage: lifecycle hooks, CRD deletion, Retain semantics and published-chart upgrades need real clusters. Separate scenario duration from repeated build, Helm download and deployment time. Preserve independent scenario state even when reusing immutable image/dependency artifacts.
 
-## 4. Increase merge throughput in controlled steps
+## 4. Decompose uninstall at scenario boundaries
+
+Chainsaw v0.2.15 already supports test-level parallelism, and main/multi-namespace tests already use its concurrent default. The [parallelism and timing investigation](./ci.md#chainsaw-already-parallelizes-tests-but-uninstall-bypasses-that-scheduler) verifies the pinned binary and source. Uninstall's 11 separate Chainsaw invocations serialize in the Make shell loop; `--parallel N` cannot accelerate a single Test's sequential lifecycle steps. This is a separate optimization from allowing multiple PRs or workflow jobs to run concurrently.
+
+### Keep each lifecycle experiment intact
+
+Use the existing scenario Tests as the initial units of decomposition. They exercise different contracts, rather than eleven interchangeable copies:
+
+| Scenarios | Work that can run independently in isolated environments | Ordering that must remain inside each Test |
+| --- | --- | --- |
+| Delete/Retain × bundled/separate CRDs (four Tests) | Each policy/installation-mode experiment can overlap the others after account isolation. | Install, register and capture IDs; create direct CloudEndpoint/AgentEndpoint plus Ingress/Gateway/HTTPRoute resources; establish readiness/finalizers and remote presence; uninstall; assert policy results. Separate-CRD cases must verify CRDs remain before explicitly uninstalling the CRD chart and verifying deletion. Retain cases must prove remote retention before deleting remote resources. |
+| Binding Delete/Retain (two Tests) | Two independent binding lifecycles can overlap other scenarios on distinct clusters and account-scoped targets. | Create target namespace; install/register; create CloudEndpoint; wait for BoundEndpoint and Services; uninstall; assert binding/remote/CRD/registration policy; clean retained resources. A Ready CloudEndpoint alone does not replace service-propagation checks. |
+| Multi-namespace and multi-ingressclass × Delete/Retain (four Tests) | Each two-operator experiment can run independently of other scenarios. | Install shared CRDs and both operators; create and verify both sides; uninstall A; prove A drained and B remains registered with its resources/finalizers/endpoints; only then uninstall B and finally the shared CRD chart. Uninstalling A and B together destroys the isolation assertion. |
+| Legacy-finalizer upgrade (one Test) | The entire upgrade experiment can overlap other scenarios on a separate cluster/account scope. | Install published 0.25.0; create legacy objects/twins; establish finalizers and record remote IDs; upgrade; await sweep; compare IDs; delete legacy CRDs; verify remote survival/no drain; cleanup. Separate disconnected tests would lose the migration-history contract. |
+
+Within one phase, independent creates/readiness checks for CloudEndpoint, AgentEndpoint, Ingress and Gateway can potentially overlap. Native `steps`/`try` lists remain sequential in this version; splitting them into separate Tests requires independently provisioned resources and cleanup and may duplicate expensive installation. Controllers already reconcile resources asynchronously after creation, so sequential readiness assertions do not necessarily sum their full wait times. Profile first. Avoid shell-backgrounded assertions that lose Chainsaw reporting, error propagation or cleanup guarantees. Test-level concurrency across complete scenarios offers the clearer first win.
+
+Do **not** replace the loop with a whole-directory concurrent run on today's cluster. All Tests set `skipDelete: true`, reuse fixed namespaces/releases, and call startup cleanup that strips finalizers/deletes CRDs cluster-wide. Bundled uninstall and explicit CRD-chart uninstall also remove shared API types. A unique namespace alone cannot protect sibling scenarios. `spec.concurrent: false` or `--parallel 1` would retain safety but retain serialization, and neither locks separate Chainsaw processes or PR runs.
+
+### Start with two balanced scenario shards, not eleven fresh runners
+
+After ownership-safe account isolation, retain one serial lifecycle stream per disposable cluster and distribute the existing scenario Tests over two clusters. This permits test-scenario parallelism even while admitting only one merge candidate at a time. Preserve complete scenario coverage and report all shard results through the acceptance gate. Rebalance with more run data rather than hard-coding the order's first scenario as intrinsically slow.
+
+As a concrete initial partition using run 49422960495's scenario wall times:
+
+- Shard A: bindings-delete, multi-ingressclass-retain, multi-ns-delete, retain-bundled, retain-separate. Sum: 312.36 seconds.
+- Shard B: bindings-retain, delete-bundled, delete-separate, multi-ingressclass-delete, multi-ns-retain, upgrade. Sum: 327.60 seconds.
+
+The observed serial sum was 639.96 seconds. With unchanged scenario costs and no added contention, those balanced shards have a modeled scenario-stage critical path of 327.60 seconds, about 5m12s shorter. **This is not a predicted job duration.** Both shards will pay cold build/load and cluster/bootstrap costs; the current serial run amortizes some of them. Artifact transfer, account throttling and changed cleanup add more uncertainty. The second sample varied substantially (914.92 seconds serial), so collect repeated cold/warm results before committing to this partition or claiming a speedup.
+
+Two runners are the simplest execution-isolation boundary. Multiple kind clusters on one larger runner are another option, but require explicit per-worker kubeconfig/context, `KIND_CLUSTER_NAME`, image-loading target, scratch files (the current `/tmp/ko-id-*` and upgrade ID files are fixed), and build outputs. Shared Docker tags/build directories must become immutable/read-only inputs rather than simultaneous writers. Named-cluster support in Chainsaw helps route Kubernetes operations and scripts; it does not fix Make's default kind target, filesystem races, broad account cleanup or binding selection. Do not equate multi-cluster support with automatic isolation.
+
+For a native single-process alternative, provision an isolated cluster per concurrent scenario and assign Tests to named clusters, then run directory discovery with bounded `--parallel`. This requires more adaptation/provisioning than two serial shard workers and brings no intrinsic time advantage over equally sized workers. Parameterized `spec.scenarios` can reduce fixture duplication but still need distinct lifecycle environments; they are not a shortcut around CRD teardown. Never use the default concurrent directory run against a finite cluster pool without explicit ownership/admission control.
+
+### Remove repeated setup before multiplying it
+
+The two profiled runs spent about 105 and 302 seconds outside reported Test bodies, plus job-level setup. Every recursive `make e2e-uninstall` depends on `_helm_setup`; every scenario builds/loads the image. First prepare verified chart dependencies, the candidate native image and Gateway API manifests once per worker/candidate, then let each scenario install and destroy its own operators/CRDs as the test requires. Share immutable inputs, not installed state under test. A scenario that verifies bundled CRD ownership must still install that chart's CRDs, and the legacy upgrade must still install the published version before the candidate.
+
+Keep the binding discovery wait but improve its observation: match the current run's exact endpoint/BoundEndpoint instead of any item, and use condition-based waits with deadlines and useful diagnostics. Evaluate shorter test-only polling only after measuring backend propagation and confirming that it preserves production behavior coverage. Do not lower production polling intervals or shorten deletion grace periods just to make tests green.
+
+Main and multi-namespace suites are poor first sharding targets: their slowest Tests in the profiled run took 6.52 and 10.89 seconds while the jobs took minutes. Preserve their existing concurrent directory runs and focus on setup savings. Further splitting the main internal-domain Test would at best remove seconds and could lose the paired internal/public-domain assertion; its two explicit three-second waits are a candidate for condition-based assertions, not evidence that another runner is needed.
+
+Before rollout, enable test/step/operation reports and collect repeated per-scenario cold/warm timings. Validate each shard standalone and both together, then inject failure/cancellation during A's uninstall while sibling scenarios remain live. Prove B remains registered before its cleanup in multi-operator Tests; prove Retain survival before deletion; prove no cluster/account/filesystem cross-mutation and no leaked owned resources. Compare complete scenario counts/results, cost, resource peaks and critical-path time. Roll back to one serial worker if isolation or flake criteria fail, retaining ownership-safe cleanup.
+
+## 5. Increase merge throughput in controlled steps
 
 Choose the rollout according to proven isolation, not the current setting of five build slots:
 
@@ -78,7 +122,7 @@ Choose the rollout according to proven isolation, not the current setting of fiv
 | Replace duplicate full main E2E with a smaller smoke check and scheduled full validation | Recovers account capacity currently spent repeating queue validation. | Loses a second full post-merge signal. First verify the merged SHA matches the validated candidate, including squash behavior, and handle bypass/direct pushes. If that cannot be guaranteed, keep full validation for unmatched commits. Never skip based only on branch name. |
 | Tune batching and speculative build count | Can amortize work across compatible PRs and reduce redundant invalidated builds. | Maximum merge size is not a promise of one build per batch. Larger groups delay feedback and amplify rebuilds after failures. Keep ALLGREEN initially; trial small batches and compare actual group composition and invalidation rates. |
 
-After isolation, begin with two concurrent full validations and the current serial suite layout. Measure account usage, flakes, resource leaks, queue p95 and cost over comparable workloads. Then trial parallel suites or uninstall sharding, one variable at a time. Increase the five-entry build setting only if it helps rather than creating speculative work that outstrips account capacity.
+After isolation, measure the two-shard uninstall trial within a single admitted candidate first, then separately trial two concurrent full candidate validations. Keep the product of candidate count, suite count and shard count within measured runner/account capacity; do not multiply all three at once. Measure account usage, flakes, resource leaks, queue p95 and cost over comparable workloads. Increase the five-entry build setting only if it helps rather than creating speculative work that outstrips account capacity.
 
 Define a stable required acceptance check for PR and merge-group events if the administrator's required-check audit supports it. It must wait for every selected job, require success for selected tests, accept only intentional path-based skips, and fail on failure, cancellation, missing output or unexpected skips. `always()` by itself must not turn a failed dependency into a green gate. Test docs-only and mixed groups and ensure external required contexts exist on merge-group SHAs before changing protection. Keep old checks required until the new gate reports correctly, then make the settings transition with an administrator.
 

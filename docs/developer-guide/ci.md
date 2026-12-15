@@ -93,6 +93,54 @@ Make exports the suffix to the main, multi-namespace and uninstall invocations; 
 
 Sources: [main tests](../../tests/chainsaw), [multi-namespace tests](../../tests/chainsaw-multi-ns), [uninstall fixtures](../../tests/chainsaw-uninstall/_fixtures), and [deploy targets](../../tools/make/deploy.mk). A disabled custom TLS-domain case explicitly mentions reservation conflicts, so it does not provide active isolation coverage.
 
+## Chainsaw already parallelizes tests, but uninstall bypasses that scheduler
+
+The locked `nixpkgs` revision `5adc50831c259f87faeb09ddf930d43597197473` supplies **Chainsaw v0.2.15** through `flake.nix`. Both `nix eval` of that package and the installed `chainsaw version` report 0.2.15; run 49422960495 also logs v0.2.15. This investigation checked the matching upstream tag, not the latest website schema referenced in test comments.
+
+In that version:
+
+- `chainsaw test <directory> --parallel N` limits concurrent **Tests**, not steps within a Test. The equivalent v1alpha2 configuration is `spec.execution.parallel`. When omitted, the setting is automatic through Go's testing runner, not forced to one.
+- Tests default to concurrent execution. `Test.spec.concurrent: false` opts a Test out; the runner calls `t.Parallel()` for omitted/true values. Parameterized `spec.scenarios` also use the test runner, but do not create isolated clusters.
+- A Test's `spec.steps`, and the operations in each step's `try`, execute sequentially. There is no step/operation parallel block in this API. Splitting independent work into separate Tests exposes it to the scheduler; merely splitting one step into more steps does not.
+- `--pause-on-failure` forces parallelism to one. Reports support JSON and JUnit at test, step and operation granularity.
+- Named clusters are supported through `--cluster` and Test/step `cluster` selection. The runner passes the selected cluster's temporary kubeconfig to scripts, but does not provision clusters or scope Docker builds, kind image loading, filesystem paths, or ngrok account operations.
+
+Versioned sources: [test runner](https://github.com/kyverno/chainsaw/blob/v0.2.15/pkg/runner/runner.go), [execution flags](https://github.com/kyverno/chainsaw/blob/v0.2.15/pkg/runner/flags/flags.go), [test API](https://github.com/kyverno/chainsaw/blob/v0.2.15/pkg/apis/v1alpha1/test.go), [operation API](https://github.com/kyverno/chainsaw/blob/v0.2.15/pkg/apis/v1alpha1/operation.go), [command flags](https://github.com/kyverno/chainsaw/blob/v0.2.15/pkg/commands/test/command.go), and [script kubeconfig handling](https://github.com/kyverno/chainsaw/blob/v0.2.15/pkg/engine/operations/script/operation.go).
+
+A local, cluster-free probe with the pinned binary ran two Tests, each with a one-second script and a subsequent step. Default execution and `--parallel 2` overlapped the two scripts; `--parallel 1` serialized them. Every second step started after its own first script finished. This verifies scheduler behavior only, not isolation of this repository's real-account fixtures.
+
+The main suite discovers seven Tests and the multi-namespace suite four, with no `concurrent: false` overrides. Their Make targets invoke the whole directory once, so they already receive default test-level concurrency. The private-endpoint target explicitly sets `--parallel 4`. In run 49422960495, main's slowest Test was `internal-domains` at 6.52 seconds, and multi-namespace's was sanity checks at 10.89 seconds. More test concurrency is unlikely to remove minutes from those jobs; build/deploy/setup dominates. Default concurrency is not proof that all fixtures are isolated, especially across different runs.
+
+Uninstall is different: [test.mk](../../tools/make/test.mk) loops over **11 scenario directories**, invoking a new `make e2e-uninstall` and a new Chainsaw process for each. Each directory contains one multi-step Test. The shell loop waits for each invocation and stops on its first failure. Adding `--parallel` to that single-Test invocation cannot parallelize its steps. Invoking the entire uninstall directory at once would expose all 11 Tests to default concurrency, but would be unsafe on the shared cluster/account.
+
+### Uninstall spends time on repeated setup as well as teardown
+
+Two successful runs provide per-scenario evidence. Each cell below is **scenario wall seconds / reported Test seconds**. Wall time runs from the shell's `Running scenario` marker to that scenario's `PASS` line and includes recursive Make/Helm dependency setup, Chainsaw startup, suite namespace handling and the Test. The reported Test time excludes some surrounding work; the short root `PASS: chainsaw (...)` line is not the total duration of parallel child tests.
+
+| Scenario | [49422960495](https://github.com/ngrok/ngrok-operator/actions/runs/49422960495) | [48863170448](https://github.com/ngrok/ngrok-operator/actions/runs/48863170448) |
+| --- | --- | --- |
+| bindings-delete-policy | 122.54 / 111.11 | 162.67 / 147.32 |
+| bindings-retain-policy | 60.16 / 50.81 | 68.94 / 57.63 |
+| delete-policy-bundled-crds | 38.66 / 29.35 | 81.68 / 33.17 |
+| delete-policy-separate-crds | 37.40 / 28.11 | 75.69 / 32.95 |
+| multi-ingressclass-delete-policy | 52.86 / 43.39 | 65.43 / 48.16 |
+| multi-ingressclass-retain-policy | 55.58 / 46.15 | 62.47 / 49.70 |
+| multi-ns-delete-policy | 55.54 / 46.05 | 156.90 / 52.17 |
+| multi-ns-retain-policy | 57.68 / 47.84 | 65.05 / 50.39 |
+| retain-policy-bundled-crds | 38.84 / 29.56 | 43.09 / 31.58 |
+| retain-policy-separate-crds | 39.86 / 30.56 | 44.08 / 32.88 |
+| upgrade-legacy-finalizers | 80.84 / 71.64 | 88.92 / 77.44 |
+
+Summing the displayed values gives 639.96/534.57 seconds and 914.92/613.39 seconds. Thus about 105 and 302 seconds, respectively, lie outside the reported Test bodies. Whole uninstall jobs took 759 and 1003 seconds, also including job-level Nix/kind setup and final steps. These two samples show variation, not a stable latency distribution.
+
+The inner timestamped `TRY BEGIN/END` records localize further work, at one-second resolution:
+
+- The first binding scenario's build/load/Helm-deploy block took about 70 and 102 seconds; later deploy blocks were often 11–16 seconds. Every scenario calls `make docker-build kind-load-image`. The first block includes initial compilation/image work; these measurements do not attribute all of it to Helm or assume every rebuild is cold.
+- Binding-poller waits took about 25 seconds in both binding scenarios in the first sample and 30/31 seconds in the second. Their scripts poll every five seconds; the API manager's poller is configured at ten seconds in `cmd/api-manager.go`. Backend discovery/propagation also contributes, so these times do not prove a fixed sleep can simply be removed.
+- In the first sample the binding Delete uninstall itself took about 11 seconds, far less than its 70-second deployment. The upgrade Test spent about 14 seconds installing 0.25.0, 13 upgrading, 16 waiting for legacy finalizer sweeping, 12 in its post-CRD-deletion verification (including an explicit ten-second observation), and 9 in cleanup. Preserve the observation's regression-detection purpose.
+
+These boundaries come from downloaded run logs (`gh run view <run> --job <job> --log`), not timeout declarations. The [optimization plan](./ci-optimization-plan.md#4-decompose-uninstall-at-scenario-boundaries) separates safe scenario-level sharding from lifecycle steps that must remain ordered.
+
 ## Cleanup is best effort and can leave remote resources
 
 The composite action runs `make e2e-clean` under `always()` after real E2E. It deletes the test namespace, bound endpoints, services and operator registration before Helm uninstall. The recipe is sequential without ignoring errors, so an early failure can prevent later cleanup. The multi-namespace job uses `always()` and ignores registration-deletion/Helm-uninstall errors. The uninstall job's final cleanup force-removes releases and namespaces but is not a complete account inventory cleanup.
