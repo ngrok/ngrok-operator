@@ -9,7 +9,7 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'codecov/codecov-action@v7.1.1'
         - 'determinatesystems/magic-nix-cache-action@v15'
-        - 'nixbuild/nix-quick-install-action@v35'
+        - 'nixbuild/nix-quick-install-action@v36'
     '.github/workflows/ci.yaml':
         - 'actions/checkout@v7.0.1'
         - 'determinatesystems/magic-nix-cache-action@v15'
@@ -17,11 +17,11 @@ workflows:
         - 'docker/setup-buildx-action@v4.4.1'
         - 'docker/setup-qemu-action@v4.4.0'
         - 'dorny/paths-filter@v4.0.3'
-        - 'nixbuild/nix-quick-install-action@v35'
+        - 'nixbuild/nix-quick-install-action@v36'
     '.github/workflows/copilot-setup-steps.yml':
         - 'actions/checkout@v7.0.1'
         - 'determinatesystems/magic-nix-cache-action@v15'
-        - 'nixbuild/nix-quick-install-action@v35'
+        - 'nixbuild/nix-quick-install-action@v36'
     '.github/workflows/docker-branch.yaml':
         - 'actions/checkout@v7.0.1'
         - 'determinatesystems/magic-nix-cache-action@v15'
@@ -29,7 +29,7 @@ workflows:
         - 'docker/login-action@v4.8.0'
         - 'docker/setup-buildx-action@v4.4.1'
         - 'docker/setup-qemu-action@v4.4.0'
-        - 'nixbuild/nix-quick-install-action@v35'
+        - 'nixbuild/nix-quick-install-action@v36'
     '.github/workflows/docker.yaml':
         - 'actions/checkout@v7.0.1'
         - 'actions/github-script@v9.0.0'
@@ -39,7 +39,7 @@ workflows:
         - 'docker/setup-buildx-action@v4.4.1'
         - 'docker/setup-qemu-action@v4.4.0'
         - 'dorny/paths-filter@v4.0.3'
-        - 'nixbuild/nix-quick-install-action@v35'
+        - 'nixbuild/nix-quick-install-action@v36'
     '.github/workflows/generate-chart-readme.yaml':
         - 'actions/checkout@v7.0.1'
         - 'stefanzweifel/git-auto-commit-action@v7.2.1'
@@ -48,7 +48,7 @@ workflows:
         - 'determinatesystems/magic-nix-cache-action@v15'
         - 'dorny/paths-filter@v4.0.3'
         - 'helm/chart-releaser-action@v1.9.0'
-        - 'nixbuild/nix-quick-install-action@v35'
+        - 'nixbuild/nix-quick-install-action@v36'
     '.github/workflows/install-relased-helm.yaml':
         - 'actions/checkout@v7.0.1'
         - 'azure/setup-helm@v5.1.0'
@@ -140,9 +140,9 @@ dependencies:
         commit: 'sha1-5a5aa831de6a43db9ec5e9376219cd2a3ace7bf3'
         owner_id: 10625446
         repo_id: 1082150829
-    'nixbuild/nix-quick-install-action@v35':
-        ref: 'v35'
-        commit: 'sha1-9f63be77f412a248c9d9a65a4c82cf066cdf8f0c'
+    'nixbuild/nix-quick-install-action@v36':
+        ref: 'v36'
+        commit: 'sha1-e0ea8f6061c766e5c1d927cea8be769a1c5108a9'
         owner_id: 60610456
         repo_id: 296639338
     'stefanzweifel/git-auto-commit-action@v7.2.1':
