@@ -1,4 +1,4 @@
-# Request mirror filters are not currently supported and should be ignored
+# TCP policies cannot be scoped to HTTPRoute matches and must fail closed.
 input:
   gatewayClasses:
   - apiVersion: gateway.networking.k8s.io/v1
@@ -49,9 +49,10 @@ input:
             weight: 1
         filters:
         - type: ExtensionRef
-          group: "k8s.ngrok.com"
-          kind: TrafficPolicy
-          name: tcp-tp
+          extensionRef:
+            group: "ngrok.com"
+            kind: TrafficPolicy
+            name: tcp-tp
   services:
   - apiVersion: v1
     kind: Service
