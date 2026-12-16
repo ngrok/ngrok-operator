@@ -101,9 +101,8 @@ func (d *Driver) applyDomains(ctx context.Context, c client.Client, desiredDomai
 				// create and patch: CreateOrPatch's Get overwrites anything set on
 				// the object beforehand, so an ObjectMeta initializer would only
 				// survive on create and existing Domains would never get their
-				// label pairs backfilled. Keeps this path consistent with
+				// labels backfilled. Keeps this path consistent with
 				// internal/domain/manager.go::ensureControllerLabels.
-				// LEGACY-PREFIX-MIGRATION: EnsureLabels dual-writes the legacy pair.
 				d.controllerLabels.EnsureLabels(domain)
 				return nil
 			})
