@@ -277,7 +277,7 @@ k8sop_absent() {
     log_info "Checking if KubernetesOperator '$id' is absent (max ${MAX_RETRIES} retries)..."
 
     for i in $(seq 1 "$MAX_RETRIES"); do
-        STATUS_CODE=$(api_status "/kubernetes_operators/$id") || true
+        STATUS_CODE=$(api_status "/kubernetes_operators/$id") || STATUS_CODE=000
         case "$STATUS_CODE" in
             404)
                 log_success "KubernetesOperator '$id' is absent (got 404)"

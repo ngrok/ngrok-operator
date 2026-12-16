@@ -209,6 +209,18 @@ func TestOperatorAbsenceRequires404(t *testing.T) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("429 then 404 was not absence: %v: %s", err, out)
 	}
+	// A 404 whose transfer then fails is not a confirmed absence.
+	truncated := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", "100")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = fmt.Fprint(w, `{"error_code"`)
+	}))
+	defer truncated.Close()
+	cmd = exec.Command("../tests/chainsaw-uninstall/_fixtures/ngrok-api-helper.sh", "k8sop", "absent", "k8sop_test")
+	cmd.Env = append(os.Environ(), "NGROK_ACCESS_TOKEN=test", "NGROK_API_URL="+truncated.URL, "MAX_RETRIES=2", "RETRY_DELAY=0")
+	if err := cmd.Run(); err == nil {
+		t.Fatal("a truncated 404 counted as absence")
+	}
 }
 
 // Sweep deletes by identity across every resource kind E2E creates. A wrong
