@@ -353,3 +353,29 @@ finalizer: 1.0 neither updates nor deletes its ngrok IP policy. Nothing to do
 if you migrated on 0.25 (see [Upgrading to 0.25](upgrading-to-0.25.md)). A v1
 IPPolicy first created on 1.0 gets a new IP policy ID, so update any
 `restrict-ips` traffic policy that names the old `ipp_...` ID.
+
+## The uninstall hook uses a new kubectl image
+
+The pre-delete hook that drains the operator on `helm uninstall` no longer
+runs `bitnami/kubectl:latest`. It runs `alpine/k8s` 1.36.5, pinned by digest
+with the new `components.cleanupHook.image.digest` value. The digest takes
+precedence over `tag`. The hook pod also runs as UID 1001 with no
+capabilities.
+
+Nothing to do if your cluster pulls from Docker Hub. If you mirror images,
+mirror `alpine/k8s` at the digest in the chart's `values.yaml` before
+upgrading. A mirror of `bitnami/kubectl` won't work, because setting only
+`components.cleanupHook.image.repository` or `tag` still pulls by the
+default digest. To pull your own image by tag, also set the digest to empty:
+
+```yaml
+components:
+  cleanupHook:
+    image:
+      repository: registry.example.com/alpine/k8s
+      tag: 1.36.5
+      digest: ""
+```
+
+Otherwise the hook can't pull its image, and `helm uninstall` fails before
+it drains the operator.
