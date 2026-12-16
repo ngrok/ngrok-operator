@@ -189,6 +189,25 @@ var _ = BeforeSuite(func() {
 	}, 30*time.Second, 100*time.Millisecond).Should(BeTrue())
 })
 
+var _ = AfterEach(func(ctx SpecContext) {
+	// Envtest has no namespace controller: deleting a namespace does not
+	// delete its contents. Remove endpoints explicitly so retries from an
+	// earlier spec cannot write to the shared driver after the next Reset.
+	endpoints := &ngrokv1.AgentEndpointList{}
+	Expect(k8sClient.List(ctx, endpoints)).To(Succeed())
+	for i := range endpoints.Items {
+		Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, &endpoints.Items[i]))).To(Succeed())
+	}
+	Eventually(func(g Gomega) {
+		endpoints := &ngrokv1.AgentEndpointList{}
+		g.Expect(k8sClient.List(ctx, endpoints)).To(Succeed())
+		g.Expect(endpoints.Items).To(BeEmpty())
+		// Also drain the cache used by the running all-namespace controller.
+		g.Expect(envMgr.GetClient().List(ctx, endpoints)).To(Succeed())
+		g.Expect(endpoints.Items).To(BeEmpty())
+	}, 15*time.Second, 100*time.Millisecond).Should(Succeed())
+})
+
 var _ = AfterSuite(func() {
 	By("stopping namespace filter test manager")
 	if nsMgrCancel != nil {

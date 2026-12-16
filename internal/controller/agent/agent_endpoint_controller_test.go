@@ -1139,9 +1139,9 @@ var _ = Describe("AgentEndpoint Controller", func() {
 			}, timeout, interval).Should(Succeed())
 
 			By("Verifying the controller called the mock driver")
-			Eventually(func() int {
-				return len(envMockDriver.CreateCalls)
-			}, 5*time.Second, interval).Should(Equal(1))
+			Eventually(func() []agent.CreateCall {
+				return envMockDriver.CreateCalls
+			}, 5*time.Second, interval).Should(HaveLen(1))
 
 			createCall := envMockDriver.CreateCalls[0]
 			Expect(createCall.Name).To(Equal(namespace + "/tcp-runtime-auto"))
