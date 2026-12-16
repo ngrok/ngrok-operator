@@ -361,9 +361,17 @@ runs `bitnami/kubectl:latest`, which Bitnami no longer updates. It runs
 `alpine/kubectl:latest`. The hook pod also runs as UID 1001 with no
 capabilities.
 
-Nothing to do if your cluster pulls from Docker Hub. If you mirror images,
-mirror `alpine/kubectl` and point the hook at it. Otherwise the hook can't
-pull its image, and `helm uninstall` fails before it drains the operator.
+Nothing to do if you never set `components.cleanupHook.image` and your
+cluster pulls from Docker Hub. Otherwise, before upgrading:
+
+- If you mirror images, mirror `alpine/kubectl` and point
+  `components.cleanupHook.image.repository` at it.
+- If you set `components.cleanupHook.image.tag` to a Bitnami tag, such as
+  `1.33.4-debian-12-r0`, remove it or use a tag that `alpine/kubectl`
+  publishes, such as `1.37.4`.
+
+If the hook can't pull its image, `helm uninstall` fails before it drains the
+operator.
 
 To pin the image, set `components.cleanupHook.image.digest`, which takes
 precedence over `tag`:
