@@ -357,25 +357,21 @@ IPPolicy first created on 1.0 gets a new IP policy ID, so update any
 ## The uninstall hook uses a new kubectl image
 
 The pre-delete hook that drains the operator on `helm uninstall` no longer
-runs `bitnami/kubectl:latest`. It runs `alpine/k8s` 1.36.5, pinned by digest
-with the new `components.cleanupHook.image.digest` value. The digest takes
-precedence over `tag`. The hook pod also runs as UID 1001 with no
+runs `bitnami/kubectl:latest`, which Bitnami no longer updates. It runs
+`alpine/kubectl:latest`. The hook pod also runs as UID 1001 with no
 capabilities.
 
 Nothing to do if your cluster pulls from Docker Hub. If you mirror images,
-mirror `alpine/k8s` at the digest in the chart's `values.yaml` before
-upgrading. A mirror of `bitnami/kubectl` won't work, because setting only
-`components.cleanupHook.image.repository` or `tag` still pulls by the
-default digest. To pull your own image by tag, also set the digest to empty:
+mirror `alpine/kubectl` and point the hook at it. Otherwise the hook can't
+pull its image, and `helm uninstall` fails before it drains the operator.
+
+To pin the image, set `components.cleanupHook.image.digest`, which takes
+precedence over `tag`:
 
 ```yaml
 components:
   cleanupHook:
     image:
-      repository: registry.example.com/alpine/k8s
-      tag: 1.36.5
-      digest: ""
+      repository: registry.example.com/alpine/kubectl
+      digest: sha256:<digest>
 ```
-
-Otherwise the hook can't pull its image, and `helm uninstall` fails before
-it drains the operator.

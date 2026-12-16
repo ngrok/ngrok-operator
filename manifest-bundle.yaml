@@ -5527,7 +5527,7 @@ spec:
         runAsGroup: 1001
       containers:
         - name: cleanup
-          image: "alpine/k8s@sha256:094adf64cdc4827377cdbe7ea5747472ce115f9fbc64a4e35970ec66777f9a00"
+          image: "alpine/kubectl:latest"
           imagePullPolicy: IfNotPresent
           # The image runs as root by default. kubectl needs a writable HOME for its cache.
           env:
