@@ -12,11 +12,6 @@ generate-mocks:
 manifests: ## Generate WebhookConfiguration and CustomResourceDefinition objects.
 	controller-gen crd webhook paths="$(CONTROLLER_GEN_PATHS)" \
 		output:crd:artifacts:config=$(CRD_TEMPLATES_DIR)
-	@# YAML comments keep the raw CRDs readable by envtest and kubectl as well as Helm.
-	@for file in $(CRD_TEMPLATES_DIR)/ngrok.k8s.ngrok.com_*.yaml $(CRD_TEMPLATES_DIR)/ingress.k8s.ngrok.com_*.yaml; do \
-		{ printf '%s\n' '#{{ if .Values.legacy.install }}'; cat "$$file"; printf '%s\n' '#{{ end }}'; } > "$$file.tmp"; \
-		mv "$$file.tmp" "$$file"; \
-	done
 
 
 .PHONY: manifest-bundle

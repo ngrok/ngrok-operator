@@ -248,13 +248,10 @@ between kinds must be listed under [Exceptions](#exceptions).
   AgentEndpoint is the exception: its tunnel lives in the agent process, so
   an unmigrated legacy AgentEndpoint goes offline when 1.0 starts. The guide
   says that instead.
-- **Opt-in legacy CRD removal.** The `ngrok-crds` subchart gets a value,
-  set from the operator chart as `ngrok-crds.legacy.install` (default
-  `true`). Once 1.0 is running and no legacy object carries an ngrok
-  finalizer, users can set it to `false` and upgrade. Helm then deletes the
-  legacy CRDs and they stay deleted. A manual `kubectl delete crd` is not
-  durable for Helm-managed CRDs, so the guide points chart users at the value.
-  `installCRDs=false` users delete the CRDs directly.
+- **Legacy CRDs remain installed until 1.1.** Users may delete them manually
+  once every operator runs 1.0 and no legacy object carries an ngrok
+  finalizer, but Helm upgrades or GitOps reconciliation may restore them.
+  The chart does not provide an early-removal option.
 
 ### Idea, not committed: unmigrated-object guard
 
@@ -264,8 +261,8 @@ instead of losing the ID. Documenting it is the current plan.
 
 ## R3 (1.1)
 
-- Delete the legacy CRD templates, the legacy Go types, the `legacy.install`
-  value, the finalizer sweeper, and the legacy RBAC.
+- Delete the legacy CRD templates, the legacy Go types, the finalizer
+  sweeper, and the legacy RBAC.
 - Any legacy object still stored is removed with its CRD. Because R2 stripped
   the finalizers, deletion completes and no ngrok API call is made.
 - The chart refuses upgrades from versions older than 1.0 (see
@@ -288,7 +285,7 @@ KubernetesOperator, CloudEndpoint and AgentEndpoint resolve to v1.
 - Docs, examples, hooks and support runbooks use fully qualified names
   (`domains.ngrok.com`, `ippolicies.ngrok.com`) from R1 until R3.
 - In 1.0 the legacy list is inert but still shown by `kubectl get domains`.
-  The opt-in CRD removal fixes this early for users who care.
+  It disappears when 1.1 removes the legacy CRDs.
 - Older releases are affected too: the 0.24.2 cleanup hook runs
   `kubectl delete kubernetesoperator <release>` with the bare name, which
   resolves to `ngrok.com` once the v1 CRD exists. See

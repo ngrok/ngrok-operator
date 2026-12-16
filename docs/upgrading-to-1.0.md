@@ -216,30 +216,17 @@ do
 done
 ```
 
-### Remove legacy CRDs only after the operator upgrade completes
+### Keep legacy CRDs until 1.1
 
-Keep `ngrok-crds.legacy.install=true` (the default) during the upgrade from
-0.25. Wait for **every** operator and agent rollout to finish, then check the
-finalizers above. Removing the CRDs in the same upgrade can make old 0.25 pods
-delete remote resources while they still reconcile legacy objects.
+The 1.0 chart keeps the legacy CRDs installed; 1.1 removes them. There is no
+chart option to remove them early. Helm upgrades or GitOps reconciliation
+may restore any legacy CRDs you delete manually while using the 1.0 chart.
 
-Afterward, perform a second Helm upgrade with your normal values and
-`--set ngrok-crds.legacy.install=false`. This deletes the six legacy CRDs and
-all objects stored under them. It leaves `ngrok.com/v1` and bindings CRDs
-installed. The api-manager can restart without the legacy CRDs.
-
-The chart refuses removal while a legacy object still carries an ngrok
-finalizer. This check uses live Kubernetes lookups; offline `helm template`
-does not run it. GitOps tools that render offline must enforce the staged
-rollout and finalizer check themselves. The check does not verify v1 twins,
-detect an old operator that could re-add finalizers, or preserve objects held
-by unrelated finalizers. Never use it as a substitute for migrating on 0.25
-and waiting for all old pods to exit.
-
-For a separately installed `ngrok-crds` chart, set `legacy.install=false` on
-that release instead. With `installCRDs=false`, delete the legacy CRDs through
-your CRD management process only after the same checks. Once you remove the
-CRDs, do not roll back to 0.25 without first restoring them.
+If you choose to delete them manually, first wait for **every** operator and
+agent rollout to finish and check the finalizers above. Deleting a CRD also
+deletes every object stored under it. Removing CRDs while 0.25 pods still
+reconcile legacy objects can delete remote resources. Do not roll back to
+0.25 after removal without first restoring the CRDs.
 
 ### Manual fallback
 
