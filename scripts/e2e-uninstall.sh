@@ -22,6 +22,8 @@ done
 
 export KIND_CLUSTER_NAME="e2e-$E2E_RUN_ID"
 cleanup() {
+    # A delete during creation would leave the nodes created after it.
+    [[ -z "${kind_pid:-}" ]] || wait "$kind_pid" 2>/dev/null || true
     # Delete the cluster first, so no operator recreates what the sweep deletes.
     kind delete cluster --name "$KIND_CLUSTER_NAME" || true
     "$suite/_fixtures/ngrok-api-helper.sh" sweep
