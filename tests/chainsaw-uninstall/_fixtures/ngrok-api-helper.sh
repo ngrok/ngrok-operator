@@ -77,12 +77,12 @@ fetch_resources() {
         response=$(curl --connect-timeout 10 --max-time 30 -s -w '\n%{http_code}' \
             -H "Authorization: Bearer ${NGROK_ACCESS_TOKEN}" \
             -H "Ngrok-Version: 2" \
-            "$url") || true
+            "$url") || { log_error "listing $path: transfer failed"; return 2; }
         status=${response##*$'\n'}
         page=${response%$'\n'*}
         case "$status" in
             200) ;;
-            000|429|5??) log_error "listing $path: HTTP $status"; return 2 ;;
+            429|5??) log_error "listing $path: HTTP $status"; return 2 ;;
             *) log_error "listing $path: HTTP $status"; return 3 ;;
         esac
         jq -e --arg key "$collection" '.[$key] | type == "array"' <<<"$page" >/dev/null || return 3
@@ -165,7 +165,7 @@ endpoint_absent() {
         fi
         if [ "$i" -lt "$MAX_RETRIES" ]; then
             delay=$(get_backoff_delay "$i")
-            log_info "Attempt $i/$MAX_RETRIES: still exists, retrying in ${delay}s..."
+            log_info "Attempt $i/$MAX_RETRIES: not confirmed absent, retrying in ${delay}s..."
             sleep "$delay"
         fi
     done
@@ -292,7 +292,7 @@ k8sop_absent() {
 
         if [ "$i" -lt "$MAX_RETRIES" ]; then
             delay=$(get_backoff_delay "$i")
-            log_info "Attempt $i/$MAX_RETRIES: still exists, retrying in ${delay}s..."
+            log_info "Attempt $i/$MAX_RETRIES: not confirmed absent, retrying in ${delay}s..."
             sleep "$delay"
         fi
     done

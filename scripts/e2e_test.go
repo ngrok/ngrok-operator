@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -161,8 +162,12 @@ func TestEndpointOwnership(t *testing.T) {
 		mu.Lock()
 		listStatus, failNext, lists = http.StatusForbidden, 0, 0
 		mu.Unlock()
-		if err := invoke(identity, "endpoint", command, pattern); err == nil || lists != 1 {
-			t.Fatalf("endpoint %s on HTTP 403: err=%v after %d lookups, want failure after 1", command, err, lists)
+		err := invoke(identity, "endpoint", command, pattern)
+		mu.Lock()
+		lookups := lists
+		mu.Unlock()
+		if err == nil || lookups != 1 {
+			t.Fatalf("endpoint %s on HTTP 403: err=%v after %d lookups, want failure after 1", command, err, lookups)
 		}
 	}
 	retries = "1"
@@ -194,10 +199,9 @@ func TestOperatorAbsenceRequires404(t *testing.T) {
 		})
 	}
 	// A transient error followed by 404 is absence; a lookup error alone never is.
-	var calls int
+	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		calls++
-		w.WriteHeader(map[bool]int{true: http.StatusTooManyRequests, false: http.StatusNotFound}[calls == 1])
+		w.WriteHeader(map[bool]int{true: http.StatusTooManyRequests, false: http.StatusNotFound}[calls.Add(1) == 1])
 	}))
 	defer server.Close()
 	cmd := exec.Command("../tests/chainsaw-uninstall/_fixtures/ngrok-api-helper.sh", "k8sop", "absent", "k8sop_test")
