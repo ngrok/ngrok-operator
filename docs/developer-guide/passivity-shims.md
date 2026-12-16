@@ -349,8 +349,11 @@ and the precise code touched at each step.
 - **R2 (0.25, #872):** `AddFinalizer` switches to adding `FinalizerName` and
   removing `LegacyFinalizerName`. `HasFinalizer` and `RemoveFinalizer`
   unchanged (still bridge both).
-- **R3 cleanup (0.26):** delete `LegacyFinalizerName`, the legacy branches
-  in `HasFinalizer`, and the legacy `RemoveFinalizer` call.
+- **R3 cleanup (1.0, K8SOP-395, done):** deleted `LegacyFinalizerName`, the
+  legacy branches in `HasFinalizer` and `AddFinalizer`, and the legacy
+  `RemoveFinalizer` call. The v1alpha1 finalizer sweeper
+  (`internal/legacy/finalizer_sweeper.go`) keeps its own copy of the legacy
+  key, since legacy objects can still carry it, and goes away in 1.1.
 
 #### Why we don't shortcut the finalizer
 

@@ -7,44 +7,23 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
-// FinalizerName is the canonical ngrok operator finalizer. R2 of the
-// three-release finalizer rename writes this key. See
-// docs/developer-guide/passivity-shims.md.
+// FinalizerName is the ngrok operator finalizer.
 const FinalizerName = "ngrok.com/finalizer"
 
-// LEGACY-PREFIX-MIGRATION: BEGIN
-// LegacyFinalizerName is what R1 wrote. R3 deletes this constant and the
-// legacy branches in HasFinalizer / RemoveFinalizer below.
-const LegacyFinalizerName = "k8s.ngrok.com/finalizer"
-
-// LEGACY-PREFIX-MIGRATION: END
-
-// HasFinalizer returns true if the object carries either the new or the
-// legacy ngrok finalizer.
+// HasFinalizer returns true if the object carries the ngrok finalizer.
 func HasFinalizer(o client.Object) bool {
-	return controllerutil.ContainsFinalizer(o, FinalizerName) ||
-		// LEGACY-PREFIX-MIGRATION: drop the LegacyFinalizerName check in 1.0
-		controllerutil.ContainsFinalizer(o, LegacyFinalizerName)
+	return controllerutil.ContainsFinalizer(o, FinalizerName)
 }
 
-// AddFinalizer adds the canonical ngrok finalizer and removes the legacy one
-// left behind by a pre-migration (R1) operator. Returns true if either
-// happened, so callers know the object still needs persisting.
+// AddFinalizer adds the ngrok finalizer. Returns true if it was added, so
+// callers know the object still needs persisting.
 func AddFinalizer(o client.Object) bool {
-	added := controllerutil.AddFinalizer(o, FinalizerName)
-	// LEGACY-PREFIX-MIGRATION: drop this removal in R3; a rollback to R1 is
-	// still safe because R1's HasFinalizer/RemoveFinalizer bridge both keys.
-	removed := controllerutil.RemoveFinalizer(o, LegacyFinalizerName)
-	return added || removed
+	return controllerutil.AddFinalizer(o, FinalizerName)
 }
 
-// RemoveFinalizer removes both the new and legacy ngrok finalizers from the
-// object if either is present.
+// RemoveFinalizer removes the ngrok finalizer. Returns true if it was removed.
 func RemoveFinalizer(o client.Object) bool {
-	removedNew := controllerutil.RemoveFinalizer(o, FinalizerName)
-	// LEGACY-PREFIX-MIGRATION: drop the legacy removal + the `removedLegacy` OR in 1.0
-	removedLegacy := controllerutil.RemoveFinalizer(o, LegacyFinalizerName)
-	return removedNew || removedLegacy
+	return controllerutil.RemoveFinalizer(o, FinalizerName)
 }
 
 // RegisterAndSyncFinalizer adds the ngrok finalizer to the object if not already present.

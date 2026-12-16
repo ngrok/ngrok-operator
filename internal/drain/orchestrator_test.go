@@ -224,7 +224,7 @@ func TestOrchestrator_HandleDrain_TransientErrors_OutcomeRetry(t *testing.T) {
 	ingress := &netv1.Ingress{
 		Name:       "test-ingress",
 		Namespace:  "default",
-		Finalizers: []string{util.LegacyFinalizerName},
+		Finalizers: []string{util.FinalizerName},
 	}
 
 	fakeClient := fake.NewClientBuilder().
