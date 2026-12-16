@@ -14,6 +14,14 @@ inputs:
 runs:
   using: "composite"
   steps:
+    - name: Allocate isolated E2E identity
+      if: ${{ inputs.run-e2e == 'true' }}
+      shell: bash
+      run: ./scripts/e2e-env.sh
+    - name: Check E2E fixture isolation
+      if: ${{ inputs.run-e2e == 'true' }}
+      shell: bash
+      run: go test ./scripts
     # kind is provided by the nix devShell (see .github/actions/nix-setup),
     # so we create the cluster directly instead of installing kind separately.
     - name: Create Kind Cluster
@@ -24,10 +32,6 @@ runs:
       run: |
         kubectl get nodes
         kubectl get pods -A
-
-    - name: Build the Docker image
-      shell: bash
-      run: make docker-build
 
     - name: Deploy controller to local cluster
       shell: bash
@@ -61,5 +65,7 @@ runs:
     - name: Cleanup e2e tests
       shell: bash
       if: ${{ always() && inputs.run-e2e == 'true' }}
+      env:
+        NGROK_ACCESS_TOKEN: ${{ inputs.ngrok-access-token }}
       run: |
         make e2e-clean

@@ -2,6 +2,9 @@
 
 End-to-end tests for `helm uninstall` drain behavior.
 
+See [CI and the merge queue](../../docs/developer-guide/ci.md) for how CI runs
+these scenarios and keeps concurrent runs apart.
+
 ## Key Concept: Endpoint Types
 
 | Type | Persists in ngrok API? | Notes |
@@ -24,18 +27,38 @@ This provides consistent, predictable test behavior regardless of route complexi
 ## Running Tests
 
 ```bash
-# Run specific scenario
+# Run one scenario, or several in order
 make e2e-uninstall SCENARIO=delete-policy-bundled-crds
+make e2e-uninstall SCENARIO="multi-ns-delete-policy delete-policy-bundled-crds"
 
 # Run with debug mode
 make e2e-uninstall SCENARIO=delete-policy-bundled-crds DEBUG=1
 
-# Run all scenarios
+# Run every scenario in order
 make e2e-uninstall-all
-
-# Cleanup after failed test
-make e2e-clean-uninstall
 ```
+
+Each invocation is one worker: it builds the image once, creates its own kind
+cluster and kubeconfig, and runs its scenarios in order. Scenarios can't share a
+cluster concurrently because they install and remove cluster-scoped CRDs, and
+the multi-operator tests must prove that B survives A's uninstall. CI runs the
+scenarios as three shards, one worker per runner (see the `e2e-uninstall-tests`
+matrix in [ci.yaml](../../.github/workflows/ci.yaml)).
+
+Each worker generates a `ci-<16 hex digits>` identity (`E2E_RUN_ID`) and renders a
+private copy of these fixtures with [e2e-render.sh](../../scripts/e2e-render.sh),
+which puts the identity in every URL, hostname, namespace and shell assertion.
+Endpoint assertions and deletes only see endpoints carrying that identity, and
+API errors fail the test rather than count as absence. `go test ./scripts`
+fails if a rendered fixture contains an `*.internal`, `*.ngrok.app` or
+`kubernetes://` name without the identity, so a new fixture can't reuse a name
+another run holds.
+
+On exit the worker records the remote IDs in its cluster, runs `helm uninstall`,
+stops any surviving operator, deletes the recorded IDs, and then sweeps
+everything else named for its identity (`ngrok-api-helper.sh sweep`). It deletes
+its cluster only when cleanup succeeds; the work directory under `$RUNNER_TEMP`
+(or `$TMPDIR`) keeps the reports and `remote-paths.txt`.
 
 ## Test Scenarios
 
@@ -85,16 +108,18 @@ tests/chainsaw-uninstall/
 ## Prerequisites
 
 - `NGROK_ACCESS_TOKEN` environment variable
-- Kind cluster running
-- Docker available
+- An account that can reserve the generated `*.ngrok.app` domains
+- Docker available; the runner creates its own kind clusters
+- The repository's Nix development tools
 
 ## Debugging
 
 ```bash
-# List all endpoints in ngrok API
-./_fixtures/ngrok-api-helper.sh endpoint list
+# List only this worker's endpoints (use its E2E_RUN_ID from E2E_WORKER)
+E2E_RUN_ID=ci-0123456789abcdef ./tests/chainsaw-uninstall/_fixtures/ngrok-api-helper.sh endpoint list
 
-# Check what the operator created
+# Set KUBECONFIG to the worker's printed private kubeconfig path first.
+# Check what the operator created in that cluster
 kubectl get cloudendpoints.ngrok.com,agentendpoints.ngrok.com -A
 
 # Verify finalizers

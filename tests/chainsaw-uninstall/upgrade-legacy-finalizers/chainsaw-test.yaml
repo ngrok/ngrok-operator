@@ -244,7 +244,7 @@ spec:
         - script:
             timeout: 5m
             content: |
-              make -C ../../../ docker-build kind-load-image
+              make -C ../../../ e2e-image
               helm upgrade ngrok-operator-uninstall-test ../../../helm/ngrok-operator \
                 --namespace uninstall-test \
                 --values ../_fixtures/values-base.yaml \

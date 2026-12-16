@@ -57,7 +57,7 @@ runs:
             - 'VERSION'
           tests:
             - 'tests/**'
-            - 'scripts/e2e.sh'
+            - 'scripts/e2e*'
           make:
             - 'Makefile'
             - 'tools/make/**'
