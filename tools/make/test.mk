@@ -80,22 +80,34 @@ e2e-clean: ## Clean up e2e tests
 # Run specific scenario: make e2e-uninstall SCENARIO=delete-policy-bundled-crds
 # Run with debug mode:   make e2e-uninstall SCENARIO=delete-policy-bundled-crds DEBUG=1
 
+UNINSTALL_TEST_DIR := ./tests/chainsaw-uninstall
+UNINSTALL_NAMESPACE := uninstall-test
 SCENARIO ?= delete-policy-bundled-crds
 
 .PHONY: e2e-uninstall
-e2e-uninstall: ## Run uninstall scenarios in a new kind cluster. SCENARIO takes one or more names.
-	CHAINSAW_NGROK_DOMAIN_SUFFIX=$(CHAINSAW_NGROK_DOMAIN_SUFFIX) ./scripts/e2e-uninstall.sh $(SCENARIO)
+e2e-uninstall: _helm_setup ## Run uninstall e2e test. Usage: make e2e-uninstall SCENARIO=<scenario> [DEBUG=1]
+	CHAINSAW_NGROK_DOMAIN_SUFFIX=$(CHAINSAW_NGROK_DOMAIN_SUFFIX) \
+	chainsaw test $(UNINSTALL_TEST_DIR)/$(SCENARIO) \
+		--namespace $(UNINSTALL_NAMESPACE) \
+		--cleanup-timeout 2m \
+		$(if $(DEBUG),--skip-delete --pause-on-failure,)
 
 .PHONY: e2e-uninstall-all
-e2e-uninstall-all: ## Run every uninstall scenario, in order, in a new kind cluster.
-	CHAINSAW_NGROK_DOMAIN_SUFFIX=$(CHAINSAW_NGROK_DOMAIN_SUFFIX) ./scripts/e2e-uninstall.sh all
+e2e-uninstall-all: ## Run all uninstall e2e test scenarios
+	@for scenario in $$(ls -d $(UNINSTALL_TEST_DIR)/*/  | grep -v _fixtures | xargs -n1 basename); do \
+		echo "=== Running scenario: $$scenario ==="; \
+		$(MAKE) e2e-uninstall SCENARIO=$$scenario || exit 1; \
+	done
 
-E2E_IMAGE_PREPARED ?=
-.PHONY: e2e-image
-e2e-image: ## Build and load the image, unless the uninstall worker already did.
-ifeq ($(E2E_IMAGE_PREPARED),)
-	$(MAKE) docker-build kind-load-image
-endif
+.PHONY: e2e-clean-uninstall
+e2e-clean-uninstall: ## Force cleanup uninstall test resources
+	-helm uninstall ngrok-operator-uninstall-test --namespace $(UNINSTALL_NAMESPACE) 2>/dev/null || true
+	-helm uninstall ngrok-operator-a --namespace namespace-a 2>/dev/null || true
+	-helm uninstall ngrok-operator-b --namespace namespace-b 2>/dev/null || true
+	-helm uninstall ngrok-operator-crds --namespace kube-system 2>/dev/null || true
+	-kubectl delete namespace $(UNINSTALL_NAMESPACE) namespace-a namespace-b --ignore-not-found --wait=false
+	-rm -f /tmp/ko-id-*.txt
+	@echo "Uninstall test cleanup complete"
 
 
 .PHONY: helm-test

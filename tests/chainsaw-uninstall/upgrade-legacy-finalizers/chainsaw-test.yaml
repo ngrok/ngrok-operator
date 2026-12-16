@@ -247,7 +247,7 @@ spec:
         - script:
             timeout: 5m
             content: |
-              make -C ../../../ e2e-image
+              make -C ../../../ docker-build kind-load-image
               helm upgrade ngrok-operator-uninstall-test ../../../helm/ngrok-operator \
                 --set-string ngrok.description="e2e $E2E_RUN_ID" \
                 --namespace uninstall-test \

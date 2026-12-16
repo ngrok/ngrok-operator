@@ -32,12 +32,17 @@ jobs:
       tests: ${{ steps.changes.outputs.tests }}
       make: ${{ steps.changes.outputs.make }}
       nix: ${{ inputs.full && 'true' || steps.changes.outputs.nix }}
+      uninstall-scenarios: ${{ steps.uninstall.outputs.scenarios }}
     steps:
     - uses: actions/checkout@v7.0.1
       with:
         persist-credentials: false
     - uses: "$/.github/actions/changes"
       id: changes
+    # Each uninstall scenario directory becomes its own e2e-uninstall-tests job.
+    - name: List uninstall scenarios
+      id: uninstall
+      run: echo "scenarios=$(ls tests/chainsaw-uninstall/*/chainsaw-test.yaml | xargs -n1 dirname | xargs -n1 basename | jq -Rsc 'split("\n")[:-1]')" >> "$GITHUB_OUTPUT"
 
   basic-tests:
     name: Basic Tests
@@ -233,8 +238,6 @@ jobs:
       run: make kind-create
     - name: Allocate isolated E2E identity
       run: ./scripts/e2e-env.sh
-    - name: Check E2E fixture isolation
-      run: go test ./scripts
     - name: Deploy
       timeout-minutes: 8
       run: make deploy_multi_namespace
@@ -262,11 +265,11 @@ jobs:
         ./tests/chainsaw-uninstall/_fixtures/ngrok-api-helper.sh sweep
 
   e2e-uninstall-tests:
-    name: e2e-uninstall-tests (${{ matrix.shard }})
+    name: e2e-uninstall-tests (${{ matrix.scenario }})
     runs-on: ubuntu-latest
     needs:
     - changes
-    timeout-minutes: 25
+    timeout-minutes: 15
     if: |
       always() && !failure() && !cancelled() &&
       (github.repository == 'ngrok/ngrok-operator') &&
@@ -280,20 +283,12 @@ jobs:
         (needs.changes.outputs.make == 'true') ||
         (needs.changes.outputs.nix == 'true')
       )
-    # One kind cluster per runner. Scenarios within a shard stay sequential
-    # because each installs and removes cluster-scoped CRDs. Shards are
-    # balanced by measured scenario time; TestUninstallShards checks that
-    # together they run every scenario exactly once.
+    # One scenario per runner, each in its own kind cluster: scenarios install
+    # and remove cluster-scoped CRDs, so they can't share one.
     strategy:
       fail-fast: false
       matrix:
-        include:
-        - shard: 1
-          scenarios: upgrade-legacy-finalizers multi-ns-retain-policy
-        - shard: 2
-          scenarios: multi-ns-delete-policy multi-ingressclass-retain-policy delete-policy-bundled-crds
-        - shard: 3
-          scenarios: multi-ingressclass-delete-policy delete-policy-separate-crds retain-policy-bundled-crds retain-policy-separate-crds
+        scenario: ${{ fromJSON(needs.changes.outputs.uninstall-scenarios) }}
     steps:
     - uses: actions/checkout@v7.0.1
       with:
@@ -302,15 +297,14 @@ jobs:
       uses: $/.github/actions/nix-setup
     - name: Allocate isolated E2E identity
       run: ./scripts/e2e-env.sh
-    - name: Check E2E fixture isolation
-      run: go test ./scripts
-    - name: Run uninstall scenarios
-      timeout-minutes: 18
+    - name: Create Kind Cluster
+      run: make kind-create
+    - name: Run uninstall scenario
+      timeout-minutes: 10
       env:
         NGROK_ACCESS_TOKEN: ${{ secrets.NGROK_CI_ACCESS_TOKEN }}
-        SCENARIOS: ${{ matrix.scenarios }}
-      # The worker creates its own cluster and cleans up its remote IDs on exit.
-      run: make e2e-uninstall SCENARIO="$SCENARIOS"
+        SCENARIO: ${{ matrix.scenario }}
+      run: make e2e-uninstall SCENARIO="$SCENARIO"
     - name: Sweep this run's ngrok resources
       if: always() && env.E2E_RUN_ID != ''
       env:

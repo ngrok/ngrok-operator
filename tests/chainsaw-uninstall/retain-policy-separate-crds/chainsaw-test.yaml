@@ -59,7 +59,7 @@ spec:
         - script:
             timeout: 3m
             content: |
-              make -C ../../../ e2e-image
+              make -C ../../../ docker-build kind-load-image
 
               # Install operator using base values + scenario-specific overrides
               helm upgrade ngrok-operator-uninstall-test ../../../helm/ngrok-operator --install \

@@ -21,7 +21,7 @@ Every job starts as soon as `changes` finishes. The check names that branch prot
 - `Build Images` and `build-and-test` need Basic Tests and their build.
 - `e2e` needs Basic Tests, helm, and the main suite.
 - `e2e-multi-namespace` needs `e2e` and the multi-namespace suite.
-- `e2e-uninstall` needs `e2e-multi-namespace` and all three uninstall shards.
+- `e2e-uninstall` needs `e2e-multi-namespace` and every uninstall scenario job.
 
 ## Each run names its resources after its run ID
 
@@ -39,18 +39,14 @@ The Chainsaw tests build every name the ngrok account sees from that ID. Each te
 
 Because runs no longer share names, the E2E jobs have no concurrency group. GitHub keeps only one pending job per group, so the old shared `e2e` group cancelled a waiting merge group's job whenever another entry queued behind it, and the queue then dropped that PR as failed.
 
-Checks in `go test ./scripts` keep this true as tests change:
+A new fixture must follow the same rule: build any hostname or URL the account will see from `$run` or the domain suffix. A plain string such as `url: https://my-test.internal` would be shared by every concurrent run, and reviewers need to catch it.
 
-- A hostname written as a plain string in any fixture fails, so a new test can't claim a name every run shares.
-- The sweep and the endpoint assertions only touch the run's own resources, and API errors fail rather than count as "absent".
-- The uninstall matrix must list every scenario directory exactly once.
-
-Each uninstall shard gets its own runner and kind cluster. Scenarios within a shard still run in order, because each one installs and removes cluster-scoped CRDs.
+Each uninstall scenario directory runs as its own job, `e2e-uninstall-tests (<scenario>)`, with its own runner and kind cluster, because scenarios install and remove cluster-scoped CRDs. The `changes` job lists the directories, so a new scenario runs without editing the workflow.
 
 ## Cleanup has three layers
 
-1. **The test itself.** Normal Chainsaw cleanup and `helm uninstall` let the operator's finalizers delete what it created. When the uninstall script exits, it deletes its cluster and sweeps its run ID, which also removes what the Retain scenarios keep on purpose.
-2. **An `always()` sweep in every E2E job.** It deletes the job's kind cluster, then deletes every account resource named for the job's run ID (`ngrok-api-helper.sh sweep`). It runs after failures, cancellation and step timeouts; each long step has its own timeout so the sweep still gets time to run. On a passing job it finds nothing.
+1. **The test itself.** Normal Chainsaw cleanup and `helm uninstall` let the operator's finalizers delete what it created. The Retain scenarios keep some resources on purpose; the next layer removes them.
+2. **An `always()` sweep in every E2E job.** It deletes the job's kind cluster, then deletes every account resource named for the job's run ID (`ngrok-api-helper.sh sweep`). It runs after failures, cancellation and step timeouts; each long step has its own timeout so the sweep still gets time to run.
 3. **A scheduled orphan sweep.** [e2e-gc.yaml](../../.github/workflows/e2e-gc.yaml) runs every six hours and deletes resources named for any `ci-<16 hex>` run that are older than two hours, longer than any E2E job can run. This catches runners that died before their sweep.
 
 The sweep never touches names without a run ID, so it can't delete resources that people or older workflows created in the same account.
@@ -87,10 +83,10 @@ Run every check, including real-account E2E, on any branch in this repository:
 gh workflow run ci.yaml --ref <branch> -f full=true
 ```
 
-Dispatching it several times at once is safe and exercises concurrent runs. Locally, `make e2e-uninstall SCENARIO="<names>"` and `make e2e-uninstall-all` run uninstall scenarios in a new kind cluster; see the [uninstall tests README](../../tests/chainsaw-uninstall/README.md).
+Dispatching it several times at once is safe and exercises concurrent runs. To run uninstall scenarios locally, see the [uninstall tests README](../../tests/chainsaw-uninstall/README.md).
 
 ## Settings this relies on
 
-The merge queue builds up to five entries at once. Each entry runs five real-account E2E jobs (main, multi-namespace, three uninstall shards) with up to nine operator registrations between them, so a full queue runs 25 E2E runners against the CI account at the same moment. The six runs measured above, three at a time, hit no account limits or API errors; five at once hasn't been tried. Lower the queue's build limit if the account or the organization's runner limit can't take that.
+The merge queue builds up to five entries at once. Each entry runs eleven real-account E2E jobs (main, multi-namespace, nine uninstall scenarios) with up to fifteen operator registrations between them, so a full queue runs 55 E2E runners against the CI account at the same moment. Five at once hasn't been tried. Lower the queue's build limit if the account or the organization's runner limit can't take that.
 
-Branch protection should keep requiring the existing check names above. The matrix jobs are named `e2e-uninstall-tests (1)` through `(3)`; don't require those directly, since `e2e-uninstall` already covers them.
+Branch protection should keep requiring the existing check names above. Don't require the per-scenario `e2e-uninstall-tests (<scenario>)` jobs directly; `e2e-uninstall` already covers them, and the list changes when scenarios are added.

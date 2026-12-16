@@ -63,7 +63,7 @@ spec:
         - script:
             timeout: 3m
             content: |
-              make -C ../../../ e2e-image
+              make -C ../../../ docker-build kind-load-image
 
     - name: deploy operator-a (watches namespace-a, ingress class ngrok-a)
       try:

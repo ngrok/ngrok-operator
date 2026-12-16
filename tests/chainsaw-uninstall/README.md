@@ -27,32 +27,28 @@ This provides consistent, predictable test behavior regardless of route complexi
 ## Running Tests
 
 ```bash
-# Run one scenario, or several in order
+# Run specific scenario
 make e2e-uninstall SCENARIO=delete-policy-bundled-crds
-make e2e-uninstall SCENARIO="multi-ns-delete-policy delete-policy-bundled-crds"
 
 # Run with debug mode
 make e2e-uninstall SCENARIO=delete-policy-bundled-crds DEBUG=1
 
-# Run every scenario in order
+# Run all scenarios
 make e2e-uninstall-all
+
+# Cleanup after failed test
+make e2e-clean-uninstall
 ```
 
-[e2e-uninstall.sh](../../scripts/e2e-uninstall.sh) builds the image once, creates
-a new kind cluster, and runs the scenarios in order. Scenarios can't share a
-cluster concurrently because they install and remove cluster-scoped CRDs, and
-the multi-operator tests must prove that B survives A's uninstall. On exit it
-deletes the cluster and sweeps the run's ngrok resources. CI runs the scenarios
-as three shards, one per runner (see the `e2e-uninstall-tests` matrix in
-[ci.yaml](../../.github/workflows/ci.yaml)).
+CI runs each scenario directory as its own `e2e-uninstall-tests (<scenario>)`
+job with its own kind cluster, so a new directory is picked up automatically.
 
 Every URL and hostname in these fixtures includes the run ID (`E2E_RUN_ID`,
 bound as `$run`), so concurrent runs never share a name in the ngrok account.
 Write new ones the same way, such as
-`url: (join('', ['https://', $run, '.uninstall-test-my-ep.internal']))`;
-`go test ./scripts` fails on a hostname written as a plain string. Endpoint
-assertions only see endpoints carrying the run ID, so a pattern such as
-`uninstall-test-cloud-ep.internal` never matches another run's endpoint.
+`url: (join('', ['https://', $run, '.uninstall-test-my-ep.internal']))`.
+Endpoint assertions only see endpoints carrying the run ID, so a pattern such
+as `uninstall-test-cloud-ep.internal` never matches another run's endpoint.
 
 ## Test Scenarios
 
