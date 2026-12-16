@@ -1,6 +1,6 @@
 # CI and the merge queue
 
-Real-account E2E runs in the merge queue, and each run names everything it creates in the ngrok account after its own run ID. Runs never share a name, so merge queue entries test at the same time instead of waiting for one shared E2E slot. A full run takes about 6 minutes on hosted runners, down from 22 to 34 minutes with the shared slot.
+Real-account E2E runs in the merge queue, and each run names everything it creates in the ngrok account after its own run ID. Runs never share a name, so merge queue entries test at the same time instead of waiting for one shared E2E slot. A full run takes 5 to 6 minutes on hosted runners, down from 22 to 34 minutes with the shared slot.
 
 The rest of this page covers what runs when, how runs stay apart, how they clean up, what is still slow, and how to run everything on a branch.
 
@@ -53,25 +53,22 @@ The sweep never touches names without a run ID, so it can't delete resources tha
 
 ## What is still slow
 
-These are full runs (`full=true`, every job selected) dispatched three at a time on hosted runners, measured from run creation to the last job's completion:
+These are full runs (`full=true`, every job selected) of the per-scenario layout, dispatched three at a time on hosted runners together with a fourth run that was cancelled mid-test. Times run from run creation to the last job's completion:
 
-| Run | Total | Unit Tests | Slowest uninstall shard | e2e-tests | e2e-multi-namespace-tests |
+| Run | Total | Unit Tests | Slowest uninstall scenario | e2e-tests | e2e-multi-namespace-tests |
 | --- | --- | --- | --- | --- | --- |
-| [49850082633](https://github.com/ngrok/ngrok-operator/actions/runs/49850082633) | 6m04s | 5m19s | 5m47s | 4m03s | 3m37s |
-| [49850091993](https://github.com/ngrok/ngrok-operator/actions/runs/49850091993) | 6m12s | 4m54s | 5m55s | 3m43s | 3m25s |
-| [49850101744](https://github.com/ngrok/ngrok-operator/actions/runs/49850101744) | 6m16s | 4m16s | 5m56s | 4m20s | 3m17s |
-| [49853589021](https://github.com/ngrok/ngrok-operator/actions/runs/49853589021) | 5m49s | 4m31s | 5m22s | 3m46s | 3m31s |
-| [49853598423](https://github.com/ngrok/ngrok-operator/actions/runs/49853598423) | 6m17s | 5m01s | 5m54s | 3m41s | 3m00s |
-| [49853612476](https://github.com/ngrok/ngrok-operator/actions/runs/49853612476) | 5m53s | 5m11s | 5m33s | 4m13s | 3m46s |
+| [49925644156](https://github.com/ngrok/ngrok-operator/actions/runs/49925644156) | 4m53s | 4m20s | 3m56s | 3m41s | 3m04s |
+| [49925649936](https://github.com/ngrok/ngrok-operator/actions/runs/49925649936) | 5m43s | 5m19s | 4m12s | 3m57s | 3m16s |
+| [49925656969](https://github.com/ngrok/ngrok-operator/actions/runs/49925656969) | 5m54s | 5m21s | 4m05s | 3m35s | 3m04s |
 
-Jobs started 11 to 21 seconds after each run was created, so no run waited on another. Sampled successful merge queue runs before this change took 22m02s to 34m09s, with up to 8m12s spent waiting for the shared E2E slot.
+Every job started 11 to 17 seconds after its run was created, so no run waited on another. Sampled successful merge queue runs before this change took 22m02s to 34m09s, with up to 8m12s spent waiting for the shared E2E slot.
 
-The critical path is now the uninstall shards and Unit Tests, both about 5 to 6 minutes. Inside them:
+**Unit Tests is now the critical path**, at 4m20s to 5m21s. Inside it and the E2E jobs:
 
-- **Compiling Go without a cache, in every job.** Each E2E job spends about 95 seconds building the operator image before it tests anything. In Unit Tests, `go vet ./...` (a dependency of `make test`) takes about 99 seconds, almost all of it compiling. A Go build cache is the next change to try; it hasn't been measured.
-- **Envtest suites.** `go test` itself takes about 140 seconds; the gateway controller suite alone takes 96 seconds.
-- **Nix setup.** Every job spends 30 to 57 seconds installing Nix and the dev shell from the cache.
-- **Uninstall scenarios.** A shard spends 130 to 150 seconds running scenarios. `upgrade-legacy-finalizers` is the longest at about 78 seconds, so shard 1 can't drop much below that plus setup.
+- **Compiling Go without a cache, in every job.** Each E2E job builds the operator image before it tests anything, and in Unit Tests `go vet ./...` (a dependency of `make test`) is mostly compiling. A Go build cache is the next change to try; it hasn't been measured.
+- **Envtest suites.** The `go test` part of Unit Tests takes 3.5 to 4.5 minutes; the gateway controller suite is the slowest.
+- **Nix setup.** Every job spends 22 to 41 seconds installing Nix and the dev shell from the cache. That held with about 44 jobs running at once, though GitHub's cache throttled some requests and Nix fell back to the upstream cache.
+- **Uninstall scenarios.** `upgrade-legacy-finalizers` is the longest at about 4 minutes, including Nix setup, cluster creation and the image build.
 
 The image build is deliberately repeated per job rather than built once and shared: a separate build job would make every E2E job wait for Nix setup plus the build (about 2.5 minutes) before starting, which is longer than building in parallel.
 
