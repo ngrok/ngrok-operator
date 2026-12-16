@@ -43,43 +43,6 @@ To enable Gateway API support, set the helm value `ngrok.features.gateway.enable
 📘 Learn more: https://ngrok.com/docs/k8s/guides/using-gwapi/
 {{- end }}
 
-{{- if .Values.ngrok.features.bindings.enabled }}
-
-=== 🔗 Bindings =========================================================================
-
-The Kubernetes Bindings feature is currently enabled.
-This allows ngrok endpoints with the `kubernetes` binding type to be projected into the cluster as Service resources.
-To disable Bindings support, set the helm value `ngrok.features.bindings.enabled` to `false`.
-
-📌 Example:
-    $ ngrok http 80 --binding kubernetes --url http://example-service.example-namespace
-
-This will appear in the cluster as a Service with:
-- Name: "example-service"
-- Namespace: "example-namespace" (The "example-namespace" namespace must already exist in the cluster)
-
-{{- with .Values.ngrok.features.bindings.endpointSelectors }}
-The following selectors from `ngrok.features.bindings.endpointSelectors` control which endpoints can bind to this cluster.
-{{- range . }}
-- {{.}}
-{{- end}}
-{{- else }}
-No `ngrok.features.bindings.endpointSelectors` are set, so the operator's default applies: `["true"]`, which allows all kubernetes-bound endpoints to bind to this cluster.
-{{- end }}
-
-📘 Learn more: https://ngrok.com/docs/k8s/guides/bindings/
-{{- end }}
-{{- if not .Values.ngrok.features.bindings.enabled }}
-
-=== 🔗 Bindings Not Enabled ================================================================
-
-Kubernetes Bindings support is currently disabled.
-When enabled, this feature lets you expose ngrok-managed endpoints with the binding type `kubernetes` into your cluster as native Service resources.
-To enable Bindings support, set the helm value `ngrok.features.bindings.enabled` to true.
-
-📘 Learn more: https://ngrok.com/docs/k8s/guides/bindings/
-{{- end }}
-
 {{- if .Release.IsInstall }}
 
 === 🎉 Installation Complete 🎉 =========================================================

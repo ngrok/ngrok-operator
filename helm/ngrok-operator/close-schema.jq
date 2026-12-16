@@ -8,27 +8,13 @@
 #
 # An object with no "properties" is a free-form map (labels, annotations,
 # extraEnv, resources) and stays open. So does the root: Helm keeps subchart
-# values there, and templates/_legacy-values.tpl reports a pre-0.25 top-level
-# key itself, naming the path it moved to.
+# values there.
 
 # The schema path of a values path: a.b -> properties.a.properties.b
 def at($path): reduce ($path | split(".")[]) as $key ([]; . + ["properties", $key]);
 
 # Every "@extra" key, as {path, description}.
 def extras: [$values | splits("\n") | capture("^## @extra +(?<path>[^ ]+) +(?<description>.*\\S)\\s*$")];
-
-# LEGACY-values-layout: delete this list together with templates/_legacy-values.tpl
-# and the apiKey/authtoken check in templates/credentials-secret.yaml.
-# Keys the chart no longer reads but a template still catches by name, to fail
-# with the path they moved to. Closing them out of the schema would replace that
-# message with "additional properties not allowed", which is the error a user
-# upgrading from 0.24 is least able to act on.
-def legacy: [
-  {path: "ngrok.credentials.apiKey",
-   description: "Not read since 0.25: replaced by ngrok.credentials.accessToken. Accepted here only so the chart can fail saying so."},
-  {path: "ngrok.credentials.authtoken",
-   description: "Not read since 0.25: replaced by ngrok.credentials.accessToken. Accepted here only so the chart can fail saying so."}
-];
 
 # Keys the chart reads but values.yaml does not document yet. They are accepted
 # so closing their parent does not break a values file that already works. Move
@@ -67,7 +53,7 @@ def widened: {
   "ngrok.log.level": ["string", "integer"]
 };
 
-reduce (extras + legacy + undeclared)[] as $extra (.;
+reduce (extras + undeclared)[] as $extra (.;
   if getpath(at($extra.path) | .[:-1]) == null then
     error("values.yaml documents @extra \($extra.path), but the schema has no \($extra.path | split(".") | .[:-1] | join(".")) object")
   elif getpath(at($extra.path)) == null then

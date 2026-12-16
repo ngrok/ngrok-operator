@@ -37,7 +37,7 @@ import (
 
 	"github.com/spf13/cobra"
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/api/meta"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
@@ -57,12 +57,10 @@ import (
 
 	"github.com/ngrok/ngrok-api-go/v9"
 
-	bindingsv1alpha1 "github.com/ngrok/ngrok-operator/api/bindings/v1alpha1"
 	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/controller"
-	bindingscontroller "github.com/ngrok/ngrok-operator/internal/controller/bindings"
 	gatewaycontroller "github.com/ngrok/ngrok-operator/internal/controller/gateway"
 	ingresscontroller "github.com/ngrok/ngrok-operator/internal/controller/ingress"
 	"github.com/ngrok/ngrok-operator/internal/controller/labels"
@@ -90,7 +88,6 @@ func init() {
 	utilruntime.Must(ingressv1alpha1.AddToScheme(scheme))
 	utilruntime.Must(ngrokv1alpha1.AddToScheme(scheme))
 	utilruntime.Must(ngrokv1.AddToScheme(scheme))
-	utilruntime.Must(bindingsv1alpha1.AddToScheme(scheme))
 	// +kubebuilder:scaffold:scheme
 }
 
@@ -120,16 +117,8 @@ type apiManagerOpts struct {
 	// feature flags
 	enableFeatureIngress          bool
 	enableFeatureGateway          bool
-	enableFeatureBindings         bool
 	enableFeaturePrivateEndpoints bool
 	disableGatewayReferenceGrants bool
-
-	bindings struct {
-		endpointSelectors  []string
-		serviceAnnotations map[string]string
-		serviceLabels      map[string]string
-		ingressEndpoint    string
-	}
 
 	// env vars
 	namespace string
@@ -166,12 +155,7 @@ func apiCmd() *cobra.Command {
 	flags.IngressEnabled(fs, &opts.enableFeatureIngress)
 	flags.GatewayEnabled(fs, &opts.enableFeatureGateway)
 	flags.GatewayDisableReferenceGrants(fs, &opts.disableGatewayReferenceGrants)
-	flags.BindingsEnabled(fs, &opts.enableFeatureBindings)
 	flags.PrivateEndpointsEnabled(fs, &opts.enableFeaturePrivateEndpoints)
-	flags.BindingsEndpointSelectors(fs, &opts.bindings.endpointSelectors)
-	flags.BindingsServiceAnnotations(fs, &opts.bindings.serviceAnnotations)
-	flags.BindingsServiceLabels(fs, &opts.bindings.serviceLabels)
-	flags.BindingsIngressEndpoint(fs, &opts.bindings.ingressEndpoint)
 	flags.DefaultDomainReclaimPolicy(fs, &opts.defaultDomainReclaimPolicy)
 	flags.DrainPolicy(fs, (*string)(&opts.drainPolicy))
 
@@ -270,7 +254,7 @@ func startOperator(ctx context.Context, opts apiManagerOpts) error {
 		return errors.New("POD_NAMESPACE environment variable should be set, but was not")
 	}
 
-	mgr, err := loadManager(k8sConfig, opts, k8sClient.RESTMapper())
+	mgr, err := loadManager(k8sConfig, opts)
 	if err != nil {
 		return fmt.Errorf("unable to load manager: %w", err)
 	}
@@ -395,15 +379,6 @@ func runNormalMode(ctx context.Context, opts apiManagerOpts, k8sClient client.Cl
 		setupLog.Info("Gateway feature set disabled")
 	}
 
-	if opts.enableFeatureBindings {
-		setupLog.Info("Endpoint Bindings feature set enabled")
-		if err := enableBindingsFeatureSet(ctx, opts, mgr, k8sResourceDriver, ngrokClientset, drainState); err != nil {
-			return fmt.Errorf("unable to enable Bindings feature set: %w", err)
-		}
-	} else {
-		setupLog.Info("Endpoint Bindings feature set disabled")
-	}
-
 	if opts.enableFeaturePrivateEndpoints {
 		setupLog.Info("Private Endpoints feature set enabled")
 		if err := enablePrivateEndpointsFeatureSet(opts, mgr, ngrokClientset); err != nil {
@@ -458,15 +433,16 @@ func runNormalMode(ctx context.Context, opts apiManagerOpts, k8sClient client.Cl
 }
 
 // loadManager loads the controller-runtime manager with the provided options
-func loadManager(k8sConfig *rest.Config, opts apiManagerOpts, mapper meta.RESTMapper) (manager.Manager, error) {
-	legacyGVK := legacyKubernetesOperatorMetadata().GroupVersionKind()
-	_, err := mapper.RESTMapping(legacyGVK.GroupKind(), legacyGVK.Version)
-	if err != nil && !meta.IsNoMatchError(err) {
-		return nil, fmt.Errorf("looking up legacy KubernetesOperator: %w", err)
+func loadManager(k8sConfig *rest.Config, opts apiManagerOpts) (manager.Manager, error) {
+	discoveryClient, err := discovery.NewDiscoveryClientForConfig(k8sConfig)
+	if err != nil {
+		return nil, fmt.Errorf("unable to create discovery client: %w", err)
 	}
-	// ByObject entries are resolved while constructing the cache, before the
-	// sweeper can skip missing CRDs. Only pin the legacy kind when it is served.
-	legacyKOInstalled := err == nil
+	legacyKinds, err := installedKinds(discoveryClient, legacyCachePins)
+	if err != nil {
+		return nil, err
+	}
+
 	options := ctrl.Options{
 		Scheme: scheme,
 		Metrics: server.Options{
@@ -477,7 +453,7 @@ func loadManager(k8sConfig *rest.Config, opts apiManagerOpts, mapper meta.RESTMa
 		LeaderElection:         opts.electionID != "",
 		LeaderElectionID:       opts.electionID,
 
-		Cache: managerCacheOptions(opts, legacyKOInstalled),
+		Cache: managerCacheOptions(opts, legacyKinds),
 	}
 
 	mgr, err := ctrl.NewManager(k8sConfig, options)
@@ -488,18 +464,41 @@ func loadManager(k8sConfig *rest.Config, opts apiManagerOpts, mapper meta.RESTMa
 	return mgr, nil
 }
 
-// legacyKubernetesOperatorMetadata keys the cache entry for the legacy
-// KubernetesOperator by GVK, so no code outside api/ names the legacy Go type.
-// The cache keys ByObject entries by GVK, so this pins the finalizer sweeper's
-// metadata watch exactly as the typed object would.
-// LEGACY-kubernetesoperator-kind: drop with the legacy CRD in 1.1.
-func legacyKubernetesOperatorMetadata() *metav1.PartialObjectMetadata {
-	obj := &metav1.PartialObjectMetadata{}
-	obj.SetGroupVersionKind(schema.GroupVersionKind{Group: "ngrok.k8s.ngrok.com", Version: "v1alpha1", Kind: "KubernetesOperator"})
-	return obj
+// legacyCachePins are the legacy kinds the finalizer sweeper (internal/legacy)
+// watches whose objects live only in the release namespace. Each is pinned
+// there, or the sweeper would miss it under a watch namespace and otherwise
+// list it cluster-wide, which the release-namespace Role does not allow.
+// LEGACY: drop with the legacy CRDs in 1.1.
+var legacyCachePins = []schema.GroupVersionKind{
+	{Group: "ngrok.k8s.ngrok.com", Version: "v1alpha1", Kind: "KubernetesOperator"},
+	legacy.BoundEndpointGVK,
 }
 
-func managerCacheOptions(opts apiManagerOpts, legacyKOInstalled bool) cache.Options {
+// installedKinds returns the kinds in gvks whose CRD the API server serves.
+// The cache resolves every ByObject entry when the manager is built, so pinning
+// a kind whose CRD is gone would stop the manager from starting, before the
+// sweeper's own missing-CRD skip runs.
+func installedKinds(dc discovery.DiscoveryInterface, gvks []schema.GroupVersionKind) ([]schema.GroupVersionKind, error) {
+	var installed []schema.GroupVersionKind
+	for _, gvk := range gvks {
+		resources, err := dc.ServerResourcesForGroupVersion(gvk.GroupVersion().String())
+		if apierrors.IsNotFound(err) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("looking up %s: %w", gvk.GroupVersion(), err)
+		}
+		for _, r := range resources.APIResources {
+			if r.Kind == gvk.Kind {
+				installed = append(installed, gvk)
+				break
+			}
+		}
+	}
+	return installed, nil
+}
+
+func managerCacheOptions(opts apiManagerOpts, legacyKinds []schema.GroupVersionKind) cache.Options {
 	// The KubernetesOperator CR is a singleton owned by the operator and always
 	// lives in the release namespace, regardless of `watchNamespace`. Pin its
 	// cache scope to the release namespace so the controller can always list/watch
@@ -513,10 +512,10 @@ func managerCacheOptions(opts apiManagerOpts, legacyKOInstalled bool) cache.Opti
 			},
 		},
 	}
-	// LEGACY-kubernetesoperator-kind: drop with the legacy CRD in 1.1.
-	// Keep the sweeper in the release namespace even when watchNamespace differs.
-	if legacyKOInstalled {
-		o.ByObject[legacyKubernetesOperatorMetadata()] = cache.ByObject{
+	for _, gvk := range legacyKinds {
+		obj := &metav1.PartialObjectMetadata{}
+		obj.SetGroupVersionKind(gvk)
+		o.ByObject[obj] = cache.ByObject{
 			Namespaces: map[string]cache.Config{opts.namespace: {}},
 		}
 	}
@@ -805,45 +804,6 @@ func enableGatewayFeatureSet(_ context.Context, opts apiManagerOpts, mgr ctrl.Ma
 	return nil
 }
 
-// enableBindingsFeatureSet enables the Bindings feature set for the operator
-func enableBindingsFeatureSet(_ context.Context, opts apiManagerOpts, mgr ctrl.Manager, _ *managerdriver.Driver, ngrokClientset ngrokapi.Clientset, drainState drain.State) error {
-	// BoundEndpoints
-	if err := (&bindingscontroller.BoundEndpointReconciler{
-		Client:        mgr.GetClient(),
-		Scheme:        mgr.GetScheme(),
-		Log:           ctrl.Log.WithName("controllers").WithName("BoundEndpoint"),
-		Recorder:      mgr.GetEventRecorder("bindings-controller"),
-		ClusterDomain: opts.clusterDomain,
-		UpstreamServiceLabelSelector: map[string]string{
-			"app.kubernetes.io/component": "bindings-forwarder",
-		},
-		RefreshDuration: time.Minute * 10,
-	}).SetupWithManager(mgr); err != nil {
-		setupLog.Error(err, "unable to create controller", "controller", "BoundEndpoint")
-		os.Exit(1)
-	}
-
-	// Create a new Runnable that implements Start that the manager can manage running
-	if err := mgr.Add(&bindingscontroller.BoundEndpointPoller{
-		Client:                       mgr.GetClient(),
-		Log:                          ctrl.Log.WithName("controllers").WithName("BoundEndpointPoller"),
-		Recorder:                     mgr.GetEventRecorder("endpoint-binding-poller"),
-		Namespace:                    opts.namespace,
-		KubernetesOperatorConfigName: opts.ReleaseName,
-		TargetServiceAnnotations:     opts.bindings.serviceAnnotations,
-		TargetServiceLabels:          opts.bindings.serviceLabels,
-		PollingInterval:              10 * time.Second,
-		NgrokClientset:               ngrokClientset,
-		DrainState:                   drainState,
-		// NOTE: This range must stay static for the current implementation.
-		PortRange: bindingscontroller.PortRangeConfig{Min: 10000, Max: 65535},
-	}); err != nil {
-		return err
-	}
-
-	return nil
-}
-
 // enablePrivateEndpointsFeatureSet mirrors private endpoints into the cluster
 // for the private-endpoint-forwarder.
 func enablePrivateEndpointsFeatureSet(opts apiManagerOpts, mgr ctrl.Manager, ngrokClientset ngrokapi.Clientset) error {
@@ -896,19 +856,9 @@ func createKubernetesOperator(ctx context.Context, client client.Client, opts ap
 			features = append(features, ngrokv1.KubernetesOperatorFeatureGateway)
 		}
 
-		if opts.enableFeatureBindings {
-			features = append(features, ngrokv1.KubernetesOperatorFeatureBindings)
-			k8sOperator.Spec.Binding = &ngrokv1.KubernetesOperatorBinding{
-				TlsSecretName:     "ngrok-operator-default-tls",
-				EndpointSelectors: opts.bindings.endpointSelectors,
-			}
-			if opts.bindings.ingressEndpoint != "" {
-				k8sOperator.Spec.Binding.IngressEndpoint = &opts.bindings.ingressEndpoint
-			}
-		}
 		k8sOperator.Spec.EnabledFeatures = features
 
-		setupLog.Info("created KubernetesOperator", "name", k8sOperator.Name, "namespace", k8sOperator.Namespace, "op", fmt.Sprintf("%+v", k8sOperator.Spec.Binding))
+		setupLog.Info("created KubernetesOperator", "name", k8sOperator.Name, "namespace", k8sOperator.Namespace)
 		return nil
 	})
 	return err

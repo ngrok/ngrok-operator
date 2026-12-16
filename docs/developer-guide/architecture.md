@@ -16,7 +16,6 @@ Before we jump directly into ngrok controller's specific architecture, let's fir
   - [Overview](#overview)
   - [Agent](#agent)
   - [API](#api)
-  - [Bindings](#bindings)
 
 
 ## What is a controller
@@ -83,7 +82,3 @@ The API manager is a leader elected manager that runs the following controllers 
 * CloudEndpoint Controller
 * TrafficPolicy Controller
 * KubernetesOperator Controller
-
-### Bindings
-
-TODO: Add more information about the bindings manager.

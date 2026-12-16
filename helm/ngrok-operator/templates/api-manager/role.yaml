@@ -234,11 +234,6 @@ rules:
   - list
   - patch
   - watch
-# --- bindings.k8s.ngrok.com ---
-# BoundEndpoint rules require a ClusterRole (the binding poller reconciles
-# BoundEndpoints and creates Services in any namespace, independent of
-# `watchNamespace`), so they live in bindings-cluster-role.yaml rather than this
-# watchNamespace-following Role.
 # --- ngrok.k8s.ngrok.com ---
 # LEGACY-agentendpoint-kind: drop with the legacy CRD in 1.1.
 # Only internal/legacy reads these now, to strip ngrok finalizers (K8SOP-365).

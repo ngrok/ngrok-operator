@@ -61,7 +61,7 @@ The poller lists every endpoint in the account. Server-side filtering is not use
 
 An endpoint is mirrored when all of the following hold:
 
-- It is not bound as `kubernetes` (those belong to [bindings](bindings.md)).
+- It is not bound as `kubernetes`. Those endpoints belonged to the Kubernetes bindings feature, which was removed in 1.0.
 - Its URL parses: scheme `http`, `https`, `tls` or `tcp`, a hostname, and a port. `http` defaults to 80, `https` and `tls` to 443; `tcp` must give one.
 - Its hostname is under `.ngrok.direct`.
 
@@ -79,10 +79,6 @@ rewrite stop name regex ^([a-z][a-z0-9-]*)\.ngrok\.direct\.$ {1}-ngrok-direct.<n
 - The rule matches by syntax, not by known endpoints: an `*.ngrok.direct` name with no Service gets `NXDOMAIN`.
 
 For development on kind, `make kind-private-endpoints-dns` (`scripts/kind-private-endpoints-dns.sh`) adds this rule to the main `.:53` server block of the kind cluster's CoreDNS and restarts it. Re-running it replaces the rule. It is not meant for other clusters.
-
-## Coexistence with Bindings
-
-Private endpoints and [bindings](bindings.md) use separate CRDs, controllers, Deployments and listeners, and both can be enabled at once. The poller skips `kubernetes`-bound endpoints, so the two features never select the same endpoint. Forwarder ports are container ports on the private-endpoint-forwarder pods, so they cannot collide with the ports the bindings forwarder allocates.
 
 ## Uninstall
 

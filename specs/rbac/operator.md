@@ -12,7 +12,6 @@ Roles bound to this ServiceAccount:
 - an always-cluster-scoped ClusterRole (cluster-scoped K8s resources)
 - a release-namespace leader-election Role
 - a release-namespace operator-state Role
-- an unconditional cluster-wide bindings ClusterRole
 - a release-namespace private endpoints Role (only when `ngrok.features.privateEndpoints.enabled: true`)
 
 ## Cluster-scoped resources (always ClusterRole)
@@ -45,8 +44,8 @@ Roles bound to this ServiceAccount:
 |---|---|---|
 | `configmaps` | get, list, watch | Gateway `frontendValidation` CA-bundle reads; driver resource store |
 | `events` | create, patch | Event recording across all controllers |
-| `secrets` | get, list, watch | Ingress/Gateway (TLS reads). Write access (`create, patch, update`) is granted separately by the release-namespace-only `operator-state-role` so the api-manager cannot mutate Secrets outside its release namespace. |
-| `services` | get, list, patch, update, watch | Service controller (status/annotations), Ingress/Gateway backend resolution. Service create/delete is the bindings poller (bindings ClusterRole), not here. |
+| `secrets` | get, list, watch | Ingress/Gateway (TLS reads). The api-manager never writes Secrets. |
+| `services` | get, list, patch, update, watch | Service controller (status/annotations), Ingress/Gateway backend resolution. |
 | `services/finalizers` | patch, update | Service controller |
 | `services/status` | get, list, patch, update, watch | Service controller |
 
@@ -118,13 +117,7 @@ Roles bound to this ServiceAccount:
 
 ## Operator state (always Role in release namespace)
 
-These resources live in the release namespace regardless of `watchNamespace` because they are owned by the operator itself, not by the user. Confining writes here also prevents the api-manager from mutating arbitrary Secrets cluster-wide. There is no `delete` verb on secrets — the operator never deletes them.
-
-### Core API (`""`)
-
-| Resource | Verbs | Used by |
-|---|---|---|
-| `secrets` | create, get, list, patch, update, watch | KubernetesOperator TLS cert creation/rotation in `findOrCreateTLSSecret` (writes to `r.K8sOpNamespace` = release ns). Reads are granted here so `CreateOrUpdate` can `Get` the existing secret before deciding whether to create, even when `watchNamespace ≠ release ns`. |
+These resources live in the release namespace regardless of `watchNamespace` because they are owned by the operator itself, not by the user.
 
 ### ngrok API (`ngrok.com`)
 
@@ -134,27 +127,11 @@ These resources live in the release namespace regardless of `watchNamespace` bec
 | `kubernetesoperators/finalizers` | patch, update | KubernetesOperator controller |
 | `kubernetesoperators/status` | get, patch, update | KubernetesOperator controller |
 
-## Bindings (always cluster-wide ClusterRole, unconditional)
-
-The BoundEndpoint controller (binding poller) reconciles BoundEndpoint CRs and creates Kubernetes Services in any namespace based on the BoundEndpoint's top-level domain. Both are inherently cluster-wide and are not constrained by `watchNamespace`.
-
-These rules are **not** gated on `ngrok.features.bindings.enabled`. The BoundEndpoint CRD is always installed (it ships in the unconditional `ngrok-crds` subchart), and the drain orchestrator in `internal/drain/drain.go` unconditionally lists BoundEndpoints during operator shutdown. Without these grants, drain would block on a forbidden cache list and the KubernetesOperator finalizer would never be released. The cross-namespace Service write rules are inert when `ngrok.features.bindings.enabled=false` (the BoundEndpoint poller doesn't run, so nothing creates Services), but kept here for symmetry and to match `main`'s behavior.
-
-### ngrok API (`ngrok.com`)
+### Bindings (`bindings.k8s.ngrok.com`)
 
 | Resource | Verbs | Used by |
 |---|---|---|
-| `boundendpoints` | create, delete, get, list, patch, update, watch | BoundEndpoint controller, Drain |
-| `boundendpoints/finalizers` | patch, update | BoundEndpoint controller |
-| `boundendpoints/status` | get, patch, update | BoundEndpoint controller |
-
-### Core API (`""`)
-
-| Resource | Verbs | Used by |
-|---|---|---|
-| `services` | create, delete, get, list, patch, update, watch | Binding poller creates Services for bound endpoints in any namespace |
-| `services/finalizers` | patch, update | Binding poller |
-| `services/status` | get, list, patch, update, watch | Binding poller |
+| `boundendpoints` | get, list, patch, watch | Legacy finalizer sweeper strips finalizers from leftover BoundEndpoints. Dropped in 1.1 with the CRD. |
 
 ## Private endpoints (Role in release namespace, conditional)
 

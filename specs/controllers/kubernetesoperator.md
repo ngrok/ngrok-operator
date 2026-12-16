@@ -2,7 +2,7 @@
 
 ## Summary
 
-The KubernetesOperator controller manages the operator's registration with the ngrok API. It reconciles a single `KubernetesOperator` CR per operator deployment, handling feature configuration, TLS certificate management, and the drain workflow on deletion.
+The KubernetesOperator controller manages the operator's registration with the ngrok API. It reconciles a single `KubernetesOperator` CR per operator deployment, handling feature configuration and the drain workflow on deletion.
 
 ## Watches
 
@@ -14,11 +14,9 @@ The controller only reconciles the specific KubernetesOperator CR matching the o
 
 ## Reconciliation Flow
 
-1. Generate or fetch a self-signed TLS certificate for mTLS (bindings feature).
-2. Find or create the KubernetesOperator remote resource in the ngrok API.
-3. Update the remote resource with feature configuration (`enabledFeatures`, `binding`, `deployment`).
-4. Store the bindings ingress endpoint in status.
-5. Call `ReconcileStatus()`.
+1. Find or create the KubernetesOperator remote resource in the ngrok API.
+2. Update the remote resource with feature configuration (`enabledFeatures`, `deployment`).
+3. Call `ReconcileStatus()`.
 
 ## Delete Flow
 
@@ -35,7 +33,6 @@ See [features/draining.md](../features/draining.md) for full details.
 ## Created Resources
 
 - KubernetesOperator remote resource (via ngrok API)
-- TLS Secret for mTLS certificate (when bindings enabled)
 
 ## Status
 
@@ -45,7 +42,6 @@ See [features/draining.md](../features/draining.md) for full details.
 | `uri`                      | ngrok API resource URI                              |
 | `conditions`               | `Ready`, `Registered`, `Draining` (during deletion) |
 | `enabledFeatures`          | Enabled features reported by the ngrok API          |
-| `bindingsIngressEndpoint`  | Resolved bindings ingress endpoint                  |
 | `drain`                    | Structured drain progress (`drainedResources`, `totalResources`, `errors`) |
 
 See [crds/kubernetesoperator.md](../crds/kubernetesoperator.md) for condition semantics.
@@ -58,17 +54,6 @@ The controller stores the UID of the operator's release namespace in the ngrok A
 - **Mismatch**: The remote resource was created by a different cluster (e.g., a local dev cluster reusing the same Helm release name after the remote resource was not cleaned up). The controller creates a new ngrok API resource rather than overwriting the existing one.
 
 This prevents different clusters with identical release names from clobbering each other's ngrok API registrations. The tradeoff is that ephemeral clusters (local dev, CI) that are deleted without running `helm uninstall` leak orphaned resources in the ngrok API.
-
-## TLS Secret Lifecycle
-
-The controller calls `findOrCreateTLSSecret` to manage the operator's mTLS certificate:
-
-1. Reads the Secret named `default-tls` (or the configured name) from the release namespace.
-2. If it doesn't exist, generates a self-signed certificate and creates the Secret.
-3. Submits a CSR to the ngrok API so the certificate is trusted for bindings mTLS.
-4. On subsequent reconciles, reads the existing Secret and refreshes the CSR if the certificate is near expiry.
-
-The Secret always lives in the release namespace, regardless of `watchNamespace`. See [rbac/README.md](../rbac/README.md) for the cache scope caveat when `watchNamespace ≠ release namespace`.
 
 ## Notes
 
