@@ -337,7 +337,7 @@ func TestFixtureNamesCarryRunID(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			for _, doc := range strings.Split(string(b), "\n---") {
+			for doc := range strings.SplitSeq(string(b), "\n---") {
 				var v any
 				if err := yaml.Unmarshal([]byte(doc), &v); err != nil {
 					return fmt.Errorf("%s: %w", path, err)
