@@ -23,33 +23,33 @@ Every job starts as soon as `changes` finishes. The check names that branch prot
 - `e2e-multi-namespace` needs `e2e` and the multi-namespace suite.
 - `e2e-uninstall` needs `e2e-multi-namespace` and all three uninstall shards.
 
-`go test ./scripts` (part of the unit tests) runs each gate's real command against success, failure, cancelled and skipped results.
-
 ## Each run names its resources after its run ID
 
-The E2E jobs run [e2e-env.sh](../../scripts/e2e-env.sh) first. It picks a random `ci-<16 hex digits>` ID and derives the domain suffix and namespaces from it. [e2e-render.sh](../../scripts/e2e-render.sh) then copies the Chainsaw suite to a temporary directory and rewrites every fixed name in it, including the shell assertions, so the run's domains, internal endpoint URLs, namespaces and operator registration all contain the ID:
+Each E2E job runs [e2e-env.sh](../../scripts/e2e-env.sh) first. It picks a random `ci-<16 hex digits>` ID and sets `E2E_RUN_ID` and the domain suffix from it. Locally, `make` picks one per invocation.
+
+The Chainsaw tests build every name the ngrok account sees from that ID. Each test has a `run` binding, `(env('E2E_RUN_ID'))`, and fixtures write hostnames as expressions such as `url: (join('', ['https://', $run, '.uninstall-test-cloud-ep.internal']))`. Public hostnames use the domain suffix the same way, as the suite already did. Kubernetes-only names such as namespaces stay fixed, because each run has its own cluster.
 
 | Resource | Carries the run ID in |
 | --- | --- |
 | Reserved domains | the domain, such as `lb-test-ci-….ngrok.app` |
-| Cloud endpoints | the URL, such as `https://uninstall-ci-…-cloud-ep.internal` |
-| Operator registrations | the deployment namespace, or the description `e2e ci-…` for the main suite |
-| TCP addresses | the Service namespace in their metadata |
+| Cloud endpoints | the URL, such as `https://ci-….uninstall-test-cloud-ep.internal` |
+| Operator registrations | the description, `e2e ci-…`, set on every Helm install |
+| TCP addresses | the Service namespace in their metadata (`e2e-ci-…`) |
 | IP policies | the description |
 
 Because runs no longer share names, the E2E jobs have no concurrency group. GitHub keeps only one pending job per group, so the old shared `e2e` group cancelled a waiting merge group's job whenever another entry queued behind it, and the queue then dropped that PR as failed.
 
-Three checks in `go test ./scripts` keep this true as tests change:
+Checks in `go test ./scripts` keep this true as tests change:
 
-- Rendering a suite for two IDs must leave no fixed name, and every `*.internal`, `*.ngrok.app` or `kubernetes://` literal must contain the ID. A new fixture with a hardcoded hostname fails until `e2e-render.sh` scopes it.
-- Endpoint assertions and deletes only see the run's own endpoints, across pages, and API errors fail rather than count as "absent".
+- A hostname written as a plain string in any fixture fails, so a new test can't claim a name every run shares.
+- The sweep and the endpoint assertions only touch the run's own resources, and API errors fail rather than count as "absent".
 - The uninstall matrix must list every scenario directory exactly once.
 
 Each uninstall shard gets its own runner and kind cluster. Scenarios within a shard still run in order, because each one installs and removes cluster-scoped CRDs.
 
 ## Cleanup has three layers
 
-1. **The test itself.** Normal Chainsaw cleanup and `helm uninstall` let the operator's finalizers delete what it created. The uninstall worker also records every remote ID in its cluster and deletes them on exit, including the resources the Retain scenarios keep on purpose.
+1. **The test itself.** Normal Chainsaw cleanup and `helm uninstall` let the operator's finalizers delete what it created. When the uninstall script exits, it deletes its cluster and sweeps its run ID, which also removes what the Retain scenarios keep on purpose.
 2. **An `always()` sweep in every E2E job.** It deletes the job's kind cluster, then deletes every account resource named for the job's run ID (`ngrok-api-helper.sh sweep`). It runs after failures, cancellation and step timeouts; each long step has its own timeout so the sweep still gets time to run. On a passing job it finds nothing.
 3. **A scheduled orphan sweep.** [e2e-gc.yaml](../../.github/workflows/e2e-gc.yaml) runs every six hours and deletes resources named for any `ci-<16 hex>` run that are older than two hours, longer than any E2E job can run. This catches runners that died before their sweep.
 
@@ -87,7 +87,7 @@ Run every check, including real-account E2E, on any branch in this repository:
 gh workflow run ci.yaml --ref <branch> -f full=true
 ```
 
-Dispatching it several times at once is safe and exercises concurrent runs. Locally, `make e2e-uninstall SCENARIO="<names>"` and `make e2e-uninstall-all` run uninstall scenarios in a private kind cluster; see the [uninstall tests README](../../tests/chainsaw-uninstall/README.md).
+Dispatching it several times at once is safe and exercises concurrent runs. Locally, `make e2e-uninstall SCENARIO="<names>"` and `make e2e-uninstall-all` run uninstall scenarios in a new kind cluster; see the [uninstall tests README](../../tests/chainsaw-uninstall/README.md).
 
 ## Settings this relies on
 

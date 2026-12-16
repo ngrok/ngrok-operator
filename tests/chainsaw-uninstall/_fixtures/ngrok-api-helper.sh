@@ -109,7 +109,7 @@ owned_endpoints() {
     endpoints=$(fetch_resources endpoints) || return $?
     jq -e --arg id "$E2E_RUN_ID" '
       if (.endpoints | type) != "array" then error("invalid endpoint response")
-      else {endpoints: [.endpoints[] | select(.url | test("(^|[.-])" + $id + "([.:-]|$)"))]} end
+      else {endpoints: [.endpoints[] | select(.url | test("(^|[^0-9a-z])" + $id + "([^0-9a-z]|$)"))]} end
     ' <<<"$endpoints" || return 3
 }
 
@@ -207,7 +207,7 @@ endpoint_delete_matching() {
 }
 
 # sweep deletes the account resources that carry a run identity in their URL,
-# domain, description, deployment namespace or metadata. With E2E_RUN_ID it
+# domain, description or metadata. With E2E_RUN_ID it
 # deletes that run's resources at any age. With SWEEP_OLDER_THAN=<seconds>
 # instead, it collects orphans: every ci-<16 hex> run's resources created
 # longer ago than that. Agent endpoints are skipped; they end with their agent.
@@ -229,7 +229,7 @@ sweep() {
     # Order matters: endpoints and operators release the domains they use.
     for entry in \
         'endpoints|select(.type == "cloud") | .url' \
-        'kubernetes_operators:operators|[.description, .deployment.namespace] | join(" ")' \
+        'kubernetes_operators:operators|.description' \
         'reserved_domains|.domain' \
         'ip_policies|.description' \
         'reserved_addrs|.metadata'; do

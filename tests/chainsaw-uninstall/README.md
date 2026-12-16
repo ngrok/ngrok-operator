@@ -38,27 +38,21 @@ make e2e-uninstall SCENARIO=delete-policy-bundled-crds DEBUG=1
 make e2e-uninstall-all
 ```
 
-Each invocation is one worker: it builds the image once, creates its own kind
-cluster and kubeconfig, and runs its scenarios in order. Scenarios can't share a
+[e2e-uninstall.sh](../../scripts/e2e-uninstall.sh) builds the image once, creates
+a new kind cluster, and runs the scenarios in order. Scenarios can't share a
 cluster concurrently because they install and remove cluster-scoped CRDs, and
-the multi-operator tests must prove that B survives A's uninstall. CI runs the
-scenarios as three shards, one worker per runner (see the `e2e-uninstall-tests`
-matrix in [ci.yaml](../../.github/workflows/ci.yaml)).
+the multi-operator tests must prove that B survives A's uninstall. On exit it
+deletes the cluster and sweeps the run's ngrok resources. CI runs the scenarios
+as three shards, one per runner (see the `e2e-uninstall-tests` matrix in
+[ci.yaml](../../.github/workflows/ci.yaml)).
 
-Each worker generates a `ci-<16 hex digits>` identity (`E2E_RUN_ID`) and renders a
-private copy of these fixtures with [e2e-render.sh](../../scripts/e2e-render.sh),
-which puts the identity in every URL, hostname, namespace and shell assertion.
-Endpoint assertions and deletes only see endpoints carrying that identity, and
-API errors fail the test rather than count as absence. `go test ./scripts`
-fails if a rendered fixture contains an `*.internal`, `*.ngrok.app` or
-`kubernetes://` name without the identity, so a new fixture can't reuse a name
-another run holds.
-
-On exit the worker records the remote IDs in its cluster, runs `helm uninstall`,
-stops any surviving operator, deletes the recorded IDs, and then sweeps
-everything else named for its identity (`ngrok-api-helper.sh sweep`). It deletes
-its cluster only when cleanup succeeds; the work directory under `$RUNNER_TEMP`
-(or `$TMPDIR`) keeps the reports and `remote-paths.txt`.
+Every URL and hostname in these fixtures includes the run ID (`E2E_RUN_ID`,
+bound as `$run`), so concurrent runs never share a name in the ngrok account.
+Write new ones the same way, such as
+`url: (join('', ['https://', $run, '.uninstall-test-my-ep.internal']))`;
+`go test ./scripts` fails on a hostname written as a plain string. Endpoint
+assertions only see endpoints carrying the run ID, so a pattern such as
+`uninstall-test-cloud-ep.internal` never matches another run's endpoint.
 
 ## Test Scenarios
 
@@ -115,11 +109,13 @@ tests/chainsaw-uninstall/
 ## Debugging
 
 ```bash
-# List only this worker's endpoints (use its E2E_RUN_ID from E2E_WORKER)
+# Pause at a failure, with the cluster still up
+make e2e-uninstall SCENARIO=delete-policy-bundled-crds DEBUG=1
+
+# List a run's endpoints (its ID is in every endpoint URL)
 E2E_RUN_ID=ci-0123456789abcdef ./tests/chainsaw-uninstall/_fixtures/ngrok-api-helper.sh endpoint list
 
-# Set KUBECONFIG to the worker's printed private kubeconfig path first.
-# Check what the operator created in that cluster
+# Check what the operator created in the cluster
 kubectl get cloudendpoints.ngrok.com,agentendpoints.ngrok.com -A
 
 # Verify finalizers

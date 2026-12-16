@@ -248,8 +248,7 @@ jobs:
       run: |
         result=0
         for side in a b; do
-          variable="E2E_NAMESPACE_${side^^}"
-          namespace=${!variable}
+          namespace="namespace-$side"
           kubectl -n "$namespace" delete kubernetesoperators.ngrok.com "ngrok-operator-$side" --ignore-not-found --timeout=2m || result=1
           helm uninstall "ngrok-operator-$side" -n "$namespace" --ignore-not-found --wait --timeout=2m || result=1
         done

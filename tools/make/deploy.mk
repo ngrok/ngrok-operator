@@ -78,12 +78,10 @@ deploy_for_e2e: _deploy-check-env-vars docker-build manifests _helm_setup kind-l
 		--set ngrok.log.level=debug \
 		--set ngrok.log.stacktraceLevel=panic \
 		--set ngrok.metadata.env=local,ngrok.metadata.from=makefile \
-		$(if $(E2E_RUN_ID),--set-string ngrok.description="e2e $(E2E_RUN_ID)",) \
+		--set-string ngrok.description="e2e $(E2E_RUN_ID)" \
 		--set ngrok.features.cleanup.drainPolicy="Delete"
 
 .PHONY: deploy_multi_namespace
-E2E_NAMESPACE_A ?= namespace-a
-E2E_NAMESPACE_B ?= namespace-b
 ## 1. We want to install the CRDs only once at the beginning
 ## 2. We want to make a namespace-a and namespace-b
 ## 3. We want to install the helm chart twice, watching only the namespace belonging to each one
@@ -95,30 +93,30 @@ deploy_multi_namespace: _deploy-check-env-vars docker-build manifests _helm_setu
 
 	helm upgrade ngrok-operator-a $(HELM_CHART_DIR) --install \
 		--kube-context=kind-$(KIND_CLUSTER_NAME) \
-		--namespace $(E2E_NAMESPACE_A) \
+		--namespace namespace-a \
 		--create-namespace \
 		--set installCRDs=false \
 		--set image.repository=$(IMG) \
 		--set image.tag="latest" \
 		--set ngrok.features.ingress.controllerName="k8s.ngrok.com/ingress-controller-a" \
 		--set ngrok.features.ingress.ingressClass.name="ngrok-a" \
-		--set ngrok.features.ingress.watchNamespace="$(E2E_NAMESPACE_A)" \
+		--set ngrok.features.ingress.watchNamespace="namespace-a" \
 		--set ngrok.credentials.accessToken=$(NGROK_ACCESS_TOKEN) \
 		--set ngrok.log.format=console \
 		--set-string ngrok.log.level="8" \
 		--set ngrok.log.stacktraceLevel=panic \
 		--set ngrok.features.cleanup.drainPolicy="Delete" \
 		--set ngrok.metadata.env=local,ngrok.metadata.from=makefile \
-		$(HELM_DESCRIPTION_FLAG)
+		--set-string ngrok.description="e2e $(E2E_RUN_ID)"
 
 	helm upgrade ngrok-operator-b $(HELM_CHART_DIR) --install \
 		--kube-context=kind-$(KIND_CLUSTER_NAME) \
-		--namespace $(E2E_NAMESPACE_B) \
+		--namespace namespace-b \
 		--create-namespace \
 		--set installCRDs=false \
 		--set ngrok.features.ingress.controllerName="k8s.ngrok.com/ingress-controller-b" \
 		--set ngrok.features.ingress.ingressClass.name="ngrok-b" \
-		--set ngrok.features.ingress.watchNamespace="$(E2E_NAMESPACE_B)" \
+		--set ngrok.features.ingress.watchNamespace="namespace-b" \
 		--set image.repository=$(IMG) \
 		--set image.tag="latest" \
 		--set ngrok.credentials.accessToken=$(NGROK_ACCESS_TOKEN) \
@@ -127,7 +125,7 @@ deploy_multi_namespace: _deploy-check-env-vars docker-build manifests _helm_setu
 		--set ngrok.log.stacktraceLevel=panic \
 		--set ngrok.features.cleanup.drainPolicy="Delete" \
 		--set ngrok.metadata.env=local,ngrok.metadata.from=makefile \
-		$(HELM_DESCRIPTION_FLAG)
+		--set-string ngrok.description="e2e $(E2E_RUN_ID)"
 
 .PHONY: kind-load-image
 kind-load-image: ## Load the locally built image into the kind cluster.

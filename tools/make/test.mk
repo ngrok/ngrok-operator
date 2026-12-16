@@ -1,6 +1,11 @@
 ##@ Testing
 
-E2E_RUN_ID ?=
+# Every name the E2E tests create in the ngrok account includes this ID, so
+# concurrent runs don't collide. CI sets it per job (scripts/e2e-env.sh).
+ifeq ($(E2E_RUN_ID),)
+E2E_RUN_ID := ci-$(shell od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+endif
+export E2E_RUN_ID
 E2E_NAMESPACE ?= e2e
 
 # Domain suffix used when reserving ngrok domains in chainsaw e2e tests.
@@ -41,13 +46,18 @@ validate: build test lint manifests helm-update-snapshots ## Validate the codeba
 e2e-tests: ## Run e2e tests
 	CHAINSAW_NGROK_DOMAIN_SUFFIX=$(CHAINSAW_NGROK_DOMAIN_SUFFIX) \
 	CHAINSAW_NGROK_DOMAIN_SUFFIX_DASHES=$(CHAINSAW_NGROK_DOMAIN_SUFFIX_DASHES) \
-	./scripts/e2e-tests.sh chainsaw
+	chainsaw test ./tests/chainsaw \
+		--exclude-test-regex 'chainsaw/_skip_*.yaml' \
+		--namespace $(E2E_NAMESPACE) \
+		--cleanup-timeout 2m
 
 .PHONY: e2e-tests-multi-ns
 e2e-tests-multi-ns: ## Run multi-namespace e2e tests
 	CHAINSAW_NGROK_DOMAIN_SUFFIX=$(CHAINSAW_NGROK_DOMAIN_SUFFIX) \
 	CHAINSAW_NGROK_DOMAIN_SUFFIX_DASHES=$(CHAINSAW_NGROK_DOMAIN_SUFFIX_DASHES) \
-	./scripts/e2e-tests.sh chainsaw-multi-ns
+	chainsaw test ./tests/chainsaw-multi-ns \
+		--namespace namespace-a \
+		--cleanup-timeout 2m
 
 .PHONY: e2e-tests-private-endpoints
 e2e-tests-private-endpoints: ## Run private endpoints e2e tests in parallel. Needs the feature on and kind DNS set up (make deploy_with_private_endpoints kind-private-endpoints-dns).
@@ -59,11 +69,11 @@ e2e-tests-private-endpoints: ## Run private endpoints e2e tests in parallel. Nee
 .PHONY: e2e-clean
 e2e-clean: ## Clean up e2e tests
 	@rc=0; \
-	kubectl delete ns $(or $(E2E_NAMESPACE),e2e) --ignore-not-found || rc=1; \
+	kubectl delete ns $(E2E_NAMESPACE) --ignore-not-found || rc=1; \
 	kubectl delete --all services -n ngrok-operator || rc=1; \
 	kubectl delete --all kubernetesoperators.ngrok.com -n ngrok-operator || rc=1; \
 	helm --namespace ngrok-operator uninstall ngrok-operator || rc=1; \
-	$(if $(E2E_RUN_ID),./tests/chainsaw-uninstall/_fixtures/ngrok-api-helper.sh sweep || rc=1;, ) \
+	./tests/chainsaw-uninstall/_fixtures/ngrok-api-helper.sh sweep || rc=1; \
 	exit $$rc
 
 ##@ Uninstall E2E Tests
@@ -73,12 +83,12 @@ e2e-clean: ## Clean up e2e tests
 SCENARIO ?= delete-policy-bundled-crds
 
 .PHONY: e2e-uninstall
-e2e-uninstall: ## Run uninstall scenarios in a private kind cluster. SCENARIO takes one or more names.
-	./scripts/e2e-uninstall.sh $(SCENARIO)
+e2e-uninstall: ## Run uninstall scenarios in a new kind cluster. SCENARIO takes one or more names.
+	CHAINSAW_NGROK_DOMAIN_SUFFIX=$(CHAINSAW_NGROK_DOMAIN_SUFFIX) ./scripts/e2e-uninstall.sh $(SCENARIO)
 
 .PHONY: e2e-uninstall-all
-e2e-uninstall-all: ## Run every uninstall scenario, in order, in one private kind cluster.
-	./scripts/e2e-uninstall.sh all
+e2e-uninstall-all: ## Run every uninstall scenario, in order, in a new kind cluster.
+	CHAINSAW_NGROK_DOMAIN_SUFFIX=$(CHAINSAW_NGROK_DOMAIN_SUFFIX) ./scripts/e2e-uninstall.sh all
 
 E2E_IMAGE_PREPARED ?=
 .PHONY: e2e-image

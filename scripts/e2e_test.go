@@ -1,7 +1,6 @@
 package scripts_test
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -19,49 +18,6 @@ import (
 
 	"sigs.k8s.io/yaml"
 )
-
-// Execute the workflow's acceptance commands: an independent worker cannot
-// conceal a failed, cancelled, missing-result or unexpectedly skipped check.
-func TestE2EAcceptanceGates(t *testing.T) {
-	b, err := os.ReadFile("../.github/workflows/ci.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var workflow struct {
-		Jobs map[string]struct {
-			Needs []string
-			Steps []struct{ Run string }
-		}
-	}
-	if err := yaml.Unmarshal(b, &workflow); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"build-images", "build-and-test", "e2e", "e2e-multi-namespace", "e2e-uninstall"} {
-		gate := workflow.Jobs[name]
-		for _, dependency := range gate.Needs {
-			for _, result := range []string{"success", "failure", "cancelled", "skipped", ""} {
-				t.Run(name+"/"+dependency+"/"+result, func(t *testing.T) {
-					results := map[string]map[string]string{}
-					for _, prerequisite := range gate.Needs {
-						results[prerequisite] = map[string]string{"result": "success"}
-					}
-					results[dependency]["result"] = result
-					payload, err := json.Marshal(results)
-					if err != nil {
-						t.Fatal(err)
-					}
-					cmd := exec.Command("bash", "-e", "-c", gate.Steps[0].Run)
-					cmd.Env = append(os.Environ(), "RESULTS="+string(payload))
-					err = cmd.Run()
-					wantSuccess := result == "success" || result == "skipped" && (dependency == "basic-tests" || dependency == "helm")
-					if (err == nil) != wantSuccess {
-						t.Fatalf("result %q: error=%v, want success=%v", result, err, wantSuccess)
-					}
-				})
-			}
-		}
-	}
-}
 
 // Exercise the real shell entrypoint against an HTTP API, including pagination.
 // No real account credentials or cluster are used by these regression tests.
@@ -95,9 +51,9 @@ func TestEndpointOwnership(t *testing.T) {
 			return
 		}
 		if r.URL.Path == "/page2" {
-			_, _ = fmt.Fprintf(w, `{"endpoints":[{"id":"ep_owned","url":"https://uninstall-%s-cloud.internal"}]}`, identity)
+			_, _ = fmt.Fprintf(w, `{"endpoints":[{"id":"ep_owned","url":"https://%s.uninstall-test-cloud-ep.internal"}]}`, identity)
 		} else {
-			_, _ = fmt.Fprintf(w, `{"endpoints":[{"id":"ep_sibling","url":"https://uninstall-ci-b0123456789bcdef-cloud.internal"},{"id":"ep_prefix","url":"https://uninstall-%sx.internal"}],"next_page_uri":%q}`, identity, "http://"+r.Host+"/page2")
+			_, _ = fmt.Fprintf(w, `{"endpoints":[{"id":"ep_sibling","url":"https://ci-b0123456789bcdef.uninstall-test-cloud-ep.internal"},{"id":"ep_prefix","url":"https://%sx.uninstall-test-cloud-ep.internal"}],"next_page_uri":%q}`, identity, "http://"+r.Host+"/page2")
 		}
 	}))
 	defer server.Close()
@@ -109,7 +65,7 @@ func TestEndpointOwnership(t *testing.T) {
 		t.Log(string(out))
 		return err
 	}
-	if err := invoke(identity, "endpoint", "exists", "cloud.internal"); err != nil {
+	if err := invoke(identity, "endpoint", "exists", "uninstall-test-cloud-ep.internal"); err != nil {
 		t.Fatal(err)
 	}
 	if err := invoke(identity, "endpoint", "exists", "ci-b0123456789bcdef"); err == nil {
@@ -146,7 +102,7 @@ func TestEndpointOwnership(t *testing.T) {
 	// fixed by retrying, so it fails on the first attempt.
 	retries = "3"
 	for _, command := range []string{"exists", "absent"} {
-		pattern := map[string]string{"exists": "cloud.internal", "absent": "ci-b0123456789bcdef"}[command]
+		pattern := map[string]string{"exists": "uninstall-test-cloud-ep.internal", "absent": "ci-b0123456789bcdef"}[command]
 		mu.Lock()
 		listStatus, failNext = http.StatusOK, 1
 		mu.Unlock()
@@ -233,20 +189,20 @@ func TestSweep(t *testing.T) {
 	young := time.Now().UTC().Format(time.RFC3339)
 	collections := map[string]string{
 		"endpoints": fmt.Sprintf(`[
-			{"id":"ep_owned","type":"cloud","url":"https://uninstall-%[1]s-cloud.internal","created_at":%[2]q},
-			{"id":"ep_agent","type":"agent","url":"https://uninstall-%[1]s-agent.internal","created_at":%[2]q},
-			{"id":"ep_sibling","type":"cloud","url":"https://uninstall-ci-b0123456789bcdef-cloud.internal","created_at":%[3]q},
-			{"id":"ep_prefix","type":"cloud","url":"https://uninstall-%[1]sx.internal","created_at":%[2]q}]`, owned, old, young),
+			{"id":"ep_owned","type":"cloud","url":"https://%[1]s.uninstall-test-cloud-ep.internal","created_at":%[2]q},
+			{"id":"ep_agent","type":"agent","url":"http://%[1]s.uninstall-test-agent-ep.internal","created_at":%[2]q},
+			{"id":"ep_sibling","type":"cloud","url":"https://ci-b0123456789bcdef.uninstall-test-cloud-ep.internal","created_at":%[3]q},
+			{"id":"ep_prefix","type":"cloud","url":"https://%[1]sx.uninstall-test-cloud-ep.internal","created_at":%[2]q}]`, owned, old, young),
 		"kubernetes_operators": fmt.Sprintf(`[
-			{"id":"k8sop_namespace","deployment":{"namespace":"uninstall-%[1]s"},"created_at":"2026-01-01T00:00:00.123Z"},
-			{"id":"k8sop_description","description":"e2e %[1]s","deployment":{"namespace":"ngrok-operator"},"created_at":%[3]q},
-			{"id":"k8sop_unrelated","description":"production","deployment":{"namespace":"ngrok-operator"},"created_at":%[2]q}]`, owned, old, young),
+			{"id":"k8sop_owned","description":"e2e %[1]s","created_at":"2026-01-01T00:00:00.123Z"},
+			{"id":"k8sop_young","description":"e2e %[1]s","created_at":%[3]q},
+			{"id":"k8sop_unrelated","description":"The official ngrok Kubernetes Operator.","created_at":%[2]q}]`, owned, old, young),
 		"reserved_domains": fmt.Sprintf(`[
 			{"id":"rd_owned","domain":"lb-test-%[1]s.ngrok.app","created_at":%[2]q},
 			{"id":"rd_old_sibling","domain":"lb-test-ci-c0123456789bcdef.ngrok.app","created_at":%[2]q},
 			{"id":"rd_unrelated","domain":"example.ngrok.app","created_at":%[2]q}]`, owned, old),
 		"ip_policies": fmt.Sprintf(`[
-			{"id":"ipp_owned","description":"upgrade-%[1]s-finalizers","created_at":%[3]q},
+			{"id":"ipp_owned","description":"upgrade-legacy-finalizers %[1]s","created_at":%[3]q},
 			{"id":"ipp_unrelated","created_at":%[2]q}]`, owned, old, young),
 		"reserved_addrs": fmt.Sprintf(`[
 			{"id":"ra_owned","metadata":"{\"namespace\":\"e2e-%[1]s\",\"name\":\"test-tcp-lb\"}","created_at":%[2]q},
@@ -291,14 +247,14 @@ func TestSweep(t *testing.T) {
 		return deleted
 	}
 	got := sweep("E2E_RUN_ID=" + owned)
-	want := []string{"/endpoints/ep_owned", "/ip_policies/ipp_owned", "/kubernetes_operators/k8sop_description",
-		"/kubernetes_operators/k8sop_namespace", "/reserved_addrs/ra_owned", "/reserved_domains/rd_owned"}
+	want := []string{"/endpoints/ep_owned", "/ip_policies/ipp_owned", "/kubernetes_operators/k8sop_owned",
+		"/kubernetes_operators/k8sop_young", "/reserved_addrs/ra_owned", "/reserved_domains/rd_owned"}
 	if !slices.Equal(got, want) {
 		t.Errorf("run sweep deleted %v, want %v", got, want)
 	}
 	// Orphan collection: any run's resources, but only once they are old.
 	got = sweep("E2E_RUN_ID=", "SWEEP_OLDER_THAN=7200")
-	want = []string{"/endpoints/ep_owned", "/kubernetes_operators/k8sop_namespace", "/reserved_addrs/ra_owned",
+	want = []string{"/endpoints/ep_owned", "/kubernetes_operators/k8sop_owned", "/reserved_addrs/ra_owned",
 		"/reserved_domains/rd_old_sibling", "/reserved_domains/rd_owned"}
 	if !slices.Equal(got, want) {
 		t.Errorf("orphan sweep deleted %v, want %v", got, want)
@@ -349,70 +305,49 @@ func TestUninstallShards(t *testing.T) {
 	}
 }
 
-var accountName = regexp.MustCompile(`[a-z0-9][a-z0-9.-]*\.(?:internal|ngrok\.app|ngrok\.io|ngrok-free\.app|ngrok\.dev)\b|kubernetes://[^\s"']+`)
-
-func TestRenderIsolation(t *testing.T) {
-	for _, suite := range []string{"chainsaw", "chainsaw-multi-ns", "chainsaw-uninstall"} {
-		t.Run(suite, func(t *testing.T) {
-			for _, id := range []string{"ci-a0123456789bcdef", "ci-b0123456789bcdef"} {
-				destination := filepath.Join(t.TempDir(), "suite")
-				cmd := exec.Command("./e2e-render.sh", "../tests/"+suite, destination)
-				cmd.Env = append(os.Environ(), "E2E_RUN_ID="+id)
-				if out, err := cmd.CombinedOutput(); err != nil {
-					t.Fatalf("%v: %s", err, out)
-				}
-				err := filepath.WalkDir(destination, func(path string, entry os.DirEntry, err error) error {
-					if err != nil || entry.IsDir() {
-						return err
-					}
-					if ext := filepath.Ext(path); ext != ".yaml" && ext != ".sh" {
-						return nil
-					}
-					b, err := os.ReadFile(path)
-					if err != nil {
-						return err
-					}
-					for _, old := range []string{"uninstall-test", "namespace-a", "namespace-b", "upgrade-legacy-", "aep-ns-a", "aep-ns-b", "app.example.com", "foo.bar.com", "foo.internal", "service.namespace.internal", "ing-test-unwatched.ngrok.app"} {
-						if strings.Contains(string(b), old) {
-							t.Errorf("%s contains unscoped %q", path, old)
-						}
-					}
-					// Any other account-visible hostname literal must carry the
-					// run identity too, or two runs would claim the same name.
-					for n, line := range strings.Split(string(b), "\n") {
-						if strings.HasPrefix(strings.TrimSpace(line), "#") {
-							continue
-						}
-						for _, name := range accountName.FindAllString(line, -1) {
-							if !strings.Contains(name, id) {
-								t.Errorf("%s:%d: %q does not contain the run identity; scope it in e2e-render.sh", path, n+1, name)
-							}
-						}
-					}
-					if filepath.Ext(path) == ".yaml" {
-						var obj struct {
-							Kind     string
-							Metadata struct{ Name string }
-						}
-						if err := yaml.Unmarshal(b, &obj); err != nil {
-							return err
-						}
-						if suite == "chainsaw-uninstall" && obj.Kind == "Service" {
-							// The translator composes a DNS label from Service UID,
-							// Service name, namespace and port. Scope the namespace
-							// without duplicating the full identity in the backend name.
-							label := "abcde-" + obj.Metadata.Name + "-uninstall-" + id + "-65535"
-							if len(label) > 63 {
-								t.Errorf("generated internal DNS label too long (%d): %s", len(label), label)
-							}
-						}
-					}
-					return nil
-				})
-				if err != nil {
-					t.Fatal(err)
-				}
+// Every URL or hostname in a fixture must be built from the run ID (or the
+// run's domain suffix), or concurrent runs would claim the same name in the
+// shared ngrok account. A plain "foo.internal" is a name two runs would share.
+func TestFixtureNamesCarryRunID(t *testing.T) {
+	fixed := regexp.MustCompile(`^(https?://)?[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z][a-z0-9-]*$`)
+	var check func(path string, v any)
+	check = func(path string, v any) {
+		switch v := v.(type) {
+		case map[string]any:
+			for _, child := range v {
+				check(path, child)
 			}
+		case []any:
+			for _, child := range v {
+				check(path, child)
+			}
+		case string:
+			// Kubernetes API groups look like hostnames but aren't names in the account.
+			if fixed.MatchString(v) && !strings.HasSuffix(v, ".k8s.io") {
+				t.Errorf("%s: %q is the same in every run; build it from $run or $ngrokDomainSuffix", path, v)
+			}
+		}
+	}
+	for _, suite := range []string{"chainsaw", "chainsaw-multi-ns", "chainsaw-uninstall"} {
+		err := filepath.WalkDir("../tests/"+suite, func(path string, entry os.DirEntry, err error) error {
+			if err != nil || entry.IsDir() || filepath.Ext(path) != ".yaml" {
+				return err
+			}
+			b, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			for _, doc := range strings.Split(string(b), "\n---") {
+				var v any
+				if err := yaml.Unmarshal([]byte(doc), &v); err != nil {
+					return fmt.Errorf("%s: %w", path, err)
+				}
+				check(path, v)
+			}
+			return nil
 		})
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 }

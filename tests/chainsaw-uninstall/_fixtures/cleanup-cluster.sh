@@ -61,7 +61,7 @@ echo "=== Deleting this worker's leftover endpoints ==="
 # Each scenario must start without endpoints left by its worker's earlier
 # scenarios. The API helper also scopes this regex to the complete E2E_RUN_ID;
 # an unrelated run must never be observed or deleted here.
-"$(dirname "$0")/ngrok-api-helper.sh" endpoint delete-matching '^[a-z]+://uninstall-test-' || exit 1
+"$(dirname "$0")/ngrok-api-helper.sh" endpoint delete-matching 'uninstall-test-' || exit 1
 
 echo "=== Cleaning up resources in test namespaces ==="
 # Don't delete namespaces - chainsaw manages them
