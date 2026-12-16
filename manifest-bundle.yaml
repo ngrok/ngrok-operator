@@ -5521,10 +5521,23 @@ spec:
     spec:
       serviceAccountName: ngrok-operator-cleanup
       restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
       containers:
         - name: cleanup
-          image: "bitnami/kubectl:latest"
+          image: "alpine/kubectl:latest"
           imagePullPolicy: IfNotPresent
+          # The image runs as root by default. kubectl needs a writable HOME for its cache.
+          env:
+            - name: HOME
+              value: /tmp
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
           command:
             - /bin/sh
             - -c

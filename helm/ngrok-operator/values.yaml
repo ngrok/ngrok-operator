@@ -269,6 +269,7 @@ ngrok:
 ##
 ## @param components.cleanupHook.image.repository The repository for the kubectl image used by the cleanup hook
 ## @param components.cleanupHook.image.tag The tag for the kubectl image
+## @param components.cleanupHook.image.digest The digest for the kubectl image. When set, it takes precedence over the tag
 ## @param components.cleanupHook.image.pullPolicy The pull policy for the cleanup hook image
 ## @param components.cleanupHook.resources.limits The resources limits for the cleanup hook container
 ## @param components.cleanupHook.resources.requests The requested resources for the cleanup hook container
@@ -385,8 +386,9 @@ components:
     #   type: RollingUpdate
   cleanupHook:
     image:
-      repository: bitnami/kubectl
+      repository: alpine/kubectl
       tag: latest
+      digest: ""
       pullPolicy: IfNotPresent
     resources:
       limits: {}

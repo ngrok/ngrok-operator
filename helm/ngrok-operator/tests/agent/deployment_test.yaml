@@ -226,6 +226,31 @@ tests:
   asserts:
   - notExists:
       path: spec.template.spec.affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution
+- it: Renders a string components.agent.affinity as YAML, expanding templates in it
+  release:
+    name: my-release
+  set:
+    components.agent:
+      affinity: |
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: release
+                operator: In
+                values: ["{{ .Release.Name }}"]
+  template: agent/deployment.yaml
+  asserts:
+  - equal:
+      path: spec.template.spec.affinity
+      value:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: release
+                operator: In
+                values: [my-release]
 - it: Applies components.common volumes, mounts and lifecycle to the agent
   set:
     components.common:
