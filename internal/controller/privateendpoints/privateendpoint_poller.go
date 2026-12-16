@@ -151,8 +151,7 @@ func managedLabels() map[string]string {
 func desiredSpecs(log logr.Logger, eps []*ngrok.Endpoint) map[string]ngrokv1.PrivateEndpointSpec {
 	out := map[string]ngrokv1.PrivateEndpointSpec{}
 	for _, ep := range eps {
-		// kubernetes-bound endpoints are already served in-cluster by the
-		// bindings feature.
+		// Private dial can't reach kubernetes-bound endpoints.
 		if slices.Contains(ep.Bindings, "kubernetes") {
 			continue
 		}

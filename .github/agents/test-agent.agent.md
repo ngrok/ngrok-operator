@@ -24,7 +24,6 @@ You are a specialized AI agent with expert knowledge of testing the ngrok Kubern
 internal/
   controller/
     agent/           # AgentEndpoint controller tests (suite_test.go + *_test.go)
-    bindings/        # BoundEndpoint controller tests
     gateway/         # Gateway API controller tests
     ingress/         # Ingress/Domain controller tests
     ngrok/           # NgrokTrafficPolicy/CloudEndpoint controller tests

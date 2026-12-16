@@ -124,17 +124,6 @@ Create the name of the agent service account to use
 {{- end -}}
 
 {{/*
-Create the name of the bindings-forwarder service account to use
-*/}}
-{{- define "ngrok-operator.bindings.forwarder.serviceAccountName" -}}
-{{- if .Values.components.bindingsForwarder.serviceAccount.create -}}
-    {{ default (printf "%s-bindings-forwarder" (include "ngrok-operator.fullname" .)) .Values.components.bindingsForwarder.serviceAccount.name }}
-{{- else -}}
-    {{ default "default" .Values.components.bindingsForwarder.serviceAccount.name }}
-{{- end -}}
-{{- end -}}
-
-{{/*
 Create the name of the private endpoint forwarder service account to use
 */}}
 {{- define "ngrok-operator.privateEndpoints.forwarder.serviceAccountName" -}}

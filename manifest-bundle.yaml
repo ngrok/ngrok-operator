@@ -716,24 +716,21 @@ spec:
       priority: 1
       type: string
     deprecated: true
-    deprecationWarning: ingress.k8s.ngrok.com/v1alpha1 IPPolicy is deprecated; use
-      ngrok.com/v1 IPPolicy instead. Re-stamp the manifest's apiVersion and apply
-      it, wait for the new object to be Ready, then delete this one. The IP policy
-      keeps its ID.
+    deprecationWarning: 'ingress.k8s.ngrok.com/v1alpha1 IPPolicy is deprecated and
+      1.0 no longer reconciles it; use ngrok.com/v1 IPPolicy instead. Migrate on 0.25
+      before upgrading to 1.0: a v1 IPPolicy first created on 1.0 gets a new IP policy
+      ID.'
     name: v1alpha1
     schema:
       openAPIV3Schema:
         description: |-
           IPPolicy is the Schema for the ippolicies API.
 
-          Deprecated: superseded by the canonical ngrok.com/v1 IPPolicy. This kind
-          stays fully operable and readable for the whole migration window — see
-          docs/developer-guide/passivity-shims.md §"Per-shim catalog: TrafficPolicy
-          CRD kind + group rename" for the pattern this follows
-          (LEGACY-ippolicy-kind). Everything that reconciles, resolves, or watches an
-          IPPolicy should be written against internal/ippolicy.IPPolicyResource so it
-          serves both kinds from one implementation, rather than duplicating logic
-          per kind.
+          Deprecated: use the canonical ngrok.com/v1 IPPolicy. Since 1.0 this kind is
+          still served but no longer reconciled; see
+          docs/developer-guide/passivity-shims.md.
+
+          LEGACY-ippolicy-kind: 1.1 removes this type and its CRD.
         properties:
           apiVersion:
             description: |-
@@ -1841,7 +1838,6 @@ kind: CustomResourceDefinition
 metadata:
   annotations:
     controller-gen.kubebuilder.io/version: v0.23.0
-    helm.sh/resource-policy: keep
   name: ippolicies.ngrok.com
 spec:
   group: ngrok.com
@@ -1880,20 +1876,7 @@ spec:
     name: v1
     schema:
       openAPIV3Schema:
-        description: |-
-          IPPolicy is the Schema for the ippolicies API in the canonical ngrok.com/v1
-          group. It replaces the deprecated ingress.k8s.ngrok.com/v1alpha1 IPPolicy.
-
-          LEGACY-ippolicy-kind: this is the canonical half of a dual-CRD passive
-          migration, following the same pattern used for
-          ngrok.com/v1 TrafficPolicy (see docs/developer-guide/passivity-shims.md
-          §"Per-shim catalog: TrafficPolicy CRD kind + group rename"). The deprecated
-          ingress.k8s.ngrok.com/v1alpha1 IPPolicy stays fully operable and readable
-          for the whole migration window; nothing about it changes here beyond
-          documentation and the addition of the shared ippolicy.IPPolicyResource
-          accessors. Everything that reconciles, resolves, or watches an IPPolicy
-          should be written against internal/ippolicy.IPPolicyResource so it serves
-          both kinds from one implementation, rather than duplicating logic per kind.
+        description: IPPolicy is the Schema for the ippolicies API.
         properties:
           apiVersion:
             description: |-
@@ -1913,12 +1896,7 @@ spec:
           metadata:
             type: object
           spec:
-            description: |-
-              IPPolicySpec defines the desired state of IPPolicy.
-
-              The spec is compatible with the deprecated
-              ingress.k8s.ngrok.com/v1alpha1 IPPolicySpec, except that spec and rule
-              metadata are typed maps rather than schemaless values.
+            description: IPPolicySpec defines the desired state of IPPolicy.
             properties:
               description:
                 default: Created by ngrok-operator
@@ -1938,9 +1916,7 @@ spec:
               rules:
                 description: Rules is a list of rules that belong to the policy
                 items:
-                  description: |-
-                    IPPolicyRule mirrors ingress.k8s.ngrok.com/v1alpha1 IPPolicyRule field for
-                    field, except that Metadata is a typed map rather than a schemaless value.
+                  description: IPPolicyRule is one allow or deny rule of an IPPolicy.
                   properties:
                     action:
                       enum:
@@ -2087,13 +2063,6 @@ spec:
     - jsonPath: .status.enabledFeatures
       name: Enabled Features
       type: string
-    - jsonPath: .spec.binding.endpointSelectors
-      name: Endpoint Selectors
-      type: string
-    - jsonPath: .spec.binding.ingressEndpoint
-      name: Binding Ingress Endpoint
-      priority: 2
-      type: string
     - description: Age
       jsonPath: .metadata.creationTimestamp
       name: Age
@@ -2135,30 +2104,6 @@ spec:
             type: object
           spec:
             properties:
-              binding:
-                description: Configuration for the binding feature of this Kubernetes
-                  Operator
-                properties:
-                  endpointSelectors:
-                    description: EndpointSelectors is a list of cel expression that
-                      determine which kubernetes-bound Endpoints will be created by
-                      the operator
-                    items:
-                      type: string
-                    type: array
-                  ingressEndpoint:
-                    description: The public ingress endpoint for this Kubernetes Operator
-                    type: string
-                  tlsSecretName:
-                    default: default-tls
-                    description: TlsSecretName is the name of the k8s secret that
-                      contains the TLS private/public keys to use for the ngrok forwarding
-                      endpoint
-                    type: string
-                required:
-                - endpointSelectors
-                - tlsSecretName
-                type: object
               deployment:
                 description: Deployment information of this Kubernetes Operator
                 properties:
@@ -2195,7 +2140,6 @@ spec:
                   enum:
                   - ingress
                   - gateway
-                  - bindings
                   type: string
                 type: array
               metadata:
@@ -2217,11 +2161,6 @@ spec:
           status:
             description: KubernetesOperatorStatus defines the observed state of KubernetesOperator
             properties:
-              bindingsIngressEndpoint:
-                description: |-
-                  BindingsIngressEndpoint is the URL that the operator will use to talk
-                  to the ngrok edge when forwarding traffic for k8s-bound endpoints
-                type: string
               conditions:
                 description: |-
                   Conditions describe the current state of the KubernetesOperator.
@@ -3823,81 +3762,6 @@ rules:
   - watch
 
 ---
-# Source: ngrok-operator/templates/api-manager/bindings-cluster-role.yaml
-# Bindings RBAC: cluster-wide rules required by the BoundEndpoint controller
-# (binding poller) that runs in api-manager. These rules are always cluster-wide
-# regardless of `watchNamespace` because:
-#
-#  - BoundEndpoint CRs are reconciled cluster-wide.
-#  - The poller creates Kubernetes Services in any namespace based on the
-#    BoundEndpoint's top-level domain, so cross-namespace Service write access
-#    is required.
-#
-# This is symmetric with the bindings-forwarder ClusterRole for cluster-wide
-# Pod watches — both binding components have a cluster-wide footprint by design.
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
-metadata:
-  name: ngrok-operator-bindings-cluster-role
-rules:
-- apiGroups:
-  - bindings.k8s.ngrok.com
-  resources:
-  - boundendpoints
-  verbs:
-  - create
-  - delete
-  - get
-  - list
-  - patch
-  - update
-  - watch
-- apiGroups:
-  - bindings.k8s.ngrok.com
-  resources:
-  - boundendpoints/finalizers
-  verbs:
-  - patch
-  - update
-- apiGroups:
-  - bindings.k8s.ngrok.com
-  resources:
-  - boundendpoints/status
-  verbs:
-  - get
-  - patch
-  - update
-- apiGroups:
-  - ""
-  resources:
-  - services
-  verbs:
-  - create
-  - delete
-  - get
-  - list
-  - patch
-  - update
-  - watch
-- apiGroups:
-  - ""
-  resources:
-  - services/finalizers
-  verbs:
-  - patch
-  - update
-- apiGroups:
-  - ""
-  resources:
-  - services/status
-  verbs:
-  - get
-  - list
-  - patch
-  - update
-  - watch
-
----
 # Source: ngrok-operator/templates/api-manager/role.yaml
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -4116,39 +3980,18 @@ rules:
   - list
   - patch
   - watch
-# LEGACY-ippolicy-kind: BEGIN — drop these three rule blocks at cleanup.
+# Legacy IPPolicies are no longer reconciled. The legacy finalizer sweeper
+# (internal/legacy, K8SOP-365) still strips ngrok finalizers from them.
+# LEGACY-ippolicy-kind: drop with the legacy CRD in 1.1.
 - apiGroups:
   - ingress.k8s.ngrok.com
   resources:
   - ippolicies
   verbs:
-  - delete
   - get
   - list
   - patch
-  - update
   - watch
-- apiGroups:
-  - ingress.k8s.ngrok.com
-  resources:
-  - ippolicies/finalizers
-  verbs:
-  - patch
-  - update
-- apiGroups:
-  - ingress.k8s.ngrok.com
-  resources:
-  - ippolicies/status
-  verbs:
-  - get
-  - patch
-  - update
-# LEGACY-ippolicy-kind: END
-# --- bindings.k8s.ngrok.com ---
-# BoundEndpoint rules require a ClusterRole (the binding poller reconciles
-# BoundEndpoints and creates Services in any namespace, independent of
-# `watchNamespace`), so they live in bindings-cluster-role.yaml rather than this
-# watchNamespace-following Role.
 # --- ngrok.k8s.ngrok.com ---
 # LEGACY-agentendpoint-kind: drop with the legacy CRD in 1.1.
 # Only internal/legacy reads these now, to strip ngrok finalizers (K8SOP-365).
@@ -4248,9 +4091,8 @@ rules:
   - get
   - patch
   - update
-# Canonical ngrok.com/v1 IPPolicy rules. Same verbs as the legacy
-# ingress.k8s.ngrok.com ippolicies blocks above: the api-manager owns these
-# objects' finalizers and status, and manages the remote policy they describe.
+# ngrok.com/v1 IPPolicy rules: the api-manager owns these objects'
+# finalizers and status, and manages the remote policy they describe.
 - apiGroups:
   - ngrok.com
   resources:
@@ -4780,7 +4622,7 @@ rules:
   - ippolicies/status
   verbs:
   - get
-# LEGACY-ippolicy-kind: BEGIN — drop these two rule blocks at cleanup.
+# LEGACY-ippolicy-kind: BEGIN — drop these two rule blocks in 1.1.
 - apiGroups:
   - ingress.k8s.ngrok.com
   resources:
@@ -4830,7 +4672,7 @@ rules:
   - ippolicies/status
   verbs:
   - get
-# LEGACY-ippolicy-kind: BEGIN — drop these two rule blocks at cleanup.
+# LEGACY-ippolicy-kind: BEGIN — drop these two rule blocks in 1.1.
 - apiGroups:
   - ingress.k8s.ngrok.com
   resources:
@@ -5155,21 +4997,6 @@ subjects:
   namespace: ngrok-operator
 
 ---
-# Source: ngrok-operator/templates/api-manager/bindings-cluster-role.yaml
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRoleBinding
-metadata:
-  name: ngrok-operator-bindings-cluster-rolebinding
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: ngrok-operator-bindings-cluster-role
-subjects:
-- kind: ServiceAccount
-  name: ngrok-operator
-  namespace: ngrok-operator
-
----
 # Source: ngrok-operator/templates/api-manager/rolebinding.yaml
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -5256,33 +5083,14 @@ rules:
 #  - KubernetesOperator is a singleton CR that the api-manager creates and
 #    reconciles for its own state; it always lives where the operator is
 #    installed (`POD_NAMESPACE`).
-#  - The TLS Secret created by `findOrCreateTLSSecret` is written to
-#    `r.K8sOpNamespace` (= release namespace), so secret writes are confined
-#    to that namespace even when the rest of the api-manager Role is namespaced
-#    to a different `watchNamespace`.
-#
-# Read access to Secrets is granted both here (so the operator can always read
-# its own TLS Secret in the release namespace, even when `watchNamespace` points
-# elsewhere — `CreateOrUpdate` does a Get before deciding to create) AND in the
-# watchNamespace-following api-manager Role/ClusterRole (for user-referenced
-# TLS material on Ingress/Gateway in the watched namespace).
+#  - BoundEndpoints were created here by the bindings poller, removed in 1.0.
+#    The legacy finalizer sweeper strips their finalizers.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: ngrok-operator-operator-state-role
   namespace: ngrok-operator
 rules:
-- apiGroups:
-  - ""
-  resources:
-  - secrets
-  verbs:
-  - create
-  - get
-  - list
-  - patch
-  - update
-  - watch
 - apiGroups:
   - ngrok.com
   resources:
@@ -5321,6 +5129,17 @@ rules:
   - list
   - patch
   - watch
+# LEGACY-boundendpoint-kind: BEGIN — drop in 1.1 with the BoundEndpoint CRD.
+- apiGroups:
+  - bindings.k8s.ngrok.com
+  resources:
+  - boundendpoints
+  verbs:
+  - get
+  - list
+  - patch
+  - watch
+# LEGACY-boundendpoint-kind: END
 
 ---
 # Source: ngrok-operator/templates/agent/release-namespace-role.yaml
@@ -5449,8 +5268,6 @@ spec:
               fieldPath: metadata.namespace
         - name: HELM_RELEASE_NAME
           value: "ngrok-operator"
-        - name: NGROK_OPERATOR__FEATURES__BINDINGS__ENABLED
-          value: "false"
         - name: NGROK_OPERATOR__FEATURES__GATEWAY__DISABLE_REFERENCE_GRANTS
           value: "false"
         - name: NGROK_OPERATOR__FEATURES__GATEWAY__ENABLED
@@ -5492,7 +5309,7 @@ metadata:
   name: ngrok-operator-manager
   namespace: ngrok-operator
   annotations:
-    checksum/controller-role: 812517c942f893864402a7a1788b91b3dd616a409f9326ab01056f6544502c51
+    checksum/controller-role: bbd5332d95f450cd8a9cbaf035677e3880738f4c951f3d9c7bd5ba4c81c9457f
     checksum/rbac: 3c010fd2cf6a534cc29d1483b4abeb16710dfc185eded3d7ac57e5c3289e4ea2
 spec:
   replicas: 1
@@ -5507,7 +5324,7 @@ spec:
         prometheus.io/path: /metrics
         prometheus.io/port: '8080'
         prometheus.io/scrape: 'true'
-        checksum/controller-role: 812517c942f893864402a7a1788b91b3dd616a409f9326ab01056f6544502c51
+        checksum/controller-role: bbd5332d95f450cd8a9cbaf035677e3880738f4c951f3d9c7bd5ba4c81c9457f
         checksum/rbac: 3c010fd2cf6a534cc29d1483b4abeb16710dfc185eded3d7ac57e5c3289e4ea2
         checksum/secret: 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
       labels:
@@ -5558,8 +5375,6 @@ spec:
               fieldPath: metadata.namespace
         - name: HELM_RELEASE_NAME
           value: "ngrok-operator"
-        - name: NGROK_OPERATOR__FEATURES__BINDINGS__ENABLED
-          value: "false"
         - name: NGROK_OPERATOR__FEATURES__GATEWAY__DISABLE_REFERENCE_GRANTS
           value: "false"
         - name: NGROK_OPERATOR__FEATURES__GATEWAY__ENABLED

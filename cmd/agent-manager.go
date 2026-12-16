@@ -42,7 +42,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
-	bindingsv1alpha1 "github.com/ngrok/ngrok-operator/api/bindings/v1alpha1"
 	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
@@ -64,7 +63,6 @@ func init() {
 	utilruntime.Must(ingressv1alpha1.AddToScheme(scheme))
 	utilruntime.Must(ngrokv1alpha1.AddToScheme(scheme))
 	utilruntime.Must(ngrokv1.AddToScheme(scheme))
-	utilruntime.Must(bindingsv1alpha1.AddToScheme(scheme))
 	// +kubebuilder:scaffold:scheme
 }
 
@@ -79,7 +77,6 @@ type agentManagerOpts struct {
 	// feature flags
 	enableFeatureIngress          bool
 	enableFeatureGateway          bool
-	enableFeatureBindings         bool
 	disableGatewayReferenceGrants bool
 
 	// agent(tunnel driver) flags
@@ -114,7 +111,6 @@ func agentCmd() *cobra.Command {
 	flags.IngressEnabled(fs, &opts.enableFeatureIngress)
 	flags.GatewayEnabled(fs, &opts.enableFeatureGateway)
 	flags.GatewayDisableReferenceGrants(fs, &opts.disableGatewayReferenceGrants)
-	flags.BindingsEnabled(fs, &opts.enableFeatureBindings)
 	flags.DefaultDomainReclaimPolicy(fs, &opts.defaultDomainReclaimPolicy)
 
 	opts.log = flags.Log(fs)
