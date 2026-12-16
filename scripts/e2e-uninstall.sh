@@ -103,11 +103,22 @@ fi
 for scenario in "${scenarios[@]}"; do
     [[ -f "$suite/$scenario/chainsaw-test.yaml" ]] || { echo "Unknown scenario: $scenario" >&2; exit 1; }
 done
+# Create the cluster while the image builds; each takes about a minute.
+kind create cluster --name "$KIND_CLUSTER_NAME" --kubeconfig "$KUBECONFIG" --wait 2m >"$work/kind.log" 2>&1 &
+active_pid=$!
 # Build once per worker; scenarios call `make e2e-image`, which skips it.
-make _helm_setup docker-build
-export E2E_IMAGE_PREPARED=1
-kind create cluster --name "$KIND_CLUSTER_NAME" --kubeconfig "$KUBECONFIG" --wait 2m
+build=0
+make _helm_setup docker-build || build=$?
+kind=0
+wait "$active_pid" || kind=$?
+active_pid=
+cat "$work/kind.log"
+# Only a cluster this worker created may be cleaned up; kind refuses a
+# duplicate identity's cluster, and that must not sweep the live worker.
+(( kind == 0 )) || exit 1
 cluster_created=1
+(( build == 0 )) || exit "$build"
+export E2E_IMAGE_PREPARED=1
 make kind-load-image
 result=0
 for scenario in "${scenarios[@]}"; do
