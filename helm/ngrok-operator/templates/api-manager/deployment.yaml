@@ -47,7 +47,7 @@ spec:
       terminationGracePeriodSeconds: {{ . }}
       {{- end }}
       {{- if $values.affinity }}
-      affinity: {{- tpl (toYaml $values.affinity) $ | nindent 8 }}
+      affinity: {{- tpl (ternary $values.affinity (toYaml $values.affinity) (kindIs "string" $values.affinity)) $ | nindent 8 }}
       {{- else }}
       affinity:
         podAffinity: {{- include "ngrok-operator.affinities.pods" (dict "type" $values.podAffinityPreset "component" $component "context" $) | nindent 10 }}
