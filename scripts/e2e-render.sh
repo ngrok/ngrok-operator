@@ -16,8 +16,8 @@ while IFS= read -r -d '' file; do
     # Deliberately use different prefixes from the old account-wide sweeper,
     # so runs of the old workflow cannot delete this run's endpoints.
     sed -i \
-        -e "s|\.\./\.\./\.\./|$root/|g" \
         -e "s|/tmp/|$destination/tmp/|g" \
+        -e "s|\.\./\.\./\.\./|$root/|g" \
         -e 's/uninstall-test-svc/backend/g' \
         -e "s/uninstall-test/uninstall-$E2E_RUN_ID/g" \
         -e "s/upgrade-legacy/upgrade-$E2E_RUN_ID/g" \

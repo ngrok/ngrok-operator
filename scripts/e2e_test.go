@@ -69,6 +69,7 @@ func TestEndpointOwnership(t *testing.T) {
 	var deleted []string
 	var listStatus = http.StatusOK
 	var malformed bool
+	var failNext, lists int
 	var mu sync.Mutex
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
@@ -76,6 +77,12 @@ func TestEndpointOwnership(t *testing.T) {
 		if r.Method == http.MethodDelete {
 			deleted = append(deleted, r.URL.Path)
 			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		lists++
+		if failNext > 0 {
+			failNext--
+			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
 		w.WriteHeader(listStatus)
@@ -93,9 +100,10 @@ func TestEndpointOwnership(t *testing.T) {
 		}
 	}))
 	defer server.Close()
+	retries := "1"
 	invoke := func(id string, args ...string) error {
 		cmd := exec.Command("../tests/chainsaw-uninstall/_fixtures/ngrok-api-helper.sh", args...)
-		cmd.Env = append(os.Environ(), "NGROK_ACCESS_TOKEN=test", "NGROK_API_URL="+server.URL, "E2E_RUN_ID="+id, "MAX_RETRIES=1")
+		cmd.Env = append(os.Environ(), "NGROK_ACCESS_TOKEN=test", "NGROK_API_URL="+server.URL, "E2E_RUN_ID="+id, "MAX_RETRIES="+retries, "RETRY_DELAY=0")
 		out, err := cmd.CombinedOutput()
 		t.Log(string(out))
 		return err
@@ -132,8 +140,34 @@ func TestEndpointOwnership(t *testing.T) {
 			}
 		}
 	}
+	// Concurrent runs share the account, so one 503 must be retried rather
+	// than fail the check, and must never count as absence. A 403 can't be
+	// fixed by retrying, so it fails on the first attempt.
+	retries = "3"
+	for _, command := range []string{"exists", "absent"} {
+		pattern := map[string]string{"exists": "cloud.internal", "absent": "ci-b0123456789bcdef"}[command]
+		mu.Lock()
+		listStatus, failNext = http.StatusOK, 1
+		mu.Unlock()
+		if err := invoke(identity, "endpoint", command, pattern); err != nil {
+			t.Fatalf("endpoint %s did not retry a 503: %v", command, err)
+		}
+		mu.Lock()
+		listStatus, failNext, lists = http.StatusOK, 3, 0
+		mu.Unlock()
+		if err := invoke(identity, "endpoint", command, pattern); err == nil {
+			t.Fatalf("endpoint %s passed while every lookup failed", command)
+		}
+		mu.Lock()
+		listStatus, failNext, lists = http.StatusForbidden, 0, 0
+		mu.Unlock()
+		if err := invoke(identity, "endpoint", command, pattern); err == nil || lists != 1 {
+			t.Fatalf("endpoint %s on HTTP 403: err=%v after %d lookups, want failure after 1", command, err, lists)
+		}
+	}
+	retries = "1"
 	mu.Lock()
-	listStatus = http.StatusOK
+	listStatus, failNext = http.StatusOK, 0
 	malformed = true
 	mu.Unlock()
 	for _, command := range []string{"absent", "delete-matching"} {
@@ -158,6 +192,18 @@ func TestOperatorAbsenceRequires404(t *testing.T) {
 				t.Fatalf("HTTP %d: %v", status, err)
 			}
 		})
+	}
+	// A transient error followed by 404 is absence; a lookup error alone never is.
+	var calls int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		w.WriteHeader(map[bool]int{true: http.StatusTooManyRequests, false: http.StatusNotFound}[calls == 1])
+	}))
+	defer server.Close()
+	cmd := exec.Command("../tests/chainsaw-uninstall/_fixtures/ngrok-api-helper.sh", "k8sop", "absent", "k8sop_test")
+	cmd.Env = append(os.Environ(), "NGROK_ACCESS_TOKEN=test", "NGROK_API_URL="+server.URL, "MAX_RETRIES=2", "RETRY_DELAY=0")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("429 then 404 was not absence: %v: %s", err, out)
 	}
 }
 

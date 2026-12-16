@@ -65,18 +65,27 @@ fi
 # Read every page, validating each response before using it for absence or
 # cleanup. TCP reservations also need pagination in long-lived CI accounts.
 # The response key usually matches the path; pass it when it doesn't.
+# Returns 2 when a retry may succeed (transport error, 429, 5xx) and 3 when it
+# can't (other statuses, malformed response).
 fetch_resources() {
     local path="$1"
     local collection="${2:-$1}"
     local url="${NGROK_API_URL}/$path?limit=100"
     local pages=()
-    local page
+    local page response status
     while [[ -n "$url" ]]; do
-        page=$(curl --connect-timeout 10 --max-time 30 -sf \
+        response=$(curl --connect-timeout 10 --max-time 30 -s -w '\n%{http_code}' \
             -H "Authorization: Bearer ${NGROK_ACCESS_TOKEN}" \
             -H "Ngrok-Version: 2" \
-            "$url") || return 1
-        jq -e --arg key "$collection" '.[$key] | type == "array"' <<<"$page" >/dev/null || return 1
+            "$url") || true
+        status=${response##*$'\n'}
+        page=${response%$'\n'*}
+        case "$status" in
+            200) ;;
+            000|429|5??) log_error "listing $path: HTTP $status"; return 2 ;;
+            *) log_error "listing $path: HTTP $status"; return 3 ;;
+        esac
+        jq -e --arg key "$collection" '.[$key] | type == "array"' <<<"$page" >/dev/null || return 3
         pages+=("$page")
         url=$(jq -r '.next_page_uri // empty' <<<"$page")
     done
@@ -85,7 +94,7 @@ fetch_resources() {
 
 get_endpoint_urls() {
     local endpoints
-    endpoints=$(owned_endpoints) || return 2
+    endpoints=$(owned_endpoints) || return $?
     jq -r '.endpoints[].url // empty' <<<"$endpoints"
 }
 
@@ -94,21 +103,25 @@ get_endpoint_urls() {
 owned_endpoints() {
     [[ "${E2E_RUN_ID:-}" =~ ^ci-[0-9a-f]{16}$ ]] || {
         log_error 'A valid E2E_RUN_ID is required for endpoint operations'
-        return 2
+        return 3
     }
     local endpoints
-    endpoints=$(fetch_resources endpoints) || return 2
+    endpoints=$(fetch_resources endpoints) || return $?
     jq -e --arg id "$E2E_RUN_ID" '
       if (.endpoints | type) != "array" then error("invalid endpoint response")
       else {endpoints: [.endpoints[] | select(.url | test("(^|[.-])" + $id + "([.:-]|$)"))]} end
-    ' <<<"$endpoints"
+    ' <<<"$endpoints" || return 3
 }
 
+# Returns 0 on a match, 1 on none, 2 when the lookup failed but a retry may
+# succeed, and 3 when it can't (invalid E2E_RUN_ID, pattern or response).
 endpoint_pattern_exists() {
     local pattern="$1"
     local urls
-    urls=$(get_endpoint_urls) || return 2
-    grep -E "$pattern" <<<"$urls" >/dev/null
+    urls=$(get_endpoint_urls) || return $?
+    grep -E "$pattern" <<<"$urls" >/dev/null && return 0
+    (( $? == 1 )) && return 1
+    return 3
 }
 
 endpoint_exists() {
@@ -119,7 +132,8 @@ endpoint_exists() {
             log_success "Endpoint matching '$pattern' found"
             return 0
         else
-            [[ $? == 1 ]] || return 2
+            rc=$?
+            (( rc != 3 )) || return 3
         fi
         if [ "$i" -lt "$MAX_RETRIES" ]; then
             delay=$(get_backoff_delay "$i")
@@ -127,6 +141,7 @@ endpoint_exists() {
             sleep "$delay"
         fi
     done
+    (( rc != 2 )) || { log_error "Listing endpoints still failing after $MAX_RETRIES attempts"; return 2; }
     log_error "Endpoint matching '$pattern' NOT found after $MAX_RETRIES attempts"
     echo "Current endpoints:"
     get_endpoint_urls | sed 's/^/  /'
@@ -137,12 +152,16 @@ endpoint_absent() {
     local pattern="${1:?Missing pattern argument}"
     log_info "Checking if endpoint matching '$pattern' is absent (max ${MAX_RETRIES} retries)..."
     for i in $(seq 1 "$MAX_RETRIES"); do
+        # A failed lookup is never absence; retry it.
         if endpoint_pattern_exists "$pattern"; then
-            :
+            rc=0
         else
-            [[ $? == 1 ]] || return 2
-            log_success "Endpoint matching '$pattern' is absent"
-            return 0
+            rc=$?
+            (( rc != 3 )) || return 3
+            if (( rc == 1 )); then
+                log_success "Endpoint matching '$pattern' is absent"
+                return 0
+            fi
         fi
         if [ "$i" -lt "$MAX_RETRIES" ]; then
             delay=$(get_backoff_delay "$i")
@@ -150,6 +169,7 @@ endpoint_absent() {
             sleep "$delay"
         fi
     done
+    (( rc != 2 )) || { log_error "Listing endpoints still failing after $MAX_RETRIES attempts"; return 2; }
     log_error "Endpoint matching '$pattern' still exists after $MAX_RETRIES attempts (expected absent)"
     echo "Matching endpoints:"
     get_endpoint_urls | grep -E "$pattern" | sed 's/^/  /'
@@ -257,15 +277,18 @@ k8sop_absent() {
     log_info "Checking if KubernetesOperator '$id' is absent (max ${MAX_RETRIES} retries)..."
 
     for i in $(seq 1 "$MAX_RETRIES"); do
-        STATUS_CODE=$(api_status "/kubernetes_operators/$id") || return 1
-        if [ "$STATUS_CODE" = "404" ]; then
-            log_success "KubernetesOperator '$id' is absent (got 404)"
-            return 0
-        fi
-        if [ "$STATUS_CODE" != 200 ]; then
-            log_error "KubernetesOperator '$id': HTTP $STATUS_CODE is not absence"
-            return 1
-        fi
+        STATUS_CODE=$(api_status "/kubernetes_operators/$id") || true
+        case "$STATUS_CODE" in
+            404)
+                log_success "KubernetesOperator '$id' is absent (got 404)"
+                return 0
+                ;;
+            200|000|429|5??) ;; # still there, or a failed lookup worth retrying
+            *)
+                log_error "KubernetesOperator '$id': HTTP $STATUS_CODE is not absence"
+                return 1
+                ;;
+        esac
 
         if [ "$i" -lt "$MAX_RETRIES" ]; then
             delay=$(get_backoff_delay "$i")
