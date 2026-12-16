@@ -26,7 +26,7 @@ type ForwarderReconciler struct {
 	Namespace string
 	Table     *forwarder.Table
 	// Listeners opens and closes the per-port listeners. It predates this
-	// feature (the bindings forwarder uses it too) but is generic.
+	// feature (the removed bindings forwarder used it too) but is generic.
 	Listeners    *bindingsdriver.BindingsDriver
 	Dial         forwarder.DialFunc
 	DrainTimeout time.Duration

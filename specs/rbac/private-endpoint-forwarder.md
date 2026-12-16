@@ -19,5 +19,5 @@ See [README.md](README.md#namespace-scoping) for the cross-component scoping str
 
 - The forwarder never writes to the Kubernetes API: it does not record Events, write status, or use leader election.
 - The access token is mounted from the credentials Secret as an environment variable, so no Secret read access is needed.
-- Unlike the bindings forwarder, it does not look up Pods, so there is no Pod access.
+- It does not look up Pods, so there is no Pod access.
 - The Role and RoleBinding are named `<fullname>-private-endpoint-forwarder` and live in `templates/private-endpoints/rbac.yaml`.

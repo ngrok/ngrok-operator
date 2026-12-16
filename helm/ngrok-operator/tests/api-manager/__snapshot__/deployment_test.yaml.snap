@@ -4,7 +4,7 @@ Should match all-options snapshot:
     kind: Deployment
     metadata:
       annotations:
-        checksum/controller-role: fe81156b3d9863b7d3f078fc45bcde93853f7e71e04b97bbfa49b6c34b909649
+        checksum/controller-role: 5350fcbb68ed2b1cd9a9ba533b4588218e39769cb22e1ae85b33258fc95be631
         checksum/rbac: 133c53d32600d926996f00745a08c48b776ffd5eb0a899e65f9bc0326702d9c0
       labels:
         app.kubernetes.io/component: controller
@@ -26,7 +26,7 @@ Should match all-options snapshot:
       template:
         metadata:
           annotations:
-            checksum/controller-role: fe81156b3d9863b7d3f078fc45bcde93853f7e71e04b97bbfa49b6c34b909649
+            checksum/controller-role: 5350fcbb68ed2b1cd9a9ba533b4588218e39769cb22e1ae85b33258fc95be631
             checksum/rbac: 133c53d32600d926996f00745a08c48b776ffd5eb0a899e65f9bc0326702d9c0
             checksum/secret: 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
             prometheus.io/path: /metrics
@@ -72,8 +72,6 @@ Should match all-options snapshot:
                       fieldPath: metadata.namespace
                 - name: HELM_RELEASE_NAME
                   value: RELEASE-NAME
-                - name: NGROK_OPERATOR__FEATURES__BINDINGS__ENABLED
-                  value: "false"
                 - name: NGROK_OPERATOR__FEATURES__GATEWAY__DISABLE_REFERENCE_GRANTS
                   value: "false"
                 - name: NGROK_OPERATOR__FEATURES__GATEWAY__ENABLED
@@ -594,7 +592,7 @@ Should match default snapshot:
     kind: Deployment
     metadata:
       annotations:
-        checksum/controller-role: fe81156b3d9863b7d3f078fc45bcde93853f7e71e04b97bbfa49b6c34b909649
+        checksum/controller-role: 5350fcbb68ed2b1cd9a9ba533b4588218e39769cb22e1ae85b33258fc95be631
         checksum/rbac: 133c53d32600d926996f00745a08c48b776ffd5eb0a899e65f9bc0326702d9c0
       labels:
         app.kubernetes.io/component: controller
@@ -616,7 +614,7 @@ Should match default snapshot:
       template:
         metadata:
           annotations:
-            checksum/controller-role: fe81156b3d9863b7d3f078fc45bcde93853f7e71e04b97bbfa49b6c34b909649
+            checksum/controller-role: 5350fcbb68ed2b1cd9a9ba533b4588218e39769cb22e1ae85b33258fc95be631
             checksum/rbac: 133c53d32600d926996f00745a08c48b776ffd5eb0a899e65f9bc0326702d9c0
             checksum/secret: 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
             prometheus.io/path: /metrics
@@ -662,8 +660,6 @@ Should match default snapshot:
                       fieldPath: metadata.namespace
                 - name: HELM_RELEASE_NAME
                   value: RELEASE-NAME
-                - name: NGROK_OPERATOR__FEATURES__BINDINGS__ENABLED
-                  value: "false"
                 - name: NGROK_OPERATOR__FEATURES__GATEWAY__DISABLE_REFERENCE_GRANTS
                   value: "false"
                 - name: NGROK_OPERATOR__FEATURES__GATEWAY__ENABLED

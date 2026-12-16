@@ -44,13 +44,11 @@ Each deployment MUST be scoped to watch different namespaces:
 Cluster:
 ├── ngrok-operator (release-a) in namespace-a
 │   ├── api-manager (independent leader election)
-│   ├── agent-manager
-│   └── bindings-forwarder (if enabled)
+│   └── agent-manager
 │
 └── ngrok-operator (release-b) in namespace-b
     ├── api-manager (independent leader election)
-    ├── agent-manager
-    └── bindings-forwarder (if enabled)
+    └── agent-manager
 ```
 
 Each instance:
@@ -68,4 +66,3 @@ Each instance:
 | Release name uniqueness       | ConfigMap lease collisions                    |
 | Namespace+name predicate      | KubernetesOperator CR overlap                 |
 | Metadata with namespace UID   | ngrok API ID reuse across reinstalls          |
-| Per-namespace TLS secrets     | mTLS certificate collisions                   |

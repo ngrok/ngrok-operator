@@ -17,7 +17,7 @@ Values fall into three groups:
 
 - **Chart**: the usual Helm chart settings (`nameOverride`, `fullnameOverride`, `commonLabels`, `commonAnnotations`, `image`) and what the chart installs (`installCRDs`, `crdAccessRoles`).
 - **`ngrok`**: the operator's configuration: credentials, connection, `clusterDomain`, `log` and `features`. Set once for every component; users don't need to know which component reads a setting, and that can change without a values change. Only `log` can be overridden per component.
-- **`components`**: Kubernetes settings for each pod the chart runs. `components.common` holds the ones shared by the api-manager, agent and bindings-forwarder; each component overrides them and adds its own, such as `resources`.
+- **`components`**: Kubernetes settings for each pod the chart runs. `components.common` holds the ones shared by the api-manager, agent and private-endpoint-forwarder; each component overrides them and adds its own, such as `resources`.
 
 Every feature is an object, so it can gain options without a rename. A feature that can be turned off has `enabled`.
 
@@ -41,7 +41,6 @@ components:
   common:            # Pod settings shared by every component
   apiManager:        # api-manager pod settings; `log:` for its log overrides
   agent:             # agent pod settings; `log:` for its log overrides
-  bindingsForwarder: # bindings-forwarder pod settings; `log:` for its log overrides
   privateEndpointForwarder: # private-endpoint-forwarder pod settings; `log:` for its log overrides
   cleanupHook:       # Pod settings of the pre-delete hook (see ngrok.features.cleanup)
 ```
@@ -63,7 +62,7 @@ Logging: `ngrok.log` merged with `components.<component>.log`, per key. An empty
 
 ## `components.common:`
 
-Pod settings applied to the api-manager, agent, bindings-forwarder and private-endpoint-forwarder. Any of these can also be set as `components.apiManager.<key>`, `components.agent.<key>`, `components.bindingsForwarder.<key>` or `components.privateEndpointForwarder.<key>` to override it for that component alone.
+Pod settings applied to the api-manager, agent and private-endpoint-forwarder. Any of these can also be set as `components.apiManager.<key>`, `components.agent.<key>` or `components.privateEndpointForwarder.<key>` to override it for that component alone.
 
 | Parameter                                         | Description                                      | Default        |
 |---------------------------------------------------|--------------------------------------------------|----------------|
@@ -86,7 +85,7 @@ Pod settings applied to the api-manager, agent, bindings-forwarder and private-e
 
 Helm reserves `global` for values passed down to subcharts, so the shared section is not named that.
 
-Settings that rarely apply to every component, such as `resources`, live only in each component's section. See [operator.md](operator.md), [agent.md](agent.md) and [bindings-forwarder.md](bindings-forwarder.md).
+Settings that rarely apply to every component, such as `resources`, live only in each component's section. See [operator.md](operator.md), [agent.md](agent.md) and [private-endpoint-forwarder.md](private-endpoint-forwarder.md).
 
 ## Operator Configuration
 
@@ -119,7 +118,7 @@ The same rule means a component cannot set a log value back to empty: an empty `
 | `ngrok.apiURL`         | Custom ngrok API URL                                  | ngrok default       |
 | `ngrok.metadata`       | Key-value metadata for all ngrok API resources        | `{}`                |
 
-`ngrok.clusterDomain` is the Kubernetes cluster domain, used to build in-cluster service addresses by the Ingress, Gateway API, Service and bindings controllers. Default: `svc.cluster.local`.
+`ngrok.clusterDomain` is the Kubernetes cluster domain, used to build in-cluster service addresses by the Ingress, Gateway API and Service controllers. Default: `svc.cluster.local`.
 
 ### `ngrok.log:`
 

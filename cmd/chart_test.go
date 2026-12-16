@@ -153,7 +153,7 @@ func TestChartComponentOverrides(t *testing.T) {
 		common[m[1]] = true
 	}
 	require.NotEmpty(t, common)
-	for _, component := range []string{"apiManager", "agent", "bindingsForwarder"} {
+	for _, component := range []string{"apiManager", "agent"} {
 		for key := range common {
 			path := "components." + component + "." + key
 			assert.Contains(t, string(b), "## @extra "+path+" ", "values.yaml does not document %s", path)
