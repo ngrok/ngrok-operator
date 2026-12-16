@@ -60,8 +60,7 @@ e2e-tests-private-endpoints: ## Run private endpoints e2e tests in parallel. Nee
 
 .PHONY: e2e-clean
 e2e-clean: ## Clean up e2e tests
-	kubectl delete ns e2e
-	kubectl delete --all boundendpoints -n ngrok-operator
+	kubectl delete ns e2e --ignore-not-found
 	kubectl delete --all services -n ngrok-operator
 	kubectl delete --all kubernetesoperators.ngrok.com -n ngrok-operator
 	helm --namespace ngrok-operator uninstall ngrok-operator
