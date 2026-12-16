@@ -2,6 +2,8 @@
 
 # Every name the E2E tests create in the ngrok account includes this ID, so
 # concurrent runs don't collide. CI sets it per job (scripts/e2e-env.sh).
+# Locally each make invocation picks a new one; export E2E_RUN_ID to keep one
+# across invocations, such as to sweep with ngrok-api-helper.sh afterwards.
 ifeq ($(E2E_RUN_ID),)
 E2E_RUN_ID := ci-$(shell od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
 endif
@@ -68,13 +70,10 @@ e2e-tests-private-endpoints: ## Run private endpoints e2e tests in parallel. Nee
 
 .PHONY: e2e-clean
 e2e-clean: ## Clean up e2e tests
-	@rc=0; \
-	kubectl delete ns $(E2E_NAMESPACE) --ignore-not-found || rc=1; \
-	kubectl delete --all services -n ngrok-operator || rc=1; \
-	kubectl delete --all kubernetesoperators.ngrok.com -n ngrok-operator || rc=1; \
-	helm --namespace ngrok-operator uninstall ngrok-operator || rc=1; \
-	./tests/chainsaw-uninstall/_fixtures/ngrok-api-helper.sh sweep || rc=1; \
-	exit $$rc
+	kubectl delete ns $(E2E_NAMESPACE) --ignore-not-found
+	kubectl delete --all services -n ngrok-operator
+	kubectl delete --all kubernetesoperators.ngrok.com -n ngrok-operator
+	helm --namespace ngrok-operator uninstall ngrok-operator
 
 ##@ Uninstall E2E Tests
 # Run specific scenario: make e2e-uninstall SCENARIO=delete-policy-bundled-crds

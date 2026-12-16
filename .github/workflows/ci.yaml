@@ -204,6 +204,9 @@ jobs:
     # doesn't leave its domains, endpoints or registration in the account.
     - name: Sweep this run's ngrok resources
       if: always() && env.E2E_RUN_ID != ''
+      # A cleanup error shouldn't fail tests that passed; E2E Orphan Sweep
+      # deletes anything left behind.
+      continue-on-error: true
       env:
         NGROK_ACCESS_TOKEN: ${{ secrets.NGROK_CI_ACCESS_TOKEN }}
       run: |
@@ -258,6 +261,9 @@ jobs:
         exit "$result"
     - name: Sweep this run's ngrok resources
       if: always() && env.E2E_RUN_ID != ''
+      # A cleanup error shouldn't fail tests that passed; E2E Orphan Sweep
+      # deletes anything left behind.
+      continue-on-error: true
       env:
         NGROK_ACCESS_TOKEN: ${{ secrets.NGROK_CI_ACCESS_TOKEN }}
       run: |
@@ -307,6 +313,9 @@ jobs:
       run: make e2e-uninstall SCENARIO="$SCENARIO"
     - name: Sweep this run's ngrok resources
       if: always() && env.E2E_RUN_ID != ''
+      # A cleanup error shouldn't fail tests that passed; E2E Orphan Sweep
+      # deletes anything left behind.
+      continue-on-error: true
       env:
         NGROK_ACCESS_TOKEN: ${{ secrets.NGROK_CI_ACCESS_TOKEN }}
       run: |

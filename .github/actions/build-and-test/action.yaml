@@ -61,7 +61,5 @@ runs:
     - name: Cleanup e2e tests
       shell: bash
       if: ${{ always() && inputs.run-e2e == 'true' }}
-      env:
-        NGROK_ACCESS_TOKEN: ${{ inputs.ngrok-access-token }}
       run: |
         make e2e-clean

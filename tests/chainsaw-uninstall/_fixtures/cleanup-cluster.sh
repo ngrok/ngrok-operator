@@ -57,11 +57,12 @@ done
 # Wait briefly for CRD deletion to propagate
 sleep 2
 
-echo "=== Deleting this worker's leftover endpoints ==="
-# Each scenario must start without endpoints left by its worker's earlier
-# scenarios. The API helper also scopes this regex to the complete E2E_RUN_ID;
-# an unrelated run must never be observed or deleted here.
-"$(dirname "$0")/ngrok-api-helper.sh" endpoint delete-matching 'uninstall-test-' || exit 1
+echo "=== Deleting endpoints left by earlier scenarios in this run ==="
+# make e2e-uninstall-all runs every scenario with one E2E_RUN_ID, so a failed
+# Retain scenario can leave a CloudEndpoint whose URL the next one needs. The
+# API helper scopes this regex to the complete E2E_RUN_ID, so other runs'
+# endpoints are never touched. Best effort: the job's sweep cleans up anyway.
+"$(dirname "$0")/ngrok-api-helper.sh" endpoint delete-matching 'uninstall-test-' || true
 
 echo "=== Cleaning up resources in test namespaces ==="
 # Don't delete namespaces - chainsaw manages them

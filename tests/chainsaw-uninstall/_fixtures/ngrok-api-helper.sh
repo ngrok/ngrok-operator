@@ -65,22 +65,27 @@ fi
 # Read every page, validating each response before using it for absence or
 # cleanup. TCP reservations also need pagination in long-lived CI accounts.
 # The response key usually matches the path; pass it when it doesn't.
-# Returns 2 when a retry may succeed (transport error, 429, 5xx) and 3 when it
-# can't (other statuses, malformed response).
+# Transient failures (transport error, 429, 5xx) are retried a few times, then
+# return 2; other statuses and malformed responses return 3.
 fetch_resources() {
     local path="$1"
     local collection="${2:-$1}"
     local url="${NGROK_API_URL}/$path?limit=100"
     local pages=()
-    local page response status
+    local page response status attempt
     while [[ -n "$url" ]]; do
-        response=$(curl --connect-timeout 10 --max-time 30 -s -w '\n%{http_code}' \
-            -H "Authorization: Bearer ${NGROK_ACCESS_TOKEN}" \
-            -H "Ngrok-Version: 2" \
-            "$url") || { log_error "listing $path: transfer failed"; return 2; }
-        status=${response##*$'\n'}
+        for attempt in 1 2 3 4; do
+            response=$(curl --connect-timeout 10 --max-time 30 -s -w '\n%{http_code}' \
+                -H "Authorization: Bearer ${NGROK_ACCESS_TOKEN}" \
+                -H "Ngrok-Version: 2" \
+                "$url") || response=$'\n000'
+            status=${response##*$'\n'}
+            [[ "$status" =~ ^(000|429|5..)$ ]] || break
+            (( attempt < 4 )) && sleep "$(get_backoff_delay "$attempt")"
+        done
         page=${response%$'\n'*}
         case "$status" in
+            000) log_error "listing $path: transfer failed"; return 2 ;;
             200) ;;
             429|5??) log_error "listing $path: HTTP $status"; return 2 ;;
             *) log_error "listing $path: HTTP $status"; return 3 ;;
@@ -330,11 +335,16 @@ api_exists() {
 # api_delete deletes path. A resource that is already gone counts as deleted.
 api_delete() {
     local path="${1:?Missing API path argument}"
-    local status
-    status=$(curl --connect-timeout 10 --max-time 30 -s -o /dev/null -w '%{http_code}' -X DELETE \
-        -H "Authorization: Bearer ${NGROK_ACCESS_TOKEN}" \
-        -H "Ngrok-Version: 2" \
-        "${NGROK_API_URL}${path}")
+    local status attempt
+    # Retry transient failures, so one API hiccup doesn't fail a passing job.
+    for attempt in 1 2 3 4; do
+        status=$(curl --connect-timeout 10 --max-time 30 -s -o /dev/null -w '%{http_code}' -X DELETE \
+            -H "Authorization: Bearer ${NGROK_ACCESS_TOKEN}" \
+            -H "Ngrok-Version: 2" \
+            "${NGROK_API_URL}${path}") || status=000
+        [[ "$status" =~ ^(000|429|5..)$ ]] || break
+        (( attempt < 4 )) && sleep "$(get_backoff_delay "$attempt")"
+    done
     case "$status" in
         204|404)
             log_success "$path deleted (HTTP $status)"
