@@ -1,7 +1,6 @@
 package managerdriver
 
 import (
-	"encoding/json"
 	"fmt"
 	"net"
 	"strings"
@@ -846,18 +845,16 @@ func (t *translator) gatewayAPIFilterToTrafficPolicy(filter gatewayv1.HTTPRouteF
 			return nil, fmt.Errorf("unable to resolve traffic policy backend for ingress rule: %w", err)
 		}
 
-		var routeTrafficPolicy trafficpolicy.TrafficPolicy
-		if len(routePolicyCfg.Spec.Policy) > 0 {
-			if err := json.Unmarshal(routePolicyCfg.Spec.Policy, &routeTrafficPolicy); err != nil {
-				return nil, fmt.Errorf("failed to unmarshal traffic policy: %w. raw traffic policy: %v", err, routePolicyCfg.Spec.Policy)
-			}
+		routeTrafficPolicy, err := trafficpolicy.NewTrafficPolicyFromJSON(routePolicyCfg.Spec.Policy)
+		if err != nil {
+			return nil, err
 		}
 
 		if len(routeTrafficPolicy.OnTCPConnect) != 0 {
 			return nil, errors.New("traffic policies supplied as external ref filters may not contain any on_tcp_connect rules as there is no way to only run them for certain routes")
 		}
 
-		return &routeTrafficPolicy, nil
+		return routeTrafficPolicy, nil
 	}
 
 	return nil, fmt.Errorf("%w: filter type %q could not be identified", sharedErr, string(filter.Type))

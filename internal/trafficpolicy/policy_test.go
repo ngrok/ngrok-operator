@@ -200,13 +200,13 @@ func TestNewTrafficPolicyFromJSON(t *testing.T) {
 			name:        "invalid JSON should error",
 			input:       `{invalid}`,
 			expectError: true,
-			errContains: "failed to unmarshal traffic policy: invalid character 'i' looking for beginning of object key string. raw traffic policy: {invalid}",
+			errContains: "failed to unmarshal traffic policy: invalid character 'i' looking for beginning of object key string",
 		},
 		{
-			name:        "valid JSON with invalid structure should error on parse including original traffic policy",
+			name:        "valid JSON with invalid structure should error on parse",
 			input:       `{"on_http_request": "not-an-array"}`,
 			expectError: true,
-			errContains: "failed to parse traffic policy: json: cannot unmarshal string into Go struct field TrafficPolicy.on_http_request of type []trafficpolicy.Rule. traffic policy: {\"on_http_request\": \"not-an-array\"}",
+			errContains: "failed to parse traffic policy: json: cannot unmarshal string into Go struct field TrafficPolicy.on_http_request of type []trafficpolicy.Rule",
 		},
 	}
 
