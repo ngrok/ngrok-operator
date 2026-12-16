@@ -188,6 +188,63 @@ Usage: fromYaml (include "ngrok-operator.componentValues" (dict "context" $ "com
 {{- end -}}
 
 {{/*
+A component's pod affinity or anti-affinity for a `soft` or `hard` preset, or
+nothing for any other value: a term that matches the component's own pods
+on the same node.
+
+Usage: include "ngrok-operator.affinities.pods" (dict "type" "soft" "component" "agent" "context" $)
+*/}}
+{{- define "ngrok-operator.affinities.pods" -}}
+{{- $matchLabels := dict "app.kubernetes.io/name" (include "ngrok-operator.name" .context) "app.kubernetes.io/instance" .context.Release.Name -}}
+{{- if eq .type "soft" -}}
+preferredDuringSchedulingIgnoredDuringExecution:
+  - podAffinityTerm:
+      labelSelector:
+        matchLabels: {{- toYaml $matchLabels | nindent 10 }}
+          app.kubernetes.io/component: {{ .component }}
+      topologyKey: kubernetes.io/hostname
+    weight: 1
+{{- else if eq .type "hard" -}}
+requiredDuringSchedulingIgnoredDuringExecution:
+  - labelSelector:
+      matchLabels: {{- toYaml $matchLabels | nindent 8 }}
+        app.kubernetes.io/component: {{ .component }}
+    topologyKey: kubernetes.io/hostname
+{{- end -}}
+{{- end -}}
+
+{{/*
+A node affinity for a `soft` or `hard` preset, or nothing for any other
+value: nodes whose label `key` has one of `values`.
+
+Usage: include "ngrok-operator.affinities.nodes" (dict "type" "hard" "key" "kubernetes.io/arch" "values" (list "amd64"))
+*/}}
+{{- define "ngrok-operator.affinities.nodes" -}}
+{{- if eq .type "soft" -}}
+preferredDuringSchedulingIgnoredDuringExecution:
+  - preference:
+      matchExpressions:
+        - key: {{ .key }}
+          operator: In
+          values:
+            {{- range .values }}
+            - {{ . | quote }}
+            {{- end }}
+    weight: 1
+{{- else if eq .type "hard" -}}
+requiredDuringSchedulingIgnoredDuringExecution:
+  nodeSelectorTerms:
+    - matchExpressions:
+        - key: {{ .key }}
+          operator: In
+          values:
+            {{- range .values }}
+            - {{ . | quote }}
+            {{- end }}
+{{- end -}}
+{{- end -}}
+
+{{/*
 The operator configuration for one component: the `ngrok` values, with
 `components.<component>.log` overriding `ngrok.log` per key. An empty component
 log value inherits the shared one.
