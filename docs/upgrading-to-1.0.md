@@ -407,3 +407,39 @@ finalizer: 1.0 neither updates nor deletes its ngrok IP policy. Nothing to do
 if you migrated on 0.25 (see [Upgrading to 0.25](upgrading-to-0.25.md)). A v1
 IPPolicy first created on 1.0 gets a new IP policy ID, so update any
 `restrict-ips` traffic policy that names the old `ipp_...` ID.
+
+## The uninstall hook uses a new kubectl image
+
+The pre-delete hook that drains the operator on `helm uninstall` no longer
+runs `bitnami/kubectl:latest`, which Bitnami no longer updates. It runs
+`alpine/kubectl:latest`. The hook pod also runs as UID 1001 with no
+capabilities.
+
+Nothing to do if you never set `components.cleanupHook.image`, your cluster
+pulls from Docker Hub, and you don't upgrade with `--reuse-values`.
+Otherwise, before upgrading:
+
+- If you upgrade with `--reuse-values`, Helm keeps the old chart's defaults,
+  so the hook keeps `bitnami/kubectl`. Upgrade with
+  `--reset-then-reuse-values` instead, or set
+  `components.cleanupHook.image.repository` to `alpine/kubectl`.
+- If you set `components.cleanupHook.image.repository` to `bitnami/kubectl`,
+  change it to `alpine/kubectl`. If you mirror images, mirror
+  `alpine/kubectl` and point the repository at your mirror.
+- If you set `components.cleanupHook.image.tag` to a Bitnami tag, such as
+  `1.33.4-debian-12-r0`, remove it or use a tag that `alpine/kubectl`
+  publishes, such as `1.37.4`.
+
+If the hook can't pull its image, `helm uninstall` fails before it drains the
+operator.
+
+To pin the image, set `components.cleanupHook.image.digest`, which takes
+precedence over `tag`:
+
+```yaml
+components:
+  cleanupHook:
+    image:
+      repository: registry.example.com/alpine/kubectl
+      digest: sha256:<digest>
+```

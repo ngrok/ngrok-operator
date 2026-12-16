@@ -239,10 +239,11 @@ To run multiple ngrok-operator instances in the same cluster (e.g., in different
 
 ### Components: Cleanup Hook
 
-| Name                                        | Description                                                   | Value             |
-| ------------------------------------------- | ------------------------------------------------------------- | ----------------- |
-| `components.cleanupHook.image.repository`   | The repository for the kubectl image used by the cleanup hook | `bitnami/kubectl` |
-| `components.cleanupHook.image.tag`          | The tag for the kubectl image                                 | `latest`          |
-| `components.cleanupHook.image.pullPolicy`   | The pull policy for the cleanup hook image                    | `IfNotPresent`    |
-| `components.cleanupHook.resources.limits`   | The resources limits for the cleanup hook container           | `{}`              |
-| `components.cleanupHook.resources.requests` | The requested resources for the cleanup hook container        | `{}`              |
+| Name                                        | Description                                                                  | Value            |
+| ------------------------------------------- | ---------------------------------------------------------------------------- | ---------------- |
+| `components.cleanupHook.image.repository`   | The repository for the kubectl image used by the cleanup hook                | `alpine/kubectl` |
+| `components.cleanupHook.image.tag`          | The tag for the kubectl image                                                | `latest`         |
+| `components.cleanupHook.image.digest`       | The digest for the kubectl image. When set, it takes precedence over the tag | `""`             |
+| `components.cleanupHook.image.pullPolicy`   | The pull policy for the cleanup hook image                                   | `IfNotPresent`   |
+| `components.cleanupHook.resources.limits`   | The resources limits for the cleanup hook container                          | `{}`             |
+| `components.cleanupHook.resources.requests` | The requested resources for the cleanup hook container                       | `{}`             |

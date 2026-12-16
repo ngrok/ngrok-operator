@@ -709,12 +709,17 @@
                                 "repository": {
                                     "type": "string",
                                     "description": "The repository for the kubectl image used by the cleanup hook",
-                                    "default": "bitnami/kubectl"
+                                    "default": "alpine/kubectl"
                                 },
                                 "tag": {
                                     "type": "string",
                                     "description": "The tag for the kubectl image",
                                     "default": "latest"
+                                },
+                                "digest": {
+                                    "type": "string",
+                                    "description": "The digest for the kubectl image. When set, it takes precedence over the tag",
+                                    "default": ""
                                 },
                                 "pullPolicy": {
                                     "type": "string",

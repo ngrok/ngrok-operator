@@ -2,9 +2,8 @@ HELM ?= helm
 
 .PHONY: setup
 
-setup:
-	helm repo add bitnami https://charts.bitnami.com/bitnami
-	helm dependency build .
+setup: ## Package the local ngrok-crds dependency into charts/; needs no network
+	helm dependency build --skip-refresh .
 
 .PHONY: lint
 lint: ## Lint the helm chart
