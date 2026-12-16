@@ -16,7 +16,7 @@ input:
       name: test-gateway
       namespace: default
       annotations:
-        k8s.ngrok.com/mapping-strategy: "endpoints-verbose"
+        ngrok.com/mapping-strategy: "endpoints-verbose"
     spec:
       gatewayClassName: ngrok
       addresses:
@@ -32,7 +32,7 @@ input:
       name: test-gateway-2
       namespace: default
       annotations:
-        k8s.ngrok.com/mapping-strategy: "endpoints-verbose"
+        ngrok.com/mapping-strategy: "endpoints-verbose"
     spec:
       gatewayClassName: ngrok
       addresses:

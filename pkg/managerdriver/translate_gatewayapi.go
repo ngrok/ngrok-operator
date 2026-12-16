@@ -23,15 +23,6 @@ import (
 const (
 	// Within the gateway, any keys in the tls.options field with this prefix get added to the terminate-tls action
 	TLSOptionKeyPrefix = "ngrok.com/terminate-tls."
-
-	// LEGACY-PREFIX-MIGRATION: BEGIN
-	// LegacyTLSOptionKeyPrefix is the deprecated form of TLSOptionKeyPrefix,
-	// still read during the migration window. Read-side cleanup deletes this
-	// const, the legacy branch in the options loop, and the legacy entries in
-	// TLSOptionKeyReservedKeys.
-	LegacyTLSOptionKeyPrefix = "k8s.ngrok.com/terminate-tls."
-
-	// LEGACY-PREFIX-MIGRATION: END
 )
 
 var (
@@ -40,11 +31,6 @@ var (
 		TLSOptionKeyPrefix + "server_private_key",
 		TLSOptionKeyPrefix + "server_certificate",
 		TLSOptionKeyPrefix + "mutual_tls_certificate_authorities",
-		// LEGACY-PREFIX-MIGRATION: BEGIN
-		LegacyTLSOptionKeyPrefix + "server_private_key",
-		LegacyTLSOptionKeyPrefix + "server_certificate",
-		LegacyTLSOptionKeyPrefix + "mutual_tls_certificate_authorities",
-		// LEGACY-PREFIX-MIGRATION: END
 	}
 )
 
@@ -1458,27 +1444,9 @@ func (t *translator) gatewayTLSTermConfigToIR(listenerTLS *gatewayv1.ListenerTLS
 		}
 	}
 
-	// Canonical-prefixed options always win over legacy-prefixed ones with
-	// the same suffix; collect canonical suffixes first so precedence does
-	// not depend on map iteration order.
-	canonicalSuffixes := map[string]bool{}
-	for key := range listenerTLS.Options {
-		if after, ok := strings.CutPrefix(string(key), TLSOptionKeyPrefix); ok {
-			canonicalSuffixes[after] = true
-		}
-	}
 	for key, val := range listenerTLS.Options {
-		var keySuffix string
-		switch {
-		case strings.HasPrefix(string(key), TLSOptionKeyPrefix):
-			keySuffix = strings.TrimPrefix(string(key), TLSOptionKeyPrefix)
-		// LEGACY-PREFIX-MIGRATION (read-side cleanup): drop this case
-		case strings.HasPrefix(string(key), LegacyTLSOptionKeyPrefix):
-			keySuffix = strings.TrimPrefix(string(key), LegacyTLSOptionKeyPrefix)
-			if canonicalSuffixes[keySuffix] {
-				continue
-			}
-		default:
+		keySuffix, ok := strings.CutPrefix(string(key), TLSOptionKeyPrefix)
+		if !ok {
 			continue
 		}
 		for _, reservedKey := range TLSOptionKeyReservedKeys {

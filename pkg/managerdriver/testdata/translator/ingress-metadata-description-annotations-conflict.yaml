@@ -1,5 +1,5 @@
-# Tests that when two Ingresses share the same hostname and have different k8s.ngrok.com/metadata
-# and k8s.ngrok.com/description annotations, the alphabetically-first resource (by namespace/name)
+# Tests that when two Ingresses share the same hostname and have different ngrok.com/metadata
+# and ngrok.com/description annotations, the alphabetically-first resource (by namespace/name)
 # wins. Here ingress-aaa comes before ingress-bbb, so its annotations are used.
 # endpoints-verbose is set on both ingresses to ensure a CloudEndpoint is always produced,
 # making the expected output deterministic regardless of service iteration order.
@@ -18,9 +18,9 @@ input:
       name: ingress-aaa
       namespace: default
       annotations:
-        k8s.ngrok.com/mapping-strategy: "endpoints-verbose"
-        k8s.ngrok.com/metadata: '{"owner":"team-a"}'
-        k8s.ngrok.com/description: "Team A description"
+        ngrok.com/mapping-strategy: "endpoints-verbose"
+        ngrok.com/metadata: '{"owner":"team-a"}'
+        ngrok.com/description: "Team A description"
     spec:
       ingressClassName: ngrok
       rules:
@@ -40,9 +40,9 @@ input:
       name: ingress-bbb
       namespace: default
       annotations:
-        k8s.ngrok.com/mapping-strategy: "endpoints-verbose"
-        k8s.ngrok.com/metadata: '{"owner":"team-b"}'
-        k8s.ngrok.com/description: "Team B description"
+        ngrok.com/mapping-strategy: "endpoints-verbose"
+        ngrok.com/metadata: '{"owner":"team-b"}'
+        ngrok.com/description: "Team B description"
     spec:
       ingressClassName: ngrok
       rules:

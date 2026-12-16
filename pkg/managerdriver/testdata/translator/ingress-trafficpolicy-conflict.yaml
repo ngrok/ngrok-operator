@@ -17,8 +17,8 @@ input:
     kind: Ingress
     metadata:
       annotations:
-        k8s.ngrok.com/traffic-policy: response-503
-        k8s.ngrok.com/mapping-strategy: "endpoints-verbose"
+        ngrok.com/traffic-policy: response-503
+        ngrok.com/mapping-strategy: "endpoints-verbose"
       name: test-ingress-1
       namespace: default
     spec:
@@ -38,8 +38,8 @@ input:
     kind: Ingress
     metadata:
       annotations:
-        k8s.ngrok.com/traffic-policy: response-404
-        k8s.ngrok.com/mapping-strategy: "endpoints-verbose"
+        ngrok.com/traffic-policy: response-404
+        ngrok.com/mapping-strategy: "endpoints-verbose"
       name: test-ingress-2
       namespace: default
     spec:

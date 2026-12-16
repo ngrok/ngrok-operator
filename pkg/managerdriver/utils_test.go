@@ -440,38 +440,19 @@ func TestGetProtoForServicePort(t *testing.T) {
 			want:        ir.IRProtocol_HTTPS,
 		},
 		{
-			name:        "legacy only falls back",
+			name:        "legacy k8s.ngrok.com key is ignored",
 			annotations: map[string]string{"k8s.ngrok.com/app-protocols": `{"p":"TLS"}`},
-			want:        ir.IRProtocol_TLS,
+			want:        ir.IRProtocol_HTTP,
 		},
 		{
-			name: "both present canonical wins",
-			annotations: map[string]string{
-				"ngrok.com/app-protocols":     `{"p":"HTTPS"}`,
-				"k8s.ngrok.com/app-protocols": `{"p":"TCP"}`,
-			},
-			want: ir.IRProtocol_HTTPS,
+			name:        "invalid canonical value errors",
+			annotations: map[string]string{"ngrok.com/app-protocols": `not-json`},
+			wantErr:     true,
 		},
 		{
-			name: "canonical present but invalid does not fall back",
-			annotations: map[string]string{
-				"ngrok.com/app-protocols":     `not-json`,
-				"k8s.ngrok.com/app-protocols": `{"p":"TCP"}`,
-			},
-			wantErr: true,
-		},
-		{
-			// Empty-as-unset is the pre-existing semantic (the current code
-			// ignores an empty legacy annotation); making empty error would
-			// break upgrades for anyone carrying an empty legacy key. An
-			// empty canonical key still shadows the legacy key (presence
-			// wins), it just resolves to "unset" → default protocol.
-			name: "canonical present but empty shadows legacy and means unset",
-			annotations: map[string]string{
-				"ngrok.com/app-protocols":     "",
-				"k8s.ngrok.com/app-protocols": `{"p":"TCP"}`,
-			},
-			want: ir.IRProtocol_HTTP,
+			name:        "empty canonical value means unset",
+			annotations: map[string]string{"ngrok.com/app-protocols": ""},
+			want:        ir.IRProtocol_HTTP,
 		},
 		{
 			name:        "neither present uses default",
@@ -503,7 +484,7 @@ func TestGetPortAppProtocol(t *testing.T) {
 	}{
 		{name: "nil", appProtocol: nil, want: nil},
 		{name: "canonical http2", appProtocol: new("ngrok.com/http2"), want: new(common.ApplicationProtocol_HTTP2)},
-		{name: "legacy http2", appProtocol: new("k8s.ngrok.com/http2"), want: new(common.ApplicationProtocol_HTTP2)},
+		{name: "legacy k8s.ngrok.com/http2 ignored", appProtocol: new("k8s.ngrok.com/http2"), want: nil},
 		{name: "h2c", appProtocol: new("kubernetes.io/h2c"), want: new(common.ApplicationProtocol_HTTP2)},
 		{name: "unknown ignored", appProtocol: new("grpc"), want: nil},
 	}

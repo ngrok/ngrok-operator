@@ -17,8 +17,8 @@ input:
     kind: Ingress
     metadata:
       annotations:
-        k8s.ngrok.com/pooling-enabled: "true"
-        k8s.ngrok.com/mapping-strategy: "endpoints-verbose"
+        ngrok.com/pooling-enabled: "true"
+        ngrok.com/mapping-strategy: "endpoints-verbose"
       name: test-ingress-1
       namespace: default
     spec:
@@ -38,8 +38,8 @@ input:
     kind: Ingress
     metadata:
       annotations:
-        k8s.ngrok.com/pooling-enabled: "false"
-        k8s.ngrok.com/mapping-strategy: "endpoints-verbose"
+        ngrok.com/pooling-enabled: "false"
+        ngrok.com/mapping-strategy: "endpoints-verbose"
       name: test-ingress-2
       namespace: default
     spec:
