@@ -112,12 +112,9 @@ of resolving them to the migrated policy, and logs an error for each one.
 - A rejected Ingress path is not served.
 - A rejected Ingress default backend skips the whole Ingress.
 - A rejected `ExtensionRef` filter, on a route rule or on one of its
-  `backendRefs`, produces **HTTP 500 instead of forwarding without the
-  policy**. A rule-level failure rejects every request matching that rule;
-  a backend-level failure rejects requests selected for that backend without
-  redistributing its weight. Missing policies and other unresolved
-  `ExtensionRef` filters fail closed the same way. Fix the reference to
-  restore service; the operator does not alias legacy kind/group names.
+  `backendRefs`, is dropped, and **the route keeps serving without that
+  policy**. If the policy enforces authentication or IP restrictions, the
+  route is open until you fix the reference.
 
 Update these references while you are on 0.25, where both forms still work.
 These commands list the ones that still use the old names.
