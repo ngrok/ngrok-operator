@@ -162,7 +162,7 @@ var _ = Describe("KubernetesOperator Controller", Ordered, func() {
 		service := &v1.Service{
 			Name:       "drain-lifecycle",
 			Namespace:  controllerNamespace,
-			Finalizers: []string{util.LegacyFinalizerName},
+			Finalizers: []string{util.FinalizerName},
 			Spec: v1.ServiceSpec{
 				Ports: []v1.ServicePort{{Port: 80}},
 			},

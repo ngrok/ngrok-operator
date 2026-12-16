@@ -224,7 +224,7 @@ Current sentinel tags:
   ngrok API resource.
 - `LEGACY-metadata-format` — CRD `spec.metadata` raw JSON **string** → `map[string]string` (a field *type* change, not a rename; same `json:` tag).
 - `LEGACY-enabledfeatures-format` — `KubernetesOperator.status.enabledFeatures` comma-separated **string** → `[]string` (a field *type* change on an operator-only, operator-written status field; same `json:` tag).
-- `LEGACY-values-layout` — Helm values moved in the 0.25 layout. `templates/_legacy-values.tpl` fails the render when an old top-level key is set, naming its new path, so old values are never silently ignored. `templates/credentials-secret.yaml` also fails on `ngrok.credentials.apiKey` or `ngrok.credentials.authtoken`, the 0.24 key names moved without being renamed. Delete the file, its include, the tagged check and the tagged tests once 0.25 is the oldest release users upgrade from.
+- `LEGACY-values-layout` — Helm values moved in the 0.25 layout. `templates/_legacy-values.tpl` fails the render when an old top-level key is set, naming its new path, so old values are never silently ignored. `templates/credentials-secret.yaml` also fails on `ngrok.credentials.apiKey` or `ngrok.credentials.authtoken`, the 0.24 key names moved without being renamed. Removed in 1.0 (EPD-3241): 0.25 is the oldest release users upgrade from, and its render already failed on these keys.
 - `LEGACY-cloudendpoint-kind` — CRD **group** move: `ngrok.k8s.ngrok.com/v1alpha1 CloudEndpoint` → `ngrok.com/v1 CloudEndpoint` (spec identical except `spec.metadata`, a `map[string]string` in v1). See the CloudEndpoint catalog entry below.
 
 ## Per-shim catalog: `k8s.ngrok.com/` → `ngrok.com/` migration
@@ -258,11 +258,12 @@ and the precise code touched at each step.
   - **Keep** `HasControllerLabels` dual-match and
     `ControllerLabelSelectors` dual-selectors so R2 can still find and
     migrate legacy-only objects.
-- **R3 — read-side cleanup:** drop the legacy const block, the
-  legacy match branch in `HasControllerLabels`,
-  `LegacyControllerLabelSelector`, and `ControllerLabelSelectors`.
-  Delete `pkg/managerdriver/controller_label_list.go` and re-inline a
-  single `c.List(ctx, &out, d.controllerLabels.Selector())` call in
+- **R3 — read-side cleanup (1.0, EPD-3241, done):** dropped the legacy
+  const block, the legacy match branch in `HasControllerLabels`, the legacy
+  deletes in `EnsureControllerLabels`, `LegacyControllerLabelSelector`, and
+  `ControllerLabelSelectors`, deleted
+  `pkg/managerdriver/controller_label_list.go`, and re-inlined a single
+  `c.List(ctx, &out, d.controllerLabels.Selector())` call in
   `driver.go::Sync` and `endpoints.go::SyncEndpoints`.
 
 ### `ngrok.com/computed-url` annotation on Services (operator-written)
@@ -348,8 +349,11 @@ and the precise code touched at each step.
 - **R2 (0.25, #872):** `AddFinalizer` switches to adding `FinalizerName` and
   removing `LegacyFinalizerName`. `HasFinalizer` and `RemoveFinalizer`
   unchanged (still bridge both).
-- **R3 cleanup (0.26):** delete `LegacyFinalizerName`, the legacy branches
-  in `HasFinalizer`, and the legacy `RemoveFinalizer` call.
+- **R3 cleanup (1.0, K8SOP-395, done):** deleted `LegacyFinalizerName`, the
+  legacy branches in `HasFinalizer` and `AddFinalizer`, and the legacy
+  `RemoveFinalizer` call. The v1alpha1 finalizer sweeper
+  (`internal/legacy/finalizer_sweeper.go`) keeps its own copy of the legacy
+  key, since legacy objects can still carry it, and goes away in 1.1.
 
 #### Why we don't shortcut the finalizer
 

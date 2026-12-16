@@ -648,32 +648,27 @@ func (d *Driver) Sync(ctx context.Context, c client.Client) error {
 	)
 	translationResult := translator.Translate()
 
-	// LEGACY-PREFIX-MIGRATION: BEGIN
-	// listAgentEndpointsForController / listCloudEndpointsForController
-	// dual-match controller labels. The read-side cleanup replaces these calls
-	// with a single c.List(ctx, &out, d.controllerLabels.Selector()) per type.
-	currAgentEndpoints, err := d.listAgentEndpointsForController(ctx, c)
-	if err != nil {
+	currAgentEndpoints := &ngrokv1.AgentEndpointList{}
+	if err := c.List(ctx, currAgentEndpoints, d.controllerLabels.Selector()); err != nil {
 		d.log.Error(err, "error listing agent endpoints")
 		return err
 	}
-	currCloudEndpoints, err := d.listCloudEndpointsForController(ctx, c)
-	if err != nil {
+	currCloudEndpoints := &ngrokv1.CloudEndpointList{}
+	if err := c.List(ctx, currCloudEndpoints, d.controllerLabels.Selector()); err != nil {
 		d.log.Error(err, "error listing cloud endpoints")
 		return err
 	}
-	// LEGACY-PREFIX-MIGRATION: END
 
 	if err := d.applyDomains(ctx, c, domains.totalDomains); err != nil {
 		return err
 	}
 
-	if err := d.applyAgentEndpoints(ctx, c, translationResult.AgentEndpoints, currAgentEndpoints); err != nil {
+	if err := d.applyAgentEndpoints(ctx, c, translationResult.AgentEndpoints, currAgentEndpoints.Items); err != nil {
 		d.log.Error(err, "applying agent endpoints")
 		return err
 	}
 
-	if err := d.applyCloudEndpoints(ctx, c, translationResult.CloudEndpoints, currCloudEndpoints); err != nil {
+	if err := d.applyCloudEndpoints(ctx, c, translationResult.CloudEndpoints, currCloudEndpoints.Items); err != nil {
 		d.log.Error(err, "applying cloud endpoints")
 		return err
 	}

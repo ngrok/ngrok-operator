@@ -518,8 +518,8 @@ user-managed migrations above before their cleanup releases:
 | Bindings labels | Writes both prefixes | Update external selectors before the planned 1.0 write-side cleanup |
 
 The finalizer rename is handled entirely by the operator across the planned
-0.24, 0.25, and 0.26 sequence. In 0.25 the operator begins writing the new
-finalizer; in 0.26 it removes legacy-read support. Do not edit operator
+0.24, 0.25, and 1.0 sequence. In 0.25 the operator begins writing the new
+finalizer; in 1.0 it removes legacy-read support. Do not edit operator
 finalizers manually. If external tooling matches the literal
 `k8s.ngrok.com/finalizer`, update that tooling before upgrading beyond 0.24.
 
