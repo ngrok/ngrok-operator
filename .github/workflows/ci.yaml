@@ -6,6 +6,12 @@ on:
     branches: [ "main" ]
   merge_group:
     types: [checks_requested]
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Run every check, including real-account E2E, on this ref
+        type: boolean
+        default: true
 
 env:
   DOCKER_BUILDX_PLATFORMS: linux/amd64,linux/arm64
@@ -19,13 +25,13 @@ jobs:
       pull-requests: read
     outputs:
       actions: ${{ steps.changes.outputs.actions }}
-      charts: ${{ steps.changes.outputs.charts }}
+      charts: ${{ inputs.full && 'true' || steps.changes.outputs.charts }}
       chartyaml: ${{ steps.changes.outputs.chartyaml }}
-      go: ${{ steps.changes.outputs.go }}
+      go: ${{ inputs.full && 'true' || steps.changes.outputs.go }}
       tag: ${{ steps.changes.outputs.tag }}
       tests: ${{ steps.changes.outputs.tests }}
       make: ${{ steps.changes.outputs.make }}
-      nix: ${{ steps.changes.outputs.nix }}
+      nix: ${{ inputs.full && 'true' || steps.changes.outputs.nix }}
     steps:
     - uses: actions/checkout@v7.0.1
       with:
@@ -160,19 +166,20 @@ jobs:
     - changes
     - basic-tests
     - helm
-    # Only run one e2e test at a time to avoid stomping on each other
-    concurrency:
-      group: e2e
-      cancel-in-progress: false
+    # Each run names its ngrok resources after its own E2E_RUN_ID, so runs
+    # overlap safely. There is deliberately no concurrency group: GitHub keeps
+    # only one pending job per group and cancels the rest, which drops merge
+    # queue entries.
     timeout-minutes: 20
-    # Only run the e2e tests if on the main branch or in a merge queue and
-    # files have changed that require e2e tests
+    # Only run the e2e tests on the main branch, in a merge queue or on manual
+    # dispatch, and when files have changed that require e2e tests
     if: |
       always() && !failure() && !cancelled() &&
       (github.repository == 'ngrok/ngrok-operator') &&
       (
         (github.event_name == 'push' && github.ref_name == 'main') ||
-        (github.event_name == 'merge_group')
+        (github.event_name == 'merge_group') ||
+        (github.event_name == 'workflow_dispatch')
       ) &&
       (
         (needs.changes.outputs.go == 'true') ||
@@ -211,16 +218,14 @@ jobs:
     - changes
     - basic-tests
     - e2e
-    concurrency:
-      group: e2e
-      cancel-in-progress: false
     timeout-minutes: 30
     if: |
       always() && !failure() && !cancelled() &&
       (github.repository == 'ngrok/ngrok-operator') &&
       (
         (github.event_name == 'push' && github.ref_name == 'main') ||
-        (github.event_name == 'merge_group')
+        (github.event_name == 'merge_group') ||
+        (github.event_name == 'workflow_dispatch')
       ) &&
       (
         (needs.changes.outputs.go == 'true') ||
@@ -274,16 +279,14 @@ jobs:
     - changes
     - basic-tests
     - e2e-multi-namespace
-    concurrency:
-      group: e2e
-      cancel-in-progress: false
     timeout-minutes: 60
     if: |
       always() && !failure() && !cancelled() &&
       (github.repository == 'ngrok/ngrok-operator') &&
       (
         (github.event_name == 'push' && github.ref_name == 'main') ||
-        (github.event_name == 'merge_group')
+        (github.event_name == 'merge_group') ||
+        (github.event_name == 'workflow_dispatch')
       ) &&
       (
         (needs.changes.outputs.go == 'true') ||

@@ -1,10 +1,10 @@
 # CI and the merge queue
 
-Every E2E run names what it creates in the ngrok account after its own run ID, and cleans up by that ID when it finishes, even when it fails or is cancelled. A scheduled sweep removes anything a lost runner left behind.
+Every E2E run names what it creates in the ngrok account after its own run ID, and cleans up by that ID when it finishes, even when it fails or is cancelled. Runs never share a name, so merge queue entries run E2E at the same time instead of waiting for one shared slot.
 
 ## What runs when
 
-[ci.yaml](../../.github/workflows/ci.yaml) runs on pull requests, pushes to main and merge groups. The [changes action](../../.github/actions/changes/action.yaml) selects jobs by changed paths, so a docs-only change skips the expensive ones.
+[ci.yaml](../../.github/workflows/ci.yaml) runs on pull requests, pushes to main, merge groups and manual dispatch. The [changes action](../../.github/actions/changes/action.yaml) selects jobs by changed paths, so a docs-only change skips the expensive ones.
 
 | Check | Pull request | Merge queue | Push to main |
 | --- | --- | --- | --- |
@@ -12,7 +12,9 @@ Every E2E run names what it creates in the ngrok account after its own run ID, a
 | Build Images, build-and-test (demo mode, no account) | yes | yes | yes |
 | e2e, e2e-multi-namespace, e2e-uninstall (real account) | no | yes | yes |
 
-Pull requests don't run real-account E2E because forks can't read the CI token. The three E2E jobs share one concurrency group, `e2e`, so only one of them runs at a time across the repository.
+Pull requests don't run real-account E2E because forks can't read the CI token.
+
+The E2E jobs have no concurrency group. They used to share one, `e2e`, but GitHub keeps only one pending job per group and cancels any other waiting job. When a third merge queue entry arrived, the waiting entry's E2E job was cancelled ("Canceling since a higher priority waiting request for e2e exists"), and the queue dropped that PR as failed. Run IDs make the group unnecessary.
 
 ## Each run names its resources after its run ID
 
@@ -37,3 +39,17 @@ A new fixture must follow the same rule: build any hostname or URL the account w
 3. **A scheduled orphan sweep.** [e2e-gc.yaml](../../.github/workflows/e2e-gc.yaml) runs every six hours and deletes resources named for any `ci-<16 hex>` run that are older than two hours, longer than any E2E job can run. This catches runners that died before their sweep.
 
 The sweep never touches names without a run ID, so it can't delete resources that people or older workflows created in the same account.
+
+## Running CI on a branch
+
+Run every check, including real-account E2E, on any branch in this repository:
+
+```sh
+gh workflow run ci.yaml --ref <branch> -f full=true
+```
+
+Dispatching it several times at once is safe and exercises concurrent runs.
+
+## Settings this relies on
+
+The merge queue builds up to five entries at once, and each entry runs three real-account E2E jobs, so a full queue runs up to fifteen E2E jobs against the CI account at the same moment.
