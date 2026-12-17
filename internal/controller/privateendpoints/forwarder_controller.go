@@ -7,9 +7,11 @@ import (
 	"net"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-logr/logr"
+	"golang.org/x/time/rate"
 	corev1 "k8s.io/api/core/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -160,6 +162,15 @@ func (r *ForwarderReconciler) handler(ctx context.Context, port int32) bindingsd
 	}
 }
 
+// unmatchedLog limits the "no pod has the caller's IP" line to one a minute.
+// Host-network callers, or a CNI that SNATs Service traffic, miss on every
+// connection, so unlimited it floods the log. unmatched counts the misses
+// each line stands for, so a limited line still shows how often it happens.
+var (
+	unmatchedLog = rate.Sometimes{Interval: time.Minute}
+	unmatched    atomic.Int64
+)
+
 // callerIdentity finds the Pod that opened c by its source IP. A caller whose
 // Pod can't be found gets an empty identity rather than none, so ngrok reports
 // the missing identity to Traffic Policy instead of treating the dial as
@@ -174,7 +185,10 @@ func (r *ForwarderReconciler) callerIdentity(ctx context.Context, c net.Conn) po
 	case err != nil:
 		r.Log.Error(err, "listing pods with the caller's IP; sending an empty pod identity", "podIP", ip)
 	case matches == 0:
-		r.Log.Info("no pod has the caller's IP; sending an empty pod identity", "podIP", ip)
+		unmatched.Add(1)
+		unmatchedLog.Do(func() {
+			r.Log.Info("no pod has the caller's IP; sending an empty pod identity", "podIP", ip, "unmatchedConnections", unmatched.Swap(0))
+		})
 	case matches > 1:
 		r.Log.Info("several pods have the caller's IP; sending an empty pod identity", "podIP", ip, "count", matches)
 	}
