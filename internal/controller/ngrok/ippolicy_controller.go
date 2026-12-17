@@ -111,12 +111,12 @@ func (r *IPPolicyReconciler) create(ctx context.Context, policy *ngrokv1.IPPolic
 		Metadata:    commonv1alpha1.MetadataAPIString(commonv1alpha1.MetadataFromMap(policy.Spec.Metadata)),
 	})
 	if err != nil {
-		setIPPolicyCreatedCondition(policy, false, ReasonIPPolicyCreationFailed, err.Error())
+		setIPPolicyCreatedCondition(policy, false, ngrokv1.IPPolicyReasonCreationFailed, err.Error())
 		return r.controller.ReconcileStatus(ctx, policy, err)
 	}
 
 	policy.Status.ID = remotePolicy.ID
-	setIPPolicyCreatedCondition(policy, true, ReasonIPPolicyCreated, "IP Policy successfully created")
+	setIPPolicyCreatedCondition(policy, true, ngrokv1.IPPolicyReasonCreated, "IP Policy successfully created")
 
 	err = r.createOrUpdateIPPolicyRules(ctx, policy)
 
@@ -131,9 +131,9 @@ func (r *IPPolicyReconciler) update(ctx context.Context, policy *ngrokv1.IPPolic
 		if ngrok.IsNotFound(err) {
 			policy.Status = ngrokv1.IPPolicyStatus{} // Clear status so we recreate
 		} else {
-			setIPPolicyCreatedCondition(policy, false, ReasonIPPolicyCreationFailed, err.Error())
-			setIPPolicyRulesConfiguredCondition(policy, false, ReasonIPPolicyCreationFailed, err.Error())
-			setIPPolicyReadyCondition(policy, false, ReasonIPPolicyCreationFailed, err.Error())
+			setIPPolicyCreatedCondition(policy, false, ngrokv1.IPPolicyReasonCreationFailed, err.Error())
+			setIPPolicyRulesConfiguredCondition(policy, false, ngrokv1.IPPolicyReasonCreationFailed, err.Error())
+			setIPPolicyReadyCondition(policy, false, ngrokv1.IPPolicyReasonCreationFailed, err.Error())
 		}
 
 		return r.controller.ReconcileStatus(ctx, policy, err)
@@ -141,7 +141,7 @@ func (r *IPPolicyReconciler) update(ctx context.Context, policy *ngrokv1.IPPolic
 
 	// If we found the remote policy, set the Created condition to true
 	// if it was not already set.
-	setIPPolicyCreatedCondition(policy, true, ReasonIPPolicyCreated, "IP Policy already exists")
+	setIPPolicyCreatedCondition(policy, true, ngrokv1.IPPolicyReasonCreated, "IP Policy already exists")
 
 	if remotePolicy.Description != policy.Spec.Description ||
 		remotePolicy.Metadata != commonv1alpha1.MetadataAPIString(commonv1alpha1.MetadataFromMap(policy.Spec.Metadata)) {
@@ -152,7 +152,7 @@ func (r *IPPolicyReconciler) update(ctx context.Context, policy *ngrokv1.IPPolic
 			Metadata:    new(commonv1alpha1.MetadataAPIString(commonv1alpha1.MetadataFromMap(policy.Spec.Metadata))),
 		})
 		if err != nil {
-			setIPPolicyReadyCondition(policy, false, ReasonIPPolicyCreationFailed, err.Error())
+			setIPPolicyReadyCondition(policy, false, ngrokv1.IPPolicyReasonCreationFailed, err.Error())
 			return r.controller.ReconcileStatus(ctx, policy, err)
 		}
 		r.Recorder.Eventf(policy, nil, v1.EventTypeNormal, "Updated", "Update", fmt.Sprintf("Updated IPPolicy %s", policy.Name))
@@ -182,7 +182,7 @@ func (r *IPPolicyReconciler) createOrUpdateIPPolicyRules(ctx context.Context, po
 	}
 
 	if len(remoteRules) == 0 {
-		setIPPolicyRulesConfiguredCondition(policy, false, ReasonIPPolicyRulesConfigurationError, "No rules configured for IP Policy")
+		setIPPolicyRulesConfiguredCondition(policy, false, ngrokv1.IPPolicyReasonRulesConfigurationError, "No rules configured for IP Policy")
 	}
 
 	iter := newIPPolicyDiff(policy.Status.ID, remoteRules, policy.Spec.Rules)
@@ -193,13 +193,13 @@ func (r *IPPolicyReconciler) createOrUpdateIPPolicyRules(ctx context.Context, po
 		}
 
 		if ngrok.IsErrorCode(err, ngrokapi.NgrokOpErrInvalidCIDR.Code) {
-			setIPPolicyRulesConfiguredCondition(policy, false, ReasonIPPolicyInvalidCIDR, err.Error())
-			setIPPolicyReadyCondition(policy, false, ReasonIPPolicyInvalidCIDR, err.Error())
+			setIPPolicyRulesConfiguredCondition(policy, false, ngrokv1.IPPolicyReasonInvalidCIDR, err.Error())
+			setIPPolicyReadyCondition(policy, false, ngrokv1.IPPolicyReasonInvalidCIDR, err.Error())
 			return
 		}
 
-		setIPPolicyRulesConfiguredCondition(policy, false, ReasonIPPolicyRulesConfigurationError, err.Error())
-		setIPPolicyReadyCondition(policy, false, ReasonIPPolicyRulesConfigurationError, err.Error())
+		setIPPolicyRulesConfiguredCondition(policy, false, ngrokv1.IPPolicyReasonRulesConfigurationError, err.Error())
+		setIPPolicyReadyCondition(policy, false, ngrokv1.IPPolicyReasonRulesConfigurationError, err.Error())
 	}
 
 	for iter.Next() {
@@ -233,7 +233,7 @@ func (r *IPPolicyReconciler) createOrUpdateIPPolicyRules(ctx context.Context, po
 		}
 	}
 
-	setIPPolicyRulesConfiguredCondition(policy, true, ReasonIPPolicyRulesConfigured, "All rules configured for IP Policy")
+	setIPPolicyRulesConfiguredCondition(policy, true, ngrokv1.IPPolicyReasonRulesConfigured, "All rules configured for IP Policy")
 	return nil
 }
 

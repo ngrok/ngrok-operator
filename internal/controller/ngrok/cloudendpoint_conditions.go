@@ -7,34 +7,16 @@ import (
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/ngrok/ngrok-operator/internal/controller/conditions"
 	domainpkg "github.com/ngrok/ngrok-operator/internal/domain"
-	trafficpolicypkg "github.com/ngrok/ngrok-operator/internal/trafficpolicy"
-)
-
-const (
-	// condition types for CloudEndpoint
-	ConditionCloudEndpointReady   = "Ready"
-	ConditionCloudEndpointCreated = "CloudEndpointCreated"
-	// ConditionTrafficPolicy is sourced from the shared trafficpolicy package
-	// so both endpoint controllers report the same condition type.
-	ConditionTrafficPolicy = trafficpolicypkg.ConditionTrafficPolicy
-
-	// condition reasons for CloudEndpoint
-	ReasonCloudEndpointActive         = "CloudEndpointActive"
-	ReasonCloudEndpointCreated        = "CloudEndpointCreated"
-	ReasonCloudEndpointCreationFailed = "CloudEndpointCreationFailed"
-	ReasonDomainNotReady              = "DomainNotReady"
-	ReasonPending                     = "Pending"
-	ReasonUnknown                     = "Unknown"
 )
 
 // setCloudEndpointReadyCondition sets the Ready condition
 func setCloudEndpointReadyCondition(clep *ngrokv1.CloudEndpoint, ready bool, reason, message string) {
-	conditions.Set(&clep.Status.Conditions, clep.Generation, ConditionCloudEndpointReady, ready, reason, message)
+	conditions.Set(&clep.Status.Conditions, clep.Generation, ngrokv1.CloudEndpointConditionReady, ready, reason, message)
 }
 
 // setCloudEndpointCreatedCondition sets the CloudEndpointCreated condition
 func setCloudEndpointCreatedCondition(clep *ngrokv1.CloudEndpoint, created bool, reason, message string) {
-	conditions.Set(&clep.Status.Conditions, clep.Generation, ConditionCloudEndpointCreated, created, reason, message)
+	conditions.Set(&clep.Status.Conditions, clep.Generation, ngrokv1.CloudEndpointConditionCreated, created, reason, message)
 }
 
 // calculateCloudEndpointReadyCondition calculates the overall Ready condition
@@ -43,14 +25,14 @@ func setCloudEndpointCreatedCondition(clep *ngrokv1.CloudEndpoint, created bool,
 func calculateCloudEndpointReadyCondition(clep *ngrokv1.CloudEndpoint, domainResult *domainpkg.DomainResult) {
 	// Check CloudEndpoint created condition
 	cloudEndpointCreated := false
-	createdCondition := meta.FindStatusCondition(clep.Status.Conditions, ConditionCloudEndpointCreated)
+	createdCondition := meta.FindStatusCondition(clep.Status.Conditions, ngrokv1.CloudEndpointConditionCreated)
 	if createdCondition != nil && createdCondition.Status == metav1.ConditionTrue {
 		cloudEndpointCreated = true
 	}
 
 	// TrafficPolicy condition is optional — only blocks Ready when it exists
 	// and is False (matches the AgentEndpoint logic).
-	trafficPolicyCondition := meta.FindStatusCondition(clep.Status.Conditions, ConditionTrafficPolicy)
+	trafficPolicyCondition := meta.FindStatusCondition(clep.Status.Conditions, ngrokv1.EndpointConditionTrafficPolicyApplied)
 	trafficPolicyReady := true
 	if trafficPolicyCondition != nil && trafficPolicyCondition.Status == metav1.ConditionFalse {
 		trafficPolicyReady = false
@@ -69,7 +51,7 @@ func calculateCloudEndpointReadyCondition(clep *ngrokv1.CloudEndpoint, domainRes
 	var reason, message string
 	switch {
 	case ready:
-		reason = ReasonCloudEndpointActive
+		reason = ngrokv1.CloudEndpointReasonActive
 		message = "CloudEndpoint is active and ready"
 	case !domainReady:
 		// Use the domain's Ready condition reason/message for better context
@@ -77,7 +59,7 @@ func calculateCloudEndpointReadyCondition(clep *ngrokv1.CloudEndpoint, domainRes
 			reason = domainResult.ReadyReason
 			message = domainResult.ReadyMessage
 		} else {
-			reason = ReasonDomainNotReady
+			reason = ngrokv1.CloudEndpointReasonDomainNotReady
 			message = "Domain is not ready"
 		}
 	case !trafficPolicyReady:
@@ -92,11 +74,11 @@ func calculateCloudEndpointReadyCondition(clep *ngrokv1.CloudEndpoint, domainRes
 			reason = createdCondition.Reason
 			message = createdCondition.Message
 		} else {
-			reason = ReasonPending
+			reason = ngrokv1.CloudEndpointReasonPending
 			message = "Waiting for CloudEndpoint to be ready"
 		}
 	default:
-		reason = ReasonUnknown
+		reason = ngrokv1.CloudEndpointReasonUnknown
 		message = "CloudEndpoint is not ready"
 	}
 

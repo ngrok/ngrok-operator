@@ -288,7 +288,7 @@ func (r *CloudEndpointReconciler) update(ctx context.Context, clep *ngrokv1.Clou
 // create/update (or a skipped no-op update) succeeds.
 func (r *CloudEndpointReconciler) recordWriteSuccess(ctx context.Context, clep *ngrokv1.CloudEndpoint, ngrokClep *ngrok.Endpoint, domainResult *domainpkg.DomainResult, message string) error {
 	r.TrafficPolicyManager.MarkApplied(clep)
-	setCloudEndpointCreatedCondition(clep, true, ReasonCloudEndpointCreated, message)
+	setCloudEndpointCreatedCondition(clep, true, ngrokv1.CloudEndpointReasonCreated, message)
 	return r.updateStatus(ctx, clep, ngrokClep, domainResult, nil)
 }
 
@@ -296,7 +296,7 @@ func (r *CloudEndpointReconciler) recordWriteSuccess(ctx context.Context, clep *
 // API rejected the request because of the policy itself, surfaces that on the
 // TrafficPolicyApplied condition. Called after a downstream create/update fails.
 func (r *CloudEndpointReconciler) recordWriteError(ctx context.Context, clep *ngrokv1.CloudEndpoint, domainResult *domainpkg.DomainResult, policy string, err error, message string) error {
-	setCloudEndpointCreatedCondition(clep, false, ReasonCloudEndpointCreationFailed, message)
+	setCloudEndpointCreatedCondition(clep, false, ngrokv1.CloudEndpointReasonCreationFailed, message)
 	if policy != "" && ngrokapi.IsTrafficPolicyError(err.Error()) {
 		r.TrafficPolicyManager.SetError(clep, ngrokapi.SanitizeErrorMessage(err.Error()))
 	}

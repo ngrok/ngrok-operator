@@ -100,7 +100,7 @@ var _ = Describe("CloudEndpoint Controller", func() {
 				g.Expect(obj.Status.AssignedURL).To(Equal("https://test.internal"))
 
 				// Check ready condition
-				cond := findCloudEndpointCondition(obj.Status.Conditions, ConditionCloudEndpointReady)
+				cond := findCloudEndpointCondition(obj.Status.Conditions, ngrokv1.CloudEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionTrue))
 			}, timeout, interval).Should(Succeed())
@@ -208,7 +208,7 @@ var _ = Describe("CloudEndpoint Controller", func() {
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(cloudEndpoint), obj)).To(Succeed())
 				g.Expect(obj.Status.ID).NotTo(BeEmpty())
 
-				tpCond := findCloudEndpointCondition(obj.Status.Conditions, ConditionTrafficPolicy)
+				tpCond := findCloudEndpointCondition(obj.Status.Conditions, ngrokv1.EndpointConditionTrafficPolicyApplied)
 				g.Expect(tpCond).NotTo(BeNil())
 				g.Expect(tpCond.Status).To(Equal(metav1.ConditionTrue))
 			}, timeout, interval).Should(Succeed())
@@ -273,7 +273,7 @@ var _ = Describe("CloudEndpoint Controller", func() {
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(cloudEndpoint), obj)).To(Succeed())
 
 				// Check that error condition is set
-				cond := findCloudEndpointCondition(obj.Status.Conditions, ConditionCloudEndpointCreated)
+				cond := findCloudEndpointCondition(obj.Status.Conditions, ngrokv1.CloudEndpointConditionCreated)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionFalse))
 			}, timeout, interval).Should(Succeed())
@@ -581,7 +581,7 @@ var _ = Describe("CloudEndpoint Controller", func() {
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(cloudEndpoint), obj)).To(Succeed())
 
 				// Check that error condition is set
-				cond := findCloudEndpointCondition(obj.Status.Conditions, ConditionCloudEndpointCreated)
+				cond := findCloudEndpointCondition(obj.Status.Conditions, ngrokv1.CloudEndpointConditionCreated)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionFalse))
 			}, timeout, interval).Should(Succeed())
@@ -623,7 +623,7 @@ var _ = Describe("CloudEndpoint Controller", func() {
 				g.Expect(domainCond.Message).To(ContainSubstring("Kubernetes binding"))
 
 				// Ready condition should be True (all conditions satisfied)
-				readyCond := findCloudEndpointCondition(obj.Status.Conditions, ConditionCloudEndpointReady)
+				readyCond := findCloudEndpointCondition(obj.Status.Conditions, ngrokv1.CloudEndpointConditionReady)
 				g.Expect(readyCond).NotTo(BeNil())
 				g.Expect(readyCond.Status).To(Equal(metav1.ConditionTrue))
 			}, timeout, interval).Should(Succeed())
@@ -671,7 +671,7 @@ var _ = Describe("CloudEndpoint Controller", func() {
 
 				g.Expect(obj.Status.DomainRef).To(BeNil())
 
-				readyCond := findCloudEndpointCondition(obj.Status.Conditions, ConditionCloudEndpointReady)
+				readyCond := findCloudEndpointCondition(obj.Status.Conditions, ngrokv1.CloudEndpointConditionReady)
 				g.Expect(readyCond).NotTo(BeNil())
 				g.Expect(readyCond.Status).To(Equal(metav1.ConditionTrue))
 			}, timeout, interval).Should(Succeed())
@@ -713,7 +713,7 @@ var _ = Describe("CloudEndpoint Controller", func() {
 				g.Expect(domainCond.Status).To(Equal(metav1.ConditionFalse))
 
 				// Ready should be False
-				readyCond := findCloudEndpointCondition(obj.Status.Conditions, ConditionCloudEndpointReady)
+				readyCond := findCloudEndpointCondition(obj.Status.Conditions, ngrokv1.CloudEndpointConditionReady)
 				g.Expect(readyCond).NotTo(BeNil())
 				g.Expect(readyCond.Status).To(Equal(metav1.ConditionFalse))
 			}, timeout, interval).Should(Succeed())
@@ -750,7 +750,7 @@ var _ = Describe("CloudEndpoint Controller", func() {
 				g.Expect(domainCond.Status).To(Equal(metav1.ConditionTrue))
 
 				// Ready should be True
-				readyCond := findCloudEndpointCondition(obj.Status.Conditions, ConditionCloudEndpointReady)
+				readyCond := findCloudEndpointCondition(obj.Status.Conditions, ngrokv1.CloudEndpointConditionReady)
 				g.Expect(readyCond).NotTo(BeNil())
 				g.Expect(readyCond.Status).To(Equal(metav1.ConditionTrue))
 			}, 45*time.Second, interval).Should(Succeed())
@@ -828,7 +828,7 @@ var _ = Describe("CloudEndpoint Controller", func() {
 					obj := &ngrokv1.CloudEndpoint{}
 					g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(ep), obj)).To(Succeed())
 
-					readyCond := findCloudEndpointCondition(obj.Status.Conditions, ConditionCloudEndpointReady)
+					readyCond := findCloudEndpointCondition(obj.Status.Conditions, ngrokv1.CloudEndpointConditionReady)
 					g.Expect(readyCond).NotTo(BeNil())
 					g.Expect(readyCond.Status).To(Equal(metav1.ConditionTrue))
 				}, timeout, interval).Should(Succeed())
@@ -926,7 +926,7 @@ var _ = Describe("CloudEndpoint Controller", func() {
 				// reservation exists without inspecting the Domain CR.
 				g.Expect(domainCond.Reason).To(Equal("CoveredByWildcardDomain"))
 
-				readyCond := findCloudEndpointCondition(obj.Status.Conditions, ConditionCloudEndpointReady)
+				readyCond := findCloudEndpointCondition(obj.Status.Conditions, ngrokv1.CloudEndpointConditionReady)
 				g.Expect(readyCond).NotTo(BeNil())
 				g.Expect(readyCond.Status).To(Equal(metav1.ConditionTrue))
 
