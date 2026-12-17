@@ -11,6 +11,6 @@ spec:
   gatewayClassName: ngrok-a
   listeners:
     - name: http
-      hostname: "uninstall-test-gateway-a.internal"
+      hostname: (join('', [$run, '.uninstall-test-gateway-a.internal']))
       port: 80
       protocol: HTTP

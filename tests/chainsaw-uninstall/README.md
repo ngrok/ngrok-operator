@@ -2,6 +2,9 @@
 
 End-to-end tests for `helm uninstall` drain behavior.
 
+See [CI and the merge queue](../../docs/developer-guide/ci.md) for how CI runs
+these scenarios and keeps concurrent runs apart.
+
 ## Key Concept: Endpoint Types
 
 | Type | Persists in ngrok API? | Notes |
@@ -36,6 +39,13 @@ make e2e-uninstall-all
 # Cleanup after failed test
 make e2e-clean-uninstall
 ```
+
+Every URL and hostname in these fixtures includes the run ID (`E2E_RUN_ID`,
+bound as `$run`), so concurrent runs never share a name in the ngrok account.
+Write new ones the same way, such as
+`url: (join('', ['https://', $run, '.uninstall-test-my-ep.internal']))`.
+Endpoint assertions only see endpoints carrying the run ID, so a pattern such
+as `uninstall-test-cloud-ep.internal` never matches another run's endpoint.
 
 ## Test Scenarios
 
@@ -85,16 +95,20 @@ tests/chainsaw-uninstall/
 ## Prerequisites
 
 - `NGROK_ACCESS_TOKEN` environment variable
-- Kind cluster running
-- Docker available
+- An account that can reserve the generated `*.ngrok.app` domains
+- Docker available; the runner creates its own kind clusters
+- The repository's Nix development tools
 
 ## Debugging
 
 ```bash
-# List all endpoints in ngrok API
-./_fixtures/ngrok-api-helper.sh endpoint list
+# Pause at a failure, with the cluster still up
+make e2e-uninstall SCENARIO=delete-policy-bundled-crds DEBUG=1
 
-# Check what the operator created
+# List a run's endpoints (its ID is in every endpoint URL)
+E2E_RUN_ID=ci-0123456789abcdef ./tests/chainsaw-uninstall/_fixtures/ngrok-api-helper.sh endpoint list
+
+# Check what the operator created in the cluster
 kubectl get cloudendpoints.ngrok.com,agentendpoints.ngrok.com -A
 
 # Verify finalizers

@@ -18,6 +18,8 @@ While this project is new and we don't have full contribution guidelines yet, we
 
 Have a look at the architecture guide on the internal workings of the ingress controller [here](./architecture.md)
 
+For what CI runs, how E2E runs stay isolated, and the merge queue, see [CI and the merge queue](./ci.md).
+
 ## Local Development
 
 ### Codespaces
