@@ -10,9 +10,18 @@ Every E2E run names what it creates in the ngrok account after its own run ID, a
 | --- | --- | --- | --- |
 | Basic Tests (lint, unit/envtest, generated files), helm, Manifest Bundle Diff | yes | yes | yes |
 | Build Images, build-and-test (demo mode, no account) | yes | yes | yes |
-| e2e, e2e-multi-namespace, e2e-uninstall (real account) | no | yes | yes |
+| e2e, e2e-multi-namespace, e2e-uninstall (real account) | no | yes | no |
 
-Pull requests don't run real-account E2E because forks can't read the CI token.
+Pull requests don't run real-account E2E because forks can't read the CI token. Pushes to main don't either: the merge queue fast-forwards main to the exact commit it just tested.
+
+Every job starts as soon as `changes` finishes. The check names that branch protection knows (`Build Images`, `build-and-test`, `e2e`, `e2e-multi-namespace`, `e2e-uninstall`) are small gate jobs that pass only when their work job and its prerequisites passed, so a fast E2E job can't hide a failed unit test:
+
+- `Build Images` and `build-and-test` need Basic Tests and their build.
+- `e2e` needs Basic Tests, helm, and the main suite.
+- `e2e-multi-namespace` needs `e2e` and the multi-namespace suite.
+- `e2e-uninstall` needs `e2e-multi-namespace` and the uninstall suite.
+
+The uninstall suite runs its scenarios one after another in one kind cluster, because each scenario installs and removes cluster-scoped CRDs.
 
 The E2E jobs have no concurrency group. They used to share one, `e2e`, but GitHub keeps only one pending job per group and cancels any other waiting job. When a third merge queue entry arrived, the waiting entry's E2E job was cancelled ("Canceling since a higher priority waiting request for e2e exists"), and the queue dropped that PR as failed. Run IDs make the group unnecessary.
 
@@ -52,4 +61,6 @@ Dispatching it several times at once is safe and exercises concurrent runs.
 
 ## Settings this relies on
 
-The merge queue builds up to five entries at once, and each entry runs three real-account E2E jobs, so a full queue runs up to fifteen E2E jobs against the CI account at the same moment.
+The merge queue builds up to five entries at once, and each entry runs its three real-account E2E jobs at once, so a full queue runs up to fifteen E2E jobs against the CI account at the same moment.
+
+Branch protection should keep requiring the existing check names above. The work jobs behind them (`e2e-tests`, `e2e-multi-namespace-tests`, `e2e-uninstall-tests`, `Build Images (execution)`, `build-and-test-execution`) don't need to be required.
