@@ -107,6 +107,7 @@ When no pod has the source IP, the forwarder sends an empty identity, and ngrok 
 |------------|--------|
 | Account-wide exposure | Every mirrored private endpoint is reachable from every pod in the cluster. There are no selectors, and DNS configuration is not authorization. |
 | Unverified pod identity | The pod identity on each dial is not verified by ngrok. See [Pod Identity](#pod-identity). |
+| Pod identity at startup | A pod that connects right after it starts can be dialed with an empty identity (`ERR_NGROK_28001`), because the forwarder sees a pod's IP only after the kubelet reports it to the API server. A policy that denies on a missing identity should expect such callers to retry. |
 | Single-label hostnames | Only `<label>.ngrok.direct` is supported, where `<label>` is a DNS-1035 label of at most 50 characters. Other hostnames are mirrored but not wired (`UnsupportedHostname`). |
 | TCP/443 egress | The forwarder needs outbound TCP/443 for HTTP/2. QUIC is used only when UDP/443 is open and the node allows large UDP buffers (7 MiB; otherwise privatedial skips QUIC), so most clusters run on HTTP/2. |
 | Capacity | Forwarder ports come from 20000–20999, so a cluster serves at most 1000 endpoint-ports. Forwarder replicas add throughput, not capacity. |
