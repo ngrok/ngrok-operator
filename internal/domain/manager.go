@@ -21,16 +21,6 @@ import (
 	"github.com/ngrok/ngrok-operator/internal/util"
 )
 
-const (
-	ConditionDomainReady = "DomainReady"
-)
-
-const (
-	ReasonDomainReady    = "DomainReady"
-	ReasonDomainCreating = "DomainCreating"
-	ReasonNgrokAPIError  = "NgrokAPIError"
-)
-
 var (
 	ErrDomainNotReady = errors.New("domain is not ready yet")
 )
@@ -114,7 +104,7 @@ func (m *Manager) parseAndValidateURL(endpoint ngrokv1alpha1.EndpointWithDomain)
 	urlStr := endpoint.GetURL()
 	parsedURL, err := util.ParseAndSanitizeEndpointURL(urlStr, true)
 	if err != nil {
-		m.setDomainCondition(endpoint, false, ReasonNgrokAPIError, err.Error())
+		m.setDomainCondition(endpoint, false, ngrokv1.EndpointReasonNgrokAPIError, err.Error())
 		return nil, fmt.Errorf("failed to parse URL %q: %w", urlStr, err)
 	}
 	return parsedURL, nil
@@ -129,11 +119,11 @@ func (m *Manager) checkSkippedDomains(ctx context.Context, endpoint ngrokv1alpha
 		if err := m.deleteStaleBindingDomain(ctx, endpoint); err != nil {
 			return nil, err
 		}
-		m.setDomainCondition(endpoint, true, ReasonDomainReady, msg)
+		m.setDomainCondition(endpoint, true, ngrokv1.EndpointReasonDomainReady, msg)
 		endpoint.SetDomainRef(nil)
 		return &DomainResult{
 			IsReady:      true,
-			ReadyReason:  ReasonDomainReady,
+			ReadyReason:  ngrokv1.EndpointReasonDomainReady,
 			ReadyMessage: msg,
 		}, nil
 	}
@@ -141,11 +131,11 @@ func (m *Manager) checkSkippedDomains(ctx context.Context, endpoint ngrokv1alpha
 	// Skip internal-bound endpoints (no domain reservation needed)
 	if slices.Contains(bindings, "internal") {
 		msg := "Domain ready (internal binding - no domain reservation needed)"
-		m.setDomainCondition(endpoint, true, ReasonDomainReady, msg)
+		m.setDomainCondition(endpoint, true, ngrokv1.EndpointReasonDomainReady, msg)
 		endpoint.SetDomainRef(nil)
 		return &DomainResult{
 			IsReady:      true,
-			ReadyReason:  ReasonDomainReady,
+			ReadyReason:  ngrokv1.EndpointReasonDomainReady,
 			ReadyMessage: msg,
 		}, nil
 	}
@@ -153,11 +143,11 @@ func (m *Manager) checkSkippedDomains(ctx context.Context, endpoint ngrokv1alpha
 	// Skip TCP ngrok URLs
 	if parsedURL.Scheme == "tcp" {
 		msg := "Domain ready (TCP ngrok URL - no domain reservation needed)"
-		m.setDomainCondition(endpoint, true, ReasonDomainReady, msg)
+		m.setDomainCondition(endpoint, true, ngrokv1.EndpointReasonDomainReady, msg)
 		endpoint.SetDomainRef(nil)
 		return &DomainResult{
 			IsReady:      true,
-			ReadyReason:  ReasonDomainReady,
+			ReadyReason:  ngrokv1.EndpointReasonDomainReady,
 			ReadyMessage: msg,
 		}, nil
 	}
@@ -165,11 +155,11 @@ func (m *Manager) checkSkippedDomains(ctx context.Context, endpoint ngrokv1alpha
 	// Skip internal domains
 	if util.IsInternalDomain(parsedURL.Hostname()) {
 		msg := "Domain ready (internal domain - no domain reservation needed)"
-		m.setDomainCondition(endpoint, true, ReasonDomainReady, msg)
+		m.setDomainCondition(endpoint, true, ngrokv1.EndpointReasonDomainReady, msg)
 		endpoint.SetDomainRef(nil)
 		return &DomainResult{
 			IsReady:      true,
-			ReadyReason:  ReasonDomainReady,
+			ReadyReason:  ngrokv1.EndpointReasonDomainReady,
 			ReadyMessage: msg,
 		}, nil
 	}
@@ -194,7 +184,7 @@ func (m *Manager) getOrCreateDomain(ctx context.Context, endpoint ngrokv1alpha1.
 
 	if client.IgnoreNotFound(err) != nil {
 		log.Error(err, "failed to check Domain CRD existence")
-		m.setDomainCondition(endpoint, false, ReasonNgrokAPIError, err.Error())
+		m.setDomainCondition(endpoint, false, ngrokv1.EndpointReasonNgrokAPIError, err.Error())
 		return nil, err
 	}
 
@@ -237,8 +227,8 @@ func (m *Manager) checkExistingDomain(endpoint ngrokv1alpha1.EndpointWithDomain,
 	endpoint.SetDomainRef(domainRef)
 
 	// Get domain's Ready condition to propagate reason/message to endpoint
-	readyCondition := meta.FindStatusCondition(domainObj.Status.Conditions, ConditionReady)
-	readyReason := ReasonDomainCreating
+	readyCondition := meta.FindStatusCondition(domainObj.Status.Conditions, ngrokv1.DomainConditionReady)
+	readyReason := ngrokv1.EndpointReasonDomainCreating
 	readyMessage := "Domain is being created"
 	if readyCondition != nil {
 		readyReason = readyCondition.Reason
@@ -275,7 +265,7 @@ func (m *Manager) createNewDomain(ctx context.Context, endpoint ngrokv1alpha1.En
 	}
 
 	if err := m.Client.Create(ctx, newDomain); err != nil {
-		m.setDomainCondition(endpoint, false, ReasonNgrokAPIError, err.Error())
+		m.setDomainCondition(endpoint, false, ngrokv1.EndpointReasonNgrokAPIError, err.Error())
 		return nil, err
 	}
 
@@ -284,12 +274,12 @@ func (m *Manager) createNewDomain(ctx context.Context, endpoint ngrokv1alpha1.En
 		Namespace: &newDomain.Namespace,
 	}
 	endpoint.SetDomainRef(domainRef)
-	m.setDomainCondition(endpoint, false, ReasonDomainCreating, "Domain is being created")
+	m.setDomainCondition(endpoint, false, ngrokv1.EndpointReasonDomainCreating, "Domain is being created")
 
 	return &DomainResult{
 		Domain:       newDomain,
 		IsReady:      false,
-		ReadyReason:  ReasonDomainCreating,
+		ReadyReason:  ngrokv1.EndpointReasonDomainCreating,
 		ReadyMessage: "Domain is being created",
 	}, nil
 }
@@ -302,7 +292,7 @@ func (m *Manager) setDomainCondition(endpoint ngrokv1alpha1.EndpointWithDomain, 
 	}
 
 	condition := metav1.Condition{
-		Type:               ConditionDomainReady,
+		Type:               ngrokv1.EndpointConditionDomainReady,
 		Status:             status,
 		Reason:             reason,
 		Message:            message,

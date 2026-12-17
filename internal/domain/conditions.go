@@ -13,48 +13,24 @@ import (
 	"github.com/ngrok/ngrok-operator/internal/ngrokapi"
 )
 
-const (
-	// condition types for Domain
-	ConditionReady            = "Ready"
-	ConditionDomainCreated    = "DomainCreated"
-	ConditionCertificateReady = "CertificateReady"
-	ConditionDNSConfigured    = "DNSConfigured"
-
-	// condition reasons for Domain
-	ReasonDomainActive            = "DomainActive"
-	ReasonDomainCreated           = "DomainCreated"
-	ReasonDomainInvalid           = "DomainInvalid"
-	ReasonCertificateProvisioning = "CertificateProvisioning"
-	ReasonCertificateReady        = "CertificateReady"
-	ReasonDNSError                = "DNSError"
-	ReasonACMEChallengeRequired   = "ACMEChallengeRequired"
-	ReasonNgrokManaged            = "NgrokManaged"
-	ReasonProvisioningError       = "ProvisioningError"
-	ReasonWaitingForCertificate   = "WaitingForCertificate"
-	ReasonDanglingDNSRecord       = "DanglingDNSRecord"
-	ReasonProtectedDomain         = "ProtectedDomain"
-	ReasonDomainCreationFailed    = "DomainCreationFailed"
-	ReasonCoveredByWildcardDomain = "CoveredByWildcardDomain"
-)
-
 // setReadyCondition sets the Ready condition based on the overall domain state
 func setDomainReadyCondition(domain *ngrokv1.Domain, ready bool, reason, message string) {
-	conditions.Set(&domain.Status.Conditions, domain.Generation, ConditionReady, ready, reason, message)
+	conditions.Set(&domain.Status.Conditions, domain.Generation, ngrokv1.DomainConditionReady, ready, reason, message)
 }
 
 // setDomainCreatedCondition sets the DomainCreated condition
 func setDomainCreatedCondition(domain *ngrokv1.Domain, created bool, reason, message string) {
-	conditions.Set(&domain.Status.Conditions, domain.Generation, ConditionDomainCreated, created, reason, message)
+	conditions.Set(&domain.Status.Conditions, domain.Generation, ngrokv1.DomainConditionCreated, created, reason, message)
 }
 
 // setCertificateReadyCondition sets the CertificateReady condition
 func setCertificateReadyCondition(domain *ngrokv1.Domain, ready bool, reason, message string) {
-	conditions.Set(&domain.Status.Conditions, domain.Generation, ConditionCertificateReady, ready, reason, message)
+	conditions.Set(&domain.Status.Conditions, domain.Generation, ngrokv1.DomainConditionCertificateReady, ready, reason, message)
 }
 
 // setDNSConfiguredCondition sets the DNSConfigured condition
 func setDNSConfiguredCondition(domain *ngrokv1.Domain, configured bool, reason, message string) {
-	conditions.Set(&domain.Status.Conditions, domain.Generation, ConditionDNSConfigured, configured, reason, message)
+	conditions.Set(&domain.Status.Conditions, domain.Generation, ngrokv1.DomainConditionDNSConfigured, configured, reason, message)
 }
 
 // UpdateConditions updates all domain conditions based on the ngrok domain state and any creation errors
@@ -62,10 +38,10 @@ func UpdateConditions(domain *ngrokv1.Domain, ngrokDomain *ngrok.ReservedDomain,
 	// Handle creation errors first
 	if createErr != nil {
 		message := ngrokapi.SanitizeErrorMessage(createErr.Error())
-		setDomainCreatedCondition(domain, false, ReasonDomainCreationFailed, message)
-		setCertificateReadyCondition(domain, false, ReasonDomainCreationFailed, "Domain creation failed")
-		setDNSConfiguredCondition(domain, false, ReasonDomainCreationFailed, "Domain creation failed")
-		setDomainReadyCondition(domain, false, ReasonDomainCreationFailed, message)
+		setDomainCreatedCondition(domain, false, ngrokv1.DomainReasonCreationFailed, message)
+		setCertificateReadyCondition(domain, false, ngrokv1.DomainReasonCreationFailed, "Domain creation failed")
+		setDNSConfiguredCondition(domain, false, ngrokv1.DomainReasonCreationFailed, "Domain creation failed")
+		setDomainReadyCondition(domain, false, ngrokv1.DomainReasonCreationFailed, message)
 		return
 	}
 
@@ -75,39 +51,39 @@ func UpdateConditions(domain *ngrokv1.Domain, ngrokDomain *ngrok.ReservedDomain,
 
 	if domain.Status.ID == "" && !coveredByWildcard {
 		message := "Domain could not be reserved"
-		setDomainCreatedCondition(domain, false, ReasonDomainInvalid, message)
-		setCertificateReadyCondition(domain, false, ReasonDomainInvalid, message)
-		setDNSConfiguredCondition(domain, false, ReasonDomainInvalid, message)
-		setDomainReadyCondition(domain, false, ReasonDomainInvalid, message)
+		setDomainCreatedCondition(domain, false, ngrokv1.DomainReasonInvalid, message)
+		setCertificateReadyCondition(domain, false, ngrokv1.DomainReasonInvalid, message)
+		setDNSConfiguredCondition(domain, false, ngrokv1.DomainReasonInvalid, message)
+		setDomainReadyCondition(domain, false, ngrokv1.DomainReasonInvalid, message)
 		return
 	}
 
 	// The domain is provisioned in the platform either way: via its own
 	// reservation, or via the wildcard that covers it.
-	readyReason := ReasonDomainActive
+	readyReason := ngrokv1.DomainReasonActive
 	readyMessage := "Domain ready for use"
 	if coveredByWildcard {
-		readyReason = ReasonCoveredByWildcardDomain
+		readyReason = ngrokv1.DomainReasonCoveredByWildcardDomain
 		readyMessage = fmt.Sprintf("Domain ready for use (covered by wildcard domain %s)", domain.Status.CoveredByWildcardDomain.Domain)
-		setDomainCreatedCondition(domain, true, ReasonCoveredByWildcardDomain,
+		setDomainCreatedCondition(domain, true, ngrokv1.DomainReasonCoveredByWildcardDomain,
 			fmt.Sprintf("Reservation skipped: already covered by wildcard domain %s", domain.Status.CoveredByWildcardDomain.Domain))
 	} else {
-		setDomainCreatedCondition(domain, true, ReasonDomainCreated, "Domain successfully reserved")
+		setDomainCreatedCondition(domain, true, ngrokv1.DomainReasonCreated, "Domain successfully reserved")
 	}
 
 	// Check if its an ngrok domain. If so the DNS and certs are managed by ngrok
 	// and already setup so the domain is ready.
 	if isNgrokManagedDomain(ngrokDomain) {
-		setCertificateReadyCondition(domain, true, ReasonNgrokManaged, "Certificate managed by ngrok")
-		setDNSConfiguredCondition(domain, true, ReasonNgrokManaged, "DNS managed by ngrok")
+		setCertificateReadyCondition(domain, true, ngrokv1.DomainReasonNgrokManaged, "Certificate managed by ngrok")
+		setDNSConfiguredCondition(domain, true, ngrokv1.DomainReasonNgrokManaged, "DNS managed by ngrok")
 		setDomainReadyCondition(domain, true, readyReason, readyMessage)
 		return
 	}
 
 	// If the certificate is not null, then the certificate is provisioned and the domain is ready.
 	if domain.Status.Certificate != nil {
-		setCertificateReadyCondition(domain, true, ReasonCertificateReady, "Certificate provisioned successfully")
-		setDNSConfiguredCondition(domain, true, ReasonDomainCreated, "DNS records configured")
+		setCertificateReadyCondition(domain, true, ngrokv1.DomainReasonCertificateReady, "Certificate provisioned successfully")
+		setDNSConfiguredCondition(domain, true, ngrokv1.DomainReasonCreated, "DNS records configured")
 		setDomainReadyCondition(domain, true, readyReason, readyMessage)
 		return
 	}
@@ -135,9 +111,9 @@ func UpdateConditions(domain *ngrokv1.Domain, ngrokDomain *ngrok.ReservedDomain,
 		}
 	}
 
-	setCertificateReadyCondition(domain, false, ReasonProvisioningError, message)
-	setDNSConfiguredCondition(domain, false, ReasonProvisioningError, message)
-	setDomainReadyCondition(domain, false, ReasonProvisioningError, message)
+	setCertificateReadyCondition(domain, false, ngrokv1.DomainReasonProvisioningError, message)
+	setDNSConfiguredCondition(domain, false, ngrokv1.DomainReasonProvisioningError, message)
+	setDomainReadyCondition(domain, false, ngrokv1.DomainReasonProvisioningError, message)
 }
 
 // Helper functions to determine domain and certificate status
@@ -169,7 +145,7 @@ func IsReady(domain *ngrokv1.Domain) bool {
 	}
 
 	// Then check the Ready condition for more detailed status
-	readyCondition := meta.FindStatusCondition(domain.Status.Conditions, ConditionReady)
+	readyCondition := meta.FindStatusCondition(domain.Status.Conditions, ngrokv1.DomainConditionReady)
 	if readyCondition == nil {
 		// No ready condition set yet, so it's not ready
 		return false

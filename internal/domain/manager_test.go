@@ -139,7 +139,7 @@ func assertDomainCondition(t *testing.T, ep ngrokv1alpha1.EndpointWithDomain, st
 	conds := ep.GetConditions()
 	require.Len(t, *conds, 1)
 	c := (*conds)[0]
-	assert.Equal(t, ConditionDomainReady, c.Type)
+	assert.Equal(t, ngrokv1.EndpointConditionDomainReady, c.Type)
 	assert.Equal(t, status, c.Status)
 	if msgContains != "" {
 		assert.Contains(t, c.Message, msgContains)
@@ -359,7 +359,7 @@ func TestManager_setDomainCondition(t *testing.T) {
 	conditions := endpoint.GetConditions()
 	require.Len(t, *conditions, 1)
 	c := (*conditions)[0]
-	assert.Equal(t, ConditionDomainReady, c.Type)
+	assert.Equal(t, ngrokv1.EndpointConditionDomainReady, c.Type)
 	assert.Equal(t, metav1.ConditionTrue, c.Status)
 	assert.Equal(t, "TestReason", c.Reason)
 	assert.Equal(t, "Test message", c.Message)

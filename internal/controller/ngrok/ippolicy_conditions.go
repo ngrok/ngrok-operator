@@ -8,34 +8,19 @@ import (
 	"github.com/ngrok/ngrok-operator/internal/controller/conditions"
 )
 
-const (
-	// condition types for IPPolicy
-	ConditionIPPolicyReady           = "Ready"
-	ConditionIPPolicyCreated         = "IPPolicyCreated"
-	ConditionIPPolicyRulesConfigured = "IPPolicyRulesConfigured"
-
-	// condition reasons for IPPolicy
-	ReasonIPPolicyActive                  = "IPPolicyActive"
-	ReasonIPPolicyCreated                 = "IPPolicyCreated"
-	ReasonIPPolicyRulesConfigured         = "IPPolicyRulesConfigured"
-	ReasonIPPolicyRulesConfigurationError = "IPPolicyRulesConfigurationError"
-	ReasonIPPolicyInvalidCIDR             = "IPPolicyInvalidCIDR"
-	ReasonIPPolicyCreationFailed          = "IPPolicyCreationFailed"
-)
-
 // setIPPolicyReadyCondition sets the Ready condition based on the overall IP policy state
 func setIPPolicyReadyCondition(ipPolicy *ngrokv1.IPPolicy, ready bool, reason, message string) {
-	conditions.Set(&ipPolicy.Status.Conditions, ipPolicy.Generation, ConditionIPPolicyReady, ready, reason, message)
+	conditions.Set(&ipPolicy.Status.Conditions, ipPolicy.Generation, ngrokv1.IPPolicyConditionReady, ready, reason, message)
 }
 
 // setIPPolicyCreatedCondition sets the IPPolicyCreated condition
 func setIPPolicyCreatedCondition(ipPolicy *ngrokv1.IPPolicy, created bool, reason, message string) {
-	conditions.Set(&ipPolicy.Status.Conditions, ipPolicy.Generation, ConditionIPPolicyCreated, created, reason, message)
+	conditions.Set(&ipPolicy.Status.Conditions, ipPolicy.Generation, ngrokv1.IPPolicyConditionCreated, created, reason, message)
 }
 
 // setIPPolicyRulesConfiguredCondition sets the RulesConfigured condition
 func setIPPolicyRulesConfiguredCondition(ipPolicy *ngrokv1.IPPolicy, configured bool, reason, message string) {
-	conditions.Set(&ipPolicy.Status.Conditions, ipPolicy.Generation, ConditionIPPolicyRulesConfigured, configured, reason, message)
+	conditions.Set(&ipPolicy.Status.Conditions, ipPolicy.Generation, ngrokv1.IPPolicyConditionRulesConfigured, configured, reason, message)
 }
 
 // sets the Ready condition based on the other conditions
@@ -45,18 +30,18 @@ func calculateIPPolicyReadyCondition(ipPolicy *ngrokv1.IPPolicy) {
 
 	// check IP Policy rules configured condition
 	ipPolicyRulesConfigured := false
-	rulesConfiguredCondition := meta.FindStatusCondition(ipPolicy.Status.Conditions, ConditionIPPolicyRulesConfigured)
+	rulesConfiguredCondition := meta.FindStatusCondition(ipPolicy.Status.Conditions, ngrokv1.IPPolicyConditionRulesConfigured)
 	if rulesConfiguredCondition != nil && rulesConfiguredCondition.Status == metav1.ConditionTrue {
 		ipPolicyRulesConfigured = true
 	}
 
 	switch {
 	case ipPolicyCreated && ipPolicyRulesConfigured:
-		setIPPolicyReadyCondition(ipPolicy, true, ReasonIPPolicyActive, "IP Policy is active")
+		setIPPolicyReadyCondition(ipPolicy, true, ngrokv1.IPPolicyReasonActive, "IP Policy is active")
 	case ipPolicyCreated && !ipPolicyRulesConfigured:
-		setIPPolicyReadyCondition(ipPolicy, false, ReasonIPPolicyRulesConfigurationError, "IP Policy rules are not configured")
+		setIPPolicyReadyCondition(ipPolicy, false, ngrokv1.IPPolicyReasonRulesConfigurationError, "IP Policy rules are not configured")
 	default:
-		setIPPolicyReadyCondition(ipPolicy, false, ReasonIPPolicyCreationFailed, "IP Policy is not ready")
+		setIPPolicyReadyCondition(ipPolicy, false, ngrokv1.IPPolicyReasonCreationFailed, "IP Policy is not ready")
 	}
 }
 
@@ -64,6 +49,6 @@ func hasIPPolicyCreatedCondition(ipPolicy *ngrokv1.IPPolicy) bool {
 	if ipPolicy == nil {
 		return false
 	}
-	createdCondition := meta.FindStatusCondition(ipPolicy.Status.Conditions, ConditionIPPolicyCreated)
+	createdCondition := meta.FindStatusCondition(ipPolicy.Status.Conditions, ngrokv1.IPPolicyConditionCreated)
 	return createdCondition != nil && createdCondition.Status == metav1.ConditionTrue
 }

@@ -62,25 +62,25 @@ func TestUpdateDomainConditions_CreationError(t *testing.T) {
 	UpdateConditions(domain, nil, createErr)
 
 	// All conditions should be false with creation failed reason
-	readyCondition := meta.FindStatusCondition(domain.Status.Conditions, ConditionReady)
+	readyCondition := meta.FindStatusCondition(domain.Status.Conditions, ngrokv1.DomainConditionReady)
 	assert.NotNil(t, readyCondition)
 	assert.Equal(t, metav1.ConditionFalse, readyCondition.Status)
-	assert.Equal(t, ReasonDomainCreationFailed, readyCondition.Reason)
+	assert.Equal(t, ngrokv1.DomainReasonCreationFailed, readyCondition.Reason)
 
-	createdCondition := meta.FindStatusCondition(domain.Status.Conditions, ConditionDomainCreated)
+	createdCondition := meta.FindStatusCondition(domain.Status.Conditions, ngrokv1.DomainConditionCreated)
 	assert.NotNil(t, createdCondition)
 	assert.Equal(t, metav1.ConditionFalse, createdCondition.Status)
-	assert.Equal(t, ReasonDomainCreationFailed, createdCondition.Reason)
+	assert.Equal(t, ngrokv1.DomainReasonCreationFailed, createdCondition.Reason)
 
-	certCondition := meta.FindStatusCondition(domain.Status.Conditions, ConditionCertificateReady)
+	certCondition := meta.FindStatusCondition(domain.Status.Conditions, ngrokv1.DomainConditionCertificateReady)
 	assert.NotNil(t, certCondition)
 	assert.Equal(t, metav1.ConditionFalse, certCondition.Status)
-	assert.Equal(t, ReasonDomainCreationFailed, certCondition.Reason)
+	assert.Equal(t, ngrokv1.DomainReasonCreationFailed, certCondition.Reason)
 
-	dnsCondition := meta.FindStatusCondition(domain.Status.Conditions, ConditionDNSConfigured)
+	dnsCondition := meta.FindStatusCondition(domain.Status.Conditions, ngrokv1.DomainConditionDNSConfigured)
 	assert.NotNil(t, dnsCondition)
 	assert.Equal(t, metav1.ConditionFalse, dnsCondition.Status)
-	assert.Equal(t, ReasonDomainCreationFailed, dnsCondition.Reason)
+	assert.Equal(t, ngrokv1.DomainReasonCreationFailed, dnsCondition.Reason)
 }
 
 func TestUpdateDomainConditions_NoID(t *testing.T) {
@@ -89,10 +89,10 @@ func TestUpdateDomainConditions_NoID(t *testing.T) {
 	UpdateConditions(domain, nil, nil)
 
 	// All conditions should be false with invalid reason
-	readyCondition := meta.FindStatusCondition(domain.Status.Conditions, ConditionReady)
+	readyCondition := meta.FindStatusCondition(domain.Status.Conditions, ngrokv1.DomainConditionReady)
 	assert.NotNil(t, readyCondition)
 	assert.Equal(t, metav1.ConditionFalse, readyCondition.Status)
-	assert.Equal(t, ReasonDomainInvalid, readyCondition.Reason)
+	assert.Equal(t, ngrokv1.DomainReasonInvalid, readyCondition.Reason)
 }
 
 func TestUpdateDomainConditions_NgrokManagedDomain(t *testing.T) {
@@ -106,25 +106,25 @@ func TestUpdateDomainConditions_NgrokManagedDomain(t *testing.T) {
 	UpdateConditions(domain, ngrokDomain, nil)
 
 	// All conditions should be true for ngrok managed domains
-	readyCondition := meta.FindStatusCondition(domain.Status.Conditions, ConditionReady)
+	readyCondition := meta.FindStatusCondition(domain.Status.Conditions, ngrokv1.DomainConditionReady)
 	assert.NotNil(t, readyCondition)
 	assert.Equal(t, metav1.ConditionTrue, readyCondition.Status)
-	assert.Equal(t, ReasonDomainActive, readyCondition.Reason)
+	assert.Equal(t, ngrokv1.DomainReasonActive, readyCondition.Reason)
 
-	createdCondition := meta.FindStatusCondition(domain.Status.Conditions, ConditionDomainCreated)
+	createdCondition := meta.FindStatusCondition(domain.Status.Conditions, ngrokv1.DomainConditionCreated)
 	assert.NotNil(t, createdCondition)
 	assert.Equal(t, metav1.ConditionTrue, createdCondition.Status)
-	assert.Equal(t, ReasonDomainCreated, createdCondition.Reason)
+	assert.Equal(t, ngrokv1.DomainReasonCreated, createdCondition.Reason)
 
-	certCondition := meta.FindStatusCondition(domain.Status.Conditions, ConditionCertificateReady)
+	certCondition := meta.FindStatusCondition(domain.Status.Conditions, ngrokv1.DomainConditionCertificateReady)
 	assert.NotNil(t, certCondition)
 	assert.Equal(t, metav1.ConditionTrue, certCondition.Status)
-	assert.Equal(t, ReasonNgrokManaged, certCondition.Reason)
+	assert.Equal(t, ngrokv1.DomainReasonNgrokManaged, certCondition.Reason)
 
-	dnsCondition := meta.FindStatusCondition(domain.Status.Conditions, ConditionDNSConfigured)
+	dnsCondition := meta.FindStatusCondition(domain.Status.Conditions, ngrokv1.DomainConditionDNSConfigured)
 	assert.NotNil(t, dnsCondition)
 	assert.Equal(t, metav1.ConditionTrue, dnsCondition.Status)
-	assert.Equal(t, ReasonNgrokManaged, dnsCondition.Reason)
+	assert.Equal(t, ngrokv1.DomainReasonNgrokManaged, dnsCondition.Reason)
 }
 
 func TestUpdateDomainConditions_CustomDomainWithCertificate(t *testing.T) {
@@ -138,20 +138,20 @@ func TestUpdateDomainConditions_CustomDomainWithCertificate(t *testing.T) {
 	UpdateConditions(domain, ngrokDomain, nil)
 
 	// All conditions should be true when certificate is provisioned
-	readyCondition := meta.FindStatusCondition(domain.Status.Conditions, ConditionReady)
+	readyCondition := meta.FindStatusCondition(domain.Status.Conditions, ngrokv1.DomainConditionReady)
 	assert.NotNil(t, readyCondition)
 	assert.Equal(t, metav1.ConditionTrue, readyCondition.Status)
-	assert.Equal(t, ReasonDomainActive, readyCondition.Reason)
+	assert.Equal(t, ngrokv1.DomainReasonActive, readyCondition.Reason)
 
-	certCondition := meta.FindStatusCondition(domain.Status.Conditions, ConditionCertificateReady)
+	certCondition := meta.FindStatusCondition(domain.Status.Conditions, ngrokv1.DomainConditionCertificateReady)
 	assert.NotNil(t, certCondition)
 	assert.Equal(t, metav1.ConditionTrue, certCondition.Status)
-	assert.Equal(t, ReasonCertificateReady, certCondition.Reason)
+	assert.Equal(t, ngrokv1.DomainReasonCertificateReady, certCondition.Reason)
 
-	dnsCondition := meta.FindStatusCondition(domain.Status.Conditions, ConditionDNSConfigured)
+	dnsCondition := meta.FindStatusCondition(domain.Status.Conditions, ngrokv1.DomainConditionDNSConfigured)
 	assert.NotNil(t, dnsCondition)
 	assert.Equal(t, metav1.ConditionTrue, dnsCondition.Status)
-	assert.Equal(t, ReasonDomainCreated, dnsCondition.Reason)
+	assert.Equal(t, ngrokv1.DomainReasonCreated, dnsCondition.Reason)
 }
 
 func TestUpdateDomainConditions_CustomDomainProvisioning(t *testing.T) {
@@ -165,16 +165,16 @@ func TestUpdateDomainConditions_CustomDomainProvisioning(t *testing.T) {
 	UpdateConditions(domain, ngrokDomain, nil)
 
 	// Domain should be created but not ready
-	createdCondition := meta.FindStatusCondition(domain.Status.Conditions, ConditionDomainCreated)
+	createdCondition := meta.FindStatusCondition(domain.Status.Conditions, ngrokv1.DomainConditionCreated)
 	assert.NotNil(t, createdCondition)
 	assert.Equal(t, metav1.ConditionTrue, createdCondition.Status)
-	assert.Equal(t, ReasonDomainCreated, createdCondition.Reason)
+	assert.Equal(t, ngrokv1.DomainReasonCreated, createdCondition.Reason)
 
 	// But not ready due to provisioning
-	readyCondition := meta.FindStatusCondition(domain.Status.Conditions, ConditionReady)
+	readyCondition := meta.FindStatusCondition(domain.Status.Conditions, ngrokv1.DomainConditionReady)
 	assert.NotNil(t, readyCondition)
 	assert.Equal(t, metav1.ConditionFalse, readyCondition.Status)
-	assert.Equal(t, ReasonProvisioningError, readyCondition.Reason)
+	assert.Equal(t, ngrokv1.DomainReasonProvisioningError, readyCondition.Reason)
 }
 
 func TestUpdateDomainConditions_CustomDomainWithProvisioningJob(t *testing.T) {
@@ -196,7 +196,7 @@ func TestUpdateDomainConditions_CustomDomainWithProvisioningJob(t *testing.T) {
 	UpdateConditions(domain, ngrokDomain, nil)
 
 	// Should include job details in message
-	readyCondition := meta.FindStatusCondition(domain.Status.Conditions, ConditionReady)
+	readyCondition := meta.FindStatusCondition(domain.Status.Conditions, ngrokv1.DomainConditionReady)
 	assert.NotNil(t, readyCondition)
 	assert.Contains(t, readyCondition.Message, "DNS_ERROR")
 	assert.Contains(t, readyCondition.Message, "DNS records not configured")
@@ -316,7 +316,7 @@ func TestIsDomainReady(t *testing.T) {
 					ID:                      "",
 					CoveredByWildcardDomain: &ngrokv1.DomainStatusWildcardDomain{ID: "rd_wildcard", Domain: "*.example.com"},
 					Conditions: []metav1.Condition{{
-						Type:   ConditionReady,
+						Type:   ngrokv1.DomainConditionReady,
 						Status: metav1.ConditionTrue,
 					}},
 				},
@@ -330,7 +330,7 @@ func TestIsDomainReady(t *testing.T) {
 					ID:                      "",
 					CoveredByWildcardDomain: &ngrokv1.DomainStatusWildcardDomain{ID: "rd_wildcard", Domain: "*.example.com"},
 					Conditions: []metav1.Condition{{
-						Type:   ConditionReady,
+						Type:   ngrokv1.DomainConditionReady,
 						Status: metav1.ConditionFalse,
 					}},
 				},
@@ -354,9 +354,9 @@ func TestIsDomainReady(t *testing.T) {
 					ID: "rd_123",
 					Conditions: []metav1.Condition{
 						{
-							Type:   ConditionReady,
+							Type:   ngrokv1.DomainConditionReady,
 							Status: metav1.ConditionFalse,
-							Reason: ReasonProvisioningError,
+							Reason: ngrokv1.DomainReasonProvisioningError,
 						},
 					},
 				},
@@ -370,9 +370,9 @@ func TestIsDomainReady(t *testing.T) {
 					ID: "rd_123",
 					Conditions: []metav1.Condition{
 						{
-							Type:   ConditionReady,
+							Type:   ngrokv1.DomainConditionReady,
 							Status: metav1.ConditionTrue,
-							Reason: ReasonDomainActive,
+							Reason: ngrokv1.DomainReasonActive,
 						},
 					},
 				},
@@ -398,16 +398,16 @@ func TestUpdateDomainConditions_CoveredByWildcard_NgrokManaged(t *testing.T) {
 	UpdateConditions(domain, wildcard, nil)
 
 	// The empty status.ID must not be mistaken for "could not be reserved".
-	created := meta.FindStatusCondition(domain.Status.Conditions, ConditionDomainCreated)
+	created := meta.FindStatusCondition(domain.Status.Conditions, ngrokv1.DomainConditionCreated)
 	require.NotNil(t, created)
 	assert.Equal(t, metav1.ConditionTrue, created.Status)
-	assert.Equal(t, ReasonCoveredByWildcardDomain, created.Reason)
+	assert.Equal(t, ngrokv1.DomainReasonCoveredByWildcardDomain, created.Reason)
 	assert.Contains(t, created.Message, "*.example.ngrok.app")
 
-	ready := meta.FindStatusCondition(domain.Status.Conditions, ConditionReady)
+	ready := meta.FindStatusCondition(domain.Status.Conditions, ngrokv1.DomainConditionReady)
 	require.NotNil(t, ready)
 	assert.Equal(t, metav1.ConditionTrue, ready.Status)
-	assert.Equal(t, ReasonCoveredByWildcardDomain, ready.Reason)
+	assert.Equal(t, ngrokv1.DomainReasonCoveredByWildcardDomain, ready.Reason)
 	assert.Contains(t, ready.Message, "*.example.ngrok.app")
 
 	assert.True(t, IsReady(domain))
@@ -424,7 +424,7 @@ func TestUpdateDomainConditions_CoveredByWildcard_CustomWithCertificate(t *testi
 
 	UpdateConditions(domain, wildcard, nil)
 
-	ready := meta.FindStatusCondition(domain.Status.Conditions, ConditionReady)
+	ready := meta.FindStatusCondition(domain.Status.Conditions, ngrokv1.DomainConditionReady)
 	require.NotNil(t, ready)
 	assert.Equal(t, metav1.ConditionTrue, ready.Status)
 	assert.True(t, IsReady(domain))
@@ -448,10 +448,10 @@ func TestUpdateDomainConditions_CoveredByWildcard_CustomStillProvisioning(t *tes
 
 	UpdateConditions(domain, wildcard, nil)
 
-	ready := meta.FindStatusCondition(domain.Status.Conditions, ConditionReady)
+	ready := meta.FindStatusCondition(domain.Status.Conditions, ngrokv1.DomainConditionReady)
 	require.NotNil(t, ready)
 	assert.Equal(t, metav1.ConditionFalse, ready.Status)
-	assert.Equal(t, ReasonProvisioningError, ready.Reason)
+	assert.Equal(t, ngrokv1.DomainReasonProvisioningError, ready.Reason)
 	assert.Contains(t, ready.Message, "provisioning certificate")
 
 	assert.False(t, IsReady(domain))
@@ -464,10 +464,10 @@ func TestUpdateDomainConditions_EmptyIDWithoutWildcardStillInvalid(t *testing.T)
 
 	UpdateConditions(domain, nil, nil)
 
-	ready := meta.FindStatusCondition(domain.Status.Conditions, ConditionReady)
+	ready := meta.FindStatusCondition(domain.Status.Conditions, ngrokv1.DomainConditionReady)
 	require.NotNil(t, ready)
 	assert.Equal(t, metav1.ConditionFalse, ready.Status)
-	assert.Equal(t, ReasonDomainInvalid, ready.Reason)
+	assert.Equal(t, ngrokv1.DomainReasonInvalid, ready.Reason)
 	assert.False(t, IsReady(domain))
 }
 
@@ -477,8 +477,8 @@ func TestUpdateDomainConditions_CreateErrorWinsOverWildcard(t *testing.T) {
 
 	UpdateConditions(domain, nil, errors.New("boom"))
 
-	ready := meta.FindStatusCondition(domain.Status.Conditions, ConditionReady)
+	ready := meta.FindStatusCondition(domain.Status.Conditions, ngrokv1.DomainConditionReady)
 	require.NotNil(t, ready)
 	assert.Equal(t, metav1.ConditionFalse, ready.Status)
-	assert.Equal(t, ReasonDomainCreationFailed, ready.Reason)
+	assert.Equal(t, ngrokv1.DomainReasonCreationFailed, ready.Reason)
 }

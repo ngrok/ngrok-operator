@@ -140,8 +140,8 @@ var _ = Describe("IPPolicyReconciler", func() {
 		Expect(k8sClient.Create(ctx, ip)).To(Succeed())
 
 		By("waiting for the IP Policy to be created")
-		kginkgo.EventuallyIPPolicyHasCondition(ctx, ip, ConditionIPPolicyCreated, metav1.ConditionTrue)
-		kginkgo.EventuallyIPPolicyHasCondition(ctx, ip, ConditionIPPolicyReady, metav1.ConditionTrue)
+		kginkgo.EventuallyIPPolicyHasCondition(ctx, ip, ngrokv1.IPPolicyConditionCreated, metav1.ConditionTrue)
+		kginkgo.EventuallyIPPolicyHasCondition(ctx, ip, ngrokv1.IPPolicyConditionReady, metav1.ConditionTrue)
 
 		By("clearning the status conditions to simulate existing ip policy")
 		Eventually(func(g Gomega) {
@@ -167,8 +167,8 @@ var _ = Describe("IPPolicyReconciler", func() {
 		}, timeout, interval).Should(Succeed())
 
 		By("verifying the created and ready conditions are set again")
-		kginkgo.EventuallyIPPolicyHasCondition(ctx, ip, ConditionIPPolicyCreated, metav1.ConditionTrue)
-		kginkgo.EventuallyIPPolicyHasCondition(ctx, ip, ConditionIPPolicyReady, metav1.ConditionTrue)
+		kginkgo.EventuallyIPPolicyHasCondition(ctx, ip, ngrokv1.IPPolicyConditionCreated, metav1.ConditionTrue)
+		kginkgo.EventuallyIPPolicyHasCondition(ctx, ip, ngrokv1.IPPolicyConditionReady, metav1.ConditionTrue)
 	})
 
 	It("sets Created condition for existing IP Policy with rules", func() {
@@ -184,9 +184,9 @@ var _ = Describe("IPPolicyReconciler", func() {
 		Expect(k8sClient.Create(ctx, ip)).To(Succeed())
 
 		By("waiting for the IP Policy to be created")
-		kginkgo.EventuallyIPPolicyHasCondition(ctx, ip, ConditionIPPolicyCreated, metav1.ConditionTrue)
-		kginkgo.EventuallyIPPolicyHasCondition(ctx, ip, ConditionIPPolicyReady, metav1.ConditionTrue)
-		kginkgo.EventuallyIPPolicyHasCondition(ctx, ip, ConditionIPPolicyRulesConfigured, metav1.ConditionTrue)
+		kginkgo.EventuallyIPPolicyHasCondition(ctx, ip, ngrokv1.IPPolicyConditionCreated, metav1.ConditionTrue)
+		kginkgo.EventuallyIPPolicyHasCondition(ctx, ip, ngrokv1.IPPolicyConditionReady, metav1.ConditionTrue)
+		kginkgo.EventuallyIPPolicyHasCondition(ctx, ip, ngrokv1.IPPolicyConditionRulesConfigured, metav1.ConditionTrue)
 
 		By("clearing the status conditions to simulate an existing ip policy")
 		Eventually(func(g Gomega) {
@@ -212,9 +212,9 @@ var _ = Describe("IPPolicyReconciler", func() {
 		}, timeout, interval).Should(Succeed())
 
 		By("verifying the created, rules configured, and ready conditions are set again")
-		kginkgo.EventuallyIPPolicyHasCondition(ctx, ip, ConditionIPPolicyCreated, metav1.ConditionTrue)
-		kginkgo.EventuallyIPPolicyHasCondition(ctx, ip, ConditionIPPolicyReady, metav1.ConditionTrue)
-		kginkgo.EventuallyIPPolicyHasCondition(ctx, ip, ConditionIPPolicyRulesConfigured, metav1.ConditionTrue)
+		kginkgo.EventuallyIPPolicyHasCondition(ctx, ip, ngrokv1.IPPolicyConditionCreated, metav1.ConditionTrue)
+		kginkgo.EventuallyIPPolicyHasCondition(ctx, ip, ngrokv1.IPPolicyConditionReady, metav1.ConditionTrue)
+		kginkgo.EventuallyIPPolicyHasCondition(ctx, ip, ngrokv1.IPPolicyConditionRulesConfigured, metav1.ConditionTrue)
 	})
 })
 

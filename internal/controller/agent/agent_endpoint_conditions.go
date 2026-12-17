@@ -4,50 +4,27 @@ import (
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/ngrok/ngrok-operator/internal/controller/conditions"
 	domainpkg "github.com/ngrok/ngrok-operator/internal/domain"
-	trafficpolicypkg "github.com/ngrok/ngrok-operator/internal/trafficpolicy"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// Standard condition types for AgentEndpoint
-const (
-	ConditionReady           = "Ready"
-	ConditionEndpointCreated = "EndpointCreated"
-	// ConditionTrafficPolicy is sourced from the shared trafficpolicy package
-	// so both endpoint controllers report the same condition type.
-	ConditionTrafficPolicy = trafficpolicypkg.ConditionTrafficPolicy
-)
-
-// Standard condition reasons
-const (
-	ReasonEndpointActive     = "EndpointActive"
-	ReasonTrafficPolicyError = trafficpolicypkg.ReasonTrafficPolicyError
-	ReasonNgrokAPIError      = "NgrokAPIError"
-	ReasonUpstreamError      = "UpstreamError"
-	ReasonEndpointCreated    = "EndpointCreated"
-	ReasonConfigError        = "ConfigurationError"
-	ReasonDomainNotReady     = "DomainNotReady"
-	ReasonPending            = "Pending"
-	ReasonUnknown            = "Unknown"
-)
-
 // setReadyCondition sets the Ready condition based on the overall endpoint state
 func setReadyCondition(endpoint *ngrokv1.AgentEndpoint, ready bool, reason, message string) {
-	conditions.Set(&endpoint.Status.Conditions, endpoint.Generation, ConditionReady, ready, reason, message)
+	conditions.Set(&endpoint.Status.Conditions, endpoint.Generation, ngrokv1.AgentEndpointConditionReady, ready, reason, message)
 }
 
 // setEndpointCreatedCondition sets the EndpointCreated condition
 func setEndpointCreatedCondition(endpoint *ngrokv1.AgentEndpoint, created bool, reason, message string) {
-	conditions.Set(&endpoint.Status.Conditions, endpoint.Generation, ConditionEndpointCreated, created, reason, message)
+	conditions.Set(&endpoint.Status.Conditions, endpoint.Generation, ngrokv1.AgentEndpointConditionEndpointCreated, created, reason, message)
 }
 
 // calculateAgentEndpointReadyCondition calculates the overall Ready condition based on other conditions and domain status
 func calculateAgentEndpointReadyCondition(aep *ngrokv1.AgentEndpoint, domainResult *domainpkg.DomainResult) {
 	// Check all required conditions
-	endpointCreatedCondition := meta.FindStatusCondition(aep.Status.Conditions, ConditionEndpointCreated)
+	endpointCreatedCondition := meta.FindStatusCondition(aep.Status.Conditions, ngrokv1.AgentEndpointConditionEndpointCreated)
 	endpointCreated := endpointCreatedCondition != nil && endpointCreatedCondition.Status == metav1.ConditionTrue
 
-	trafficPolicyCondition := meta.FindStatusCondition(aep.Status.Conditions, ConditionTrafficPolicy)
+	trafficPolicyCondition := meta.FindStatusCondition(aep.Status.Conditions, ngrokv1.EndpointConditionTrafficPolicyApplied)
 	trafficPolicyReady := true
 	// If traffic policy condition exists and is False, it's not ready
 	if trafficPolicyCondition != nil && trafficPolicyCondition.Status == metav1.ConditionFalse {
@@ -67,7 +44,7 @@ func calculateAgentEndpointReadyCondition(aep *ngrokv1.AgentEndpoint, domainResu
 	var reason, message string
 	switch {
 	case ready:
-		reason = ReasonEndpointActive
+		reason = ngrokv1.AgentEndpointReasonActive
 		message = "AgentEndpoint is active and ready"
 	case !domainReady:
 		// Use the domain's Ready condition reason/message for better context
@@ -75,7 +52,7 @@ func calculateAgentEndpointReadyCondition(aep *ngrokv1.AgentEndpoint, domainResu
 			reason = domainResult.ReadyReason
 			message = domainResult.ReadyMessage
 		} else {
-			reason = ReasonDomainNotReady
+			reason = ngrokv1.AgentEndpointReasonDomainNotReady
 			message = "Domain is not ready"
 		}
 	case !trafficPolicyReady:
@@ -90,11 +67,11 @@ func calculateAgentEndpointReadyCondition(aep *ngrokv1.AgentEndpoint, domainResu
 			reason = endpointCreatedCondition.Reason
 			message = endpointCreatedCondition.Message
 		} else {
-			reason = ReasonPending
+			reason = ngrokv1.AgentEndpointReasonPending
 			message = "Waiting for endpoint creation"
 		}
 	default:
-		reason = ReasonUnknown
+		reason = ngrokv1.AgentEndpointReasonUnknown
 		message = "AgentEndpoint is not ready"
 	}
 

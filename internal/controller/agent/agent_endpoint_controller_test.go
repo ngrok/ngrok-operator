@@ -38,7 +38,6 @@ import (
 	"time"
 
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
-	domainpkg "github.com/ngrok/ngrok-operator/internal/domain"
 	"github.com/ngrok/ngrok-operator/internal/testutils"
 	"github.com/ngrok/ngrok-operator/pkg/agent"
 	. "github.com/onsi/ginkgo/v2"
@@ -131,10 +130,10 @@ var _ = Describe("AgentEndpoint Controller", func() {
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				// Check ready condition set by running controller
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionTrue))
-				g.Expect(cond.Reason).To(Equal(ReasonEndpointActive))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonActive))
 
 				// Verify status fields set by controller
 				g.Expect(obj.Status.AssignedURL).To(Equal("tcp://1.tcp.ngrok.io:12345"))
@@ -144,10 +143,10 @@ var _ = Describe("AgentEndpoint Controller", func() {
 				g.Expect(obj.Status.DomainRef).To(BeNil())
 
 				By("verifying the ")
-				cond = testutils.FindCondition(obj.Status.Conditions, domainpkg.ConditionDomainReady)
+				cond = testutils.FindCondition(obj.Status.Conditions, ngrokv1.EndpointConditionDomainReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionTrue))
-				g.Expect(cond.Reason).To(Equal(domainpkg.ReasonDomainReady))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.EndpointReasonDomainReady))
 			}, timeout, interval).Should(Succeed())
 		})
 
@@ -175,7 +174,7 @@ var _ = Describe("AgentEndpoint Controller", func() {
 				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionTrue))
 				g.Expect(obj.Status.AssignedURL).To(Equal("tcp://1.2.3.4:25565"))
@@ -222,10 +221,10 @@ var _ = Describe("AgentEndpoint Controller", func() {
 				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionTrue))
-				g.Expect(cond.Reason).To(Equal(ReasonEndpointActive))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonActive))
 
 				initialTransitionTime = cond.LastTransitionTime
 			}, timeout, interval).Should(Succeed())
@@ -252,10 +251,10 @@ var _ = Describe("AgentEndpoint Controller", func() {
 			obj := &ngrokv1.AgentEndpoint{}
 			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
-			cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+			cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 			Expect(cond).NotTo(BeNil())
 			Expect(cond.Status).To(Equal(metav1.ConditionTrue))
-			Expect(cond.Reason).To(Equal(ReasonEndpointActive))
+			Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonActive))
 
 			Expect(cond.LastTransitionTime).To(Equal(initialTransitionTime),
 				"LastTransitionTime should not change when ready state remains True")
@@ -285,7 +284,7 @@ var _ = Describe("AgentEndpoint Controller", func() {
 				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionTrue))
 				g.Expect(obj.Status.AssignedURL).To(Equal("https://test.internal"))
@@ -313,10 +312,10 @@ var _ = Describe("AgentEndpoint Controller", func() {
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				// Check domain creation condition
-				domainCond := testutils.FindCondition(obj.Status.Conditions, domainpkg.ConditionDomainReady)
+				domainCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.EndpointConditionDomainReady)
 				g.Expect(domainCond).NotTo(BeNil())
 				g.Expect(domainCond.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(domainCond.Reason).To(Equal(domainpkg.ReasonDomainCreating))
+				g.Expect(domainCond.Reason).To(Equal(ngrokv1.EndpointReasonDomainCreating))
 			}, timeout, interval).Should(Succeed())
 
 			By("Verifying domain CR was created by controller")
@@ -351,10 +350,10 @@ var _ = Describe("AgentEndpoint Controller", func() {
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				// Check error condition set by running controller
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(cond.Reason).To(Equal(ReasonNgrokAPIError))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonNgrokAPIError))
 			}, timeout, interval).Should(Succeed())
 		})
 
@@ -432,7 +431,7 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 				g.Expect(obj.Status.AttachedTrafficPolicy).To(Equal("inline"))
 
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionTrue))
 			}, timeout, interval).Should(Succeed())
@@ -490,7 +489,7 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 				g.Expect(obj.Status.AttachedTrafficPolicy).To(Equal("referenced-policy"))
 
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionTrue))
 			}, timeout, interval).Should(Succeed())
@@ -532,10 +531,10 @@ var _ = Describe("AgentEndpoint Controller", func() {
 				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
-				policyCondition := testutils.FindCondition(obj.Status.Conditions, ConditionTrafficPolicy)
+				policyCondition := testutils.FindCondition(obj.Status.Conditions, ngrokv1.EndpointConditionTrafficPolicyApplied)
 				g.Expect(policyCondition).NotTo(BeNil())
 				g.Expect(policyCondition.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(policyCondition.Reason).To(Equal(ReasonTrafficPolicyError))
+				g.Expect(policyCondition.Reason).To(Equal(ngrokv1.EndpointReasonTrafficPolicyError))
 			}, timeout, interval).Should(Succeed())
 		})
 
@@ -604,7 +603,7 @@ var _ = Describe("AgentEndpoint Controller", func() {
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				// Check ready condition
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionTrue))
 
@@ -721,10 +720,10 @@ var _ = Describe("AgentEndpoint Controller", func() {
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				// Check ready condition is false
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(cond.Reason).To(Equal(ReasonNgrokAPIError))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonNgrokAPIError))
 			}, timeout, interval).Should(Succeed())
 
 			By("Verifying the mock driver was called for this specific endpoint")
@@ -809,10 +808,10 @@ var _ = Describe("AgentEndpoint Controller", func() {
 				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(cond.Reason).To(Equal(ReasonConfigError))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonConfigError))
 			}, timeout, interval).Should(Succeed())
 		})
 
@@ -850,10 +849,10 @@ var _ = Describe("AgentEndpoint Controller", func() {
 				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(cond.Reason).To(Equal(ReasonConfigError))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonConfigError))
 			}, timeout, interval).Should(Succeed())
 		})
 
@@ -890,10 +889,10 @@ var _ = Describe("AgentEndpoint Controller", func() {
 				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(cond.Reason).To(Equal(ReasonConfigError))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonConfigError))
 			}, timeout, interval).Should(Succeed())
 		})
 	})
@@ -957,10 +956,10 @@ var _ = Describe("AgentEndpoint Controller", func() {
 				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionEndpointCreated)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionEndpointCreated)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(cond.Reason).To(Equal(ReasonConfigError))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonConfigError))
 			}, timeout, interval).Should(Succeed())
 		})
 
@@ -990,10 +989,10 @@ var _ = Describe("AgentEndpoint Controller", func() {
 				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionEndpointCreated)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionEndpointCreated)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(cond.Reason).To(Equal(ReasonConfigError))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonConfigError))
 			}, timeout, interval).Should(Succeed())
 		})
 
@@ -1028,10 +1027,10 @@ var _ = Describe("AgentEndpoint Controller", func() {
 				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionEndpointCreated)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionEndpointCreated)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(cond.Reason).To(Equal(ReasonConfigError))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonConfigError))
 			}, timeout, interval).Should(Succeed())
 		})
 
@@ -1128,10 +1127,10 @@ var _ = Describe("AgentEndpoint Controller", func() {
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				// Check ready condition set by running controller
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionTrue))
-				g.Expect(cond.Reason).To(Equal(ReasonEndpointActive))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonActive))
 
 				// Verify status fields set by controller
 				g.Expect(obj.Status.AssignedURL).To(Equal("tcp://99.tcp.ngrok.io:99999"))
@@ -1172,10 +1171,10 @@ var _ = Describe("AgentEndpoint Controller", func() {
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				// Check ready condition set by running controller
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(cond.Reason).To(Equal(ReasonNgrokAPIError))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonNgrokAPIError))
 			}, timeout, interval).Should(Succeed())
 		})
 
@@ -1215,12 +1214,12 @@ var _ = Describe("AgentEndpoint Controller", func() {
 				// The Ready condition surfaces the TrafficPolicyApplied
 				// reason, since a failed policy resolution takes priority
 				// over the generic "endpoint not created" state.
-				readyCond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				readyCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(readyCond).NotTo(BeNil())
 				g.Expect(readyCond.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(readyCond.Reason).To(Equal(ReasonTrafficPolicyError))
+				g.Expect(readyCond.Reason).To(Equal(ngrokv1.EndpointReasonTrafficPolicyError))
 
-				tpCond := testutils.FindCondition(obj.Status.Conditions, ConditionTrafficPolicy)
+				tpCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.EndpointConditionTrafficPolicyApplied)
 				g.Expect(tpCond).NotTo(BeNil())
 				g.Expect(tpCond.Status).To(Equal(metav1.ConditionFalse))
 			}, timeout, interval).Should(Succeed())
@@ -1327,7 +1326,7 @@ var _ = Describe("AgentEndpoint Controller", func() {
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				// Check ready condition
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionTrue))
 
@@ -1426,10 +1425,10 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				// Should have config error because certificate doesn't exist yet
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(cond.Reason).To(Equal(ReasonConfigError))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonConfigError))
 			}, timeout, interval).Should(Succeed())
 
 			// Set up mock before creating the secret so it's ready when the secret-watch
@@ -1456,10 +1455,10 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				// Should now be ready because certificate exists
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionTrue))
-				g.Expect(cond.Reason).To(Equal(ReasonEndpointActive))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonActive))
 
 				// Verify status was updated
 				g.Expect(obj.Status.AssignedURL).To(Equal("tcp://cert-watch.tcp.ngrok.io:12345"))
@@ -1511,13 +1510,13 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 				g.Expect(obj.Status.DomainRef).To(BeNil())
 
 				// DomainReady condition should be True (no domain reservation needed)
-				domainCond := testutils.FindCondition(obj.Status.Conditions, domainpkg.ConditionDomainReady)
+				domainCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.EndpointConditionDomainReady)
 				g.Expect(domainCond).NotTo(BeNil())
 				g.Expect(domainCond.Status).To(Equal(metav1.ConditionTrue))
 				g.Expect(domainCond.Message).To(ContainSubstring("Kubernetes binding"))
 
 				// Ready condition should be True (all conditions satisfied)
-				readyCond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				readyCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(readyCond).NotTo(BeNil())
 				g.Expect(readyCond.Status).To(Equal(metav1.ConditionTrue))
 
@@ -1600,14 +1599,14 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
-				domainCond := testutils.FindCondition(obj.Status.Conditions, domainpkg.ConditionDomainReady)
+				domainCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.EndpointConditionDomainReady)
 				g.Expect(domainCond).NotTo(BeNil())
 				g.Expect(domainCond.Status).To(Equal(metav1.ConditionTrue))
 				// The reason propagates from the Domain, so users see why no
 				// reservation exists without inspecting the Domain CR.
 				g.Expect(domainCond.Reason).To(Equal("CoveredByWildcardDomain"))
 
-				readyCond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				readyCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(readyCond).NotTo(BeNil())
 				g.Expect(readyCond.Status).To(Equal(metav1.ConditionTrue))
 
@@ -1660,7 +1659,7 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 
 					g.Expect(obj.Status.DomainRef).To(BeNil())
 
-					readyCond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+					readyCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 					g.Expect(readyCond).NotTo(BeNil())
 					g.Expect(readyCond.Status).To(Equal(metav1.ConditionTrue))
 				}, timeout, interval).Should(Succeed())
@@ -1705,12 +1704,12 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 				g.Expect(obj.Status.AssignedURL).To(Equal("http://example.com"))
 
 				// DomainReady should be False (domain exists but not ready yet)
-				domainCond := testutils.FindCondition(obj.Status.Conditions, domainpkg.ConditionDomainReady)
+				domainCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.EndpointConditionDomainReady)
 				g.Expect(domainCond).NotTo(BeNil())
 				g.Expect(domainCond.Status).To(Equal(metav1.ConditionFalse))
 
 				// Ready should be False
-				readyCond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				readyCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(readyCond).NotTo(BeNil())
 				g.Expect(readyCond.Status).To(Equal(metav1.ConditionFalse))
 			}, timeout, interval).Should(Succeed())
@@ -1742,12 +1741,12 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				// DomainReady should be True
-				domainCond := testutils.FindCondition(obj.Status.Conditions, domainpkg.ConditionDomainReady)
+				domainCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.EndpointConditionDomainReady)
 				g.Expect(domainCond).NotTo(BeNil())
 				g.Expect(domainCond.Status).To(Equal(metav1.ConditionTrue))
 
 				// Ready should be True
-				readyCond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				readyCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(readyCond).NotTo(BeNil())
 				g.Expect(readyCond.Status).To(Equal(metav1.ConditionTrue))
 			}, 45*time.Second, interval).Should(Succeed())
@@ -1797,7 +1796,7 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
-				domainCond := testutils.FindCondition(obj.Status.Conditions, domainpkg.ConditionDomainReady)
+				domainCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.EndpointConditionDomainReady)
 				g.Expect(domainCond).NotTo(BeNil())
 				g.Expect(domainCond.Status).To(Equal(metav1.ConditionFalse))
 			}, timeout, interval).Should(Succeed())
@@ -1827,12 +1826,12 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				// DomainReady should be True
-				domainCond := testutils.FindCondition(obj.Status.Conditions, domainpkg.ConditionDomainReady)
+				domainCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.EndpointConditionDomainReady)
 				g.Expect(domainCond).NotTo(BeNil())
 				g.Expect(domainCond.Status).To(Equal(metav1.ConditionTrue))
 
 				// Ready should be True
-				readyCond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				readyCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(readyCond).NotTo(BeNil())
 				g.Expect(readyCond.Status).To(Equal(metav1.ConditionTrue))
 			}, 45*time.Second, interval).Should(Succeed())
@@ -1864,7 +1863,7 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 				g.Expect(obj.Status.DomainRef).To(BeNil())
 
-				readyCond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				readyCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(readyCond).NotTo(BeNil())
 				g.Expect(readyCond.Status).To(Equal(metav1.ConditionTrue))
 			}, timeout, interval).Should(Succeed())
@@ -1934,7 +1933,7 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
-				readyCond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				readyCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(readyCond).NotTo(BeNil())
 				g.Expect(readyCond.Status).To(Equal(metav1.ConditionTrue))
 			}, timeout, interval).Should(Succeed())
@@ -2023,7 +2022,7 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 					obj := &ngrokv1.AgentEndpoint{}
 					g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(ep), obj)).To(Succeed())
 
-					readyCond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+					readyCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 					g.Expect(readyCond).NotTo(BeNil())
 					g.Expect(readyCond.Status).To(Equal(metav1.ConditionTrue))
 				}, timeout, interval).Should(Succeed())

@@ -288,13 +288,13 @@ func (r *AgentEndpointReconciler) update(ctx context.Context, endpoint *ngrokv1.
 
 	clientCerts, err := r.getClientCerts(ctx, endpoint)
 	if err != nil {
-		setEndpointCreatedCondition(endpoint, false, ReasonConfigError, fmt.Sprintf("Failed to get client certificates: %v", err))
+		setEndpointCreatedCondition(endpoint, false, ngrokv1.AgentEndpointReasonConfigError, fmt.Sprintf("Failed to get client certificates: %v", err))
 		return r.updateStatus(ctx, endpoint, nil, domainResult, err)
 	}
 
 	agentTLS, err := r.getAgentTLSTermination(ctx, endpoint)
 	if err != nil {
-		setEndpointCreatedCondition(endpoint, false, ReasonConfigError, fmt.Sprintf("Failed to get TLS termination config: %v", err))
+		setEndpointCreatedCondition(endpoint, false, ngrokv1.AgentEndpointReasonConfigError, fmt.Sprintf("Failed to get TLS termination config: %v", err))
 		return r.updateStatus(ctx, endpoint, nil, domainResult, err)
 	}
 
@@ -303,7 +303,7 @@ func (r *AgentEndpointReconciler) update(ctx context.Context, endpoint *ngrokv1.
 	result, err := r.AgentDriver.CreateAgentEndpoint(ctx, tunnelName, endpoint.Spec, tpResult.Policy, clientCerts, agentTLS)
 	if err != nil {
 		// Mark the endpoint as failed creation
-		setEndpointCreatedCondition(endpoint, false, ReasonNgrokAPIError, fmt.Sprintf("Failed to create endpoint: %v", err))
+		setEndpointCreatedCondition(endpoint, false, ngrokv1.AgentEndpointReasonNgrokAPIError, fmt.Sprintf("Failed to create endpoint: %v", err))
 		// If error indicates traffic policy issue, surface it via the shared condition too.
 		if tpResult.Policy != "" && ngrokapi.IsTrafficPolicyError(err.Error()) {
 			r.TrafficPolicyManager.SetError(endpoint, ngrokapi.SanitizeErrorMessage(err.Error()))
@@ -314,7 +314,7 @@ func (r *AgentEndpointReconciler) update(ctx context.Context, endpoint *ngrokv1.
 	// Downstream create succeeded — record the policy as applied (true)
 	// and mark the endpoint as created.
 	r.TrafficPolicyManager.MarkApplied(endpoint)
-	setEndpointCreatedCondition(endpoint, true, ReasonEndpointCreated, "Endpoint successfully created")
+	setEndpointCreatedCondition(endpoint, true, ngrokv1.AgentEndpointReasonEndpointCreated, "Endpoint successfully created")
 
 	return r.updateStatus(ctx, endpoint, result, domainResult, nil)
 }
@@ -472,7 +472,7 @@ func (r *AgentEndpointReconciler) getClientCerts(ctx context.Context, aep *ngrok
 
 // getAgentTLSTermination resolves spec.tlsTermination into the driver-facing
 // AgentTLSTermination struct. Returns nil when tlsTermination is not configured.
-// Caller is responsible for surfacing errors via ReasonConfigError.
+// Caller is responsible for surfacing errors via ngrokv1.AgentEndpointReasonConfigError.
 func (r *AgentEndpointReconciler) getAgentTLSTermination(ctx context.Context, aep *ngrokv1.AgentEndpoint) (*agent.AgentTLSTermination, error) {
 	if aep.Spec.TLSTermination == nil {
 		return nil, nil

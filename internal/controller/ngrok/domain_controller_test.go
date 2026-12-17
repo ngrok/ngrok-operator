@@ -260,16 +260,16 @@ var _ = Describe("DomainReconciler", func() {
 					g.Expect(err).ToNot(HaveOccurred())
 
 					// Should have success conditions set
-					readyCondition := meta.FindStatusCondition(foundDomain.Status.Conditions, domainpkg.ConditionReady)
+					readyCondition := meta.FindStatusCondition(foundDomain.Status.Conditions, ngrokv1.DomainConditionReady)
 					g.Expect(readyCondition).ToNot(BeNil())
 					g.Expect(readyCondition.Status).To(Equal(metav1.ConditionTrue))
-					g.Expect(readyCondition.Reason).To(Equal(domainpkg.ReasonDomainActive))
+					g.Expect(readyCondition.Reason).To(Equal(ngrokv1.DomainReasonActive))
 
 					// Should have domain created condition
-					createdCondition := meta.FindStatusCondition(foundDomain.Status.Conditions, domainpkg.ConditionDomainCreated)
+					createdCondition := meta.FindStatusCondition(foundDomain.Status.Conditions, ngrokv1.DomainConditionCreated)
 					g.Expect(createdCondition).ToNot(BeNil())
 					g.Expect(createdCondition.Status).To(Equal(metav1.ConditionTrue))
-					g.Expect(createdCondition.Reason).To(Equal(domainpkg.ReasonDomainCreated))
+					g.Expect(createdCondition.Reason).To(Equal(ngrokv1.DomainReasonCreated))
 
 					// Domain should have been created in ngrok
 					g.Expect(foundDomain.Status.ID).ToNot(BeEmpty())
@@ -304,10 +304,10 @@ var _ = Describe("DomainReconciler", func() {
 					g.Expect(err).ToNot(HaveOccurred())
 
 					// Should have error conditions set
-					readyCondition := meta.FindStatusCondition(foundDomain.Status.Conditions, domainpkg.ConditionReady)
+					readyCondition := meta.FindStatusCondition(foundDomain.Status.Conditions, ngrokv1.DomainConditionReady)
 					g.Expect(readyCondition).ToNot(BeNil())
 					g.Expect(readyCondition.Status).To(Equal(metav1.ConditionFalse))
-					g.Expect(readyCondition.Reason).To(Equal(domainpkg.ReasonDomainCreationFailed))
+					g.Expect(readyCondition.Reason).To(Equal(ngrokv1.DomainReasonCreationFailed))
 
 					// Domain should not have been created in ngrok
 					g.Expect(foundDomain.Status.ID).To(BeEmpty())
@@ -534,10 +534,10 @@ var _ = Describe("DomainReconciler", func() {
 					g.Expect(err).ToNot(HaveOccurred())
 
 					// Should have error conditions set
-					readyCondition := meta.FindStatusCondition(d.Status.Conditions, domainpkg.ConditionReady)
+					readyCondition := meta.FindStatusCondition(d.Status.Conditions, ngrokv1.DomainConditionReady)
 					g.Expect(readyCondition).ToNot(BeNil())
 					g.Expect(readyCondition.Status).To(Equal(metav1.ConditionFalse))
-					g.Expect(readyCondition.Reason).To(Equal(domainpkg.ReasonDomainCreationFailed))
+					g.Expect(readyCondition.Reason).To(Equal(ngrokv1.DomainReasonCreationFailed))
 				}, timeout, interval).Should(Succeed())
 			})
 		})
@@ -565,7 +565,7 @@ var _ = Describe("DomainReconciler", func() {
 					g.Expect(err).ToNot(HaveOccurred())
 
 					// Should still have conditions set (status was updated)
-					readyCondition := meta.FindStatusCondition(d.Status.Conditions, domainpkg.ConditionReady)
+					readyCondition := meta.FindStatusCondition(d.Status.Conditions, ngrokv1.DomainConditionReady)
 					g.Expect(readyCondition).ToNot(BeNil())
 					// The observed generation should be updated to match the current generation
 					g.Expect(readyCondition.ObservedGeneration).To(Equal(d.Generation))
@@ -917,10 +917,10 @@ var _ = Describe("DomainReconciler", func() {
 					// wildcard here would advertise the apex.
 					g.Expect(found.Status.Domain).To(Equal(hostname))
 
-					readyCondition := meta.FindStatusCondition(found.Status.Conditions, domainpkg.ConditionReady)
+					readyCondition := meta.FindStatusCondition(found.Status.Conditions, ngrokv1.DomainConditionReady)
 					g.Expect(readyCondition).ToNot(BeNil())
 					g.Expect(readyCondition.Status).To(Equal(metav1.ConditionTrue))
-					g.Expect(readyCondition.Reason).To(Equal(domainpkg.ReasonCoveredByWildcardDomain))
+					g.Expect(readyCondition.Reason).To(Equal(ngrokv1.DomainReasonCoveredByWildcardDomain))
 					g.Expect(readyCondition.Message).To(ContainSubstring(wildcard))
 
 					g.Expect(domainpkg.IsReady(found)).To(BeTrue())
@@ -1192,10 +1192,10 @@ var _ = Describe("DomainReconciler", func() {
 				g.Expect(err).ToNot(HaveOccurred())
 				g.Expect(foundDomain.Finalizers).To(BeEmpty(), "internal domain should have no finalizer")
 
-				readyCondition := meta.FindStatusCondition(foundDomain.Status.Conditions, domainpkg.ConditionReady)
+				readyCondition := meta.FindStatusCondition(foundDomain.Status.Conditions, ngrokv1.DomainConditionReady)
 				g.Expect(readyCondition).ToNot(BeNil())
 				g.Expect(readyCondition.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(readyCondition.Reason).To(Equal(domainpkg.ReasonDomainCreationFailed))
+				g.Expect(readyCondition.Reason).To(Equal(ngrokv1.DomainReasonCreationFailed))
 				g.Expect(readyCondition.Message).To(ContainSubstring(".internal domains do not need to be reserved"))
 			}, timeout, interval).Should(Succeed())
 
@@ -1232,10 +1232,10 @@ var _ = Describe("DomainReconciler", func() {
 				g.Expect(err).ToNot(HaveOccurred())
 				g.Expect(foundDomain.Finalizers).To(BeEmpty(), "internal domain should have no finalizer")
 
-				readyCondition := meta.FindStatusCondition(foundDomain.Status.Conditions, domainpkg.ConditionReady)
+				readyCondition := meta.FindStatusCondition(foundDomain.Status.Conditions, ngrokv1.DomainConditionReady)
 				g.Expect(readyCondition).ToNot(BeNil())
 				g.Expect(readyCondition.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(readyCondition.Reason).To(Equal(domainpkg.ReasonDomainCreationFailed))
+				g.Expect(readyCondition.Reason).To(Equal(ngrokv1.DomainReasonCreationFailed))
 				g.Expect(readyCondition.Message).To(ContainSubstring(".internal domains do not need to be reserved"))
 			}, timeout, interval).Should(Succeed())
 

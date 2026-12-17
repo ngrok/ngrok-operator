@@ -26,28 +26,28 @@ func TestSetTrafficPolicyConditions(t *testing.T) {
 			name:            "valid policy",
 			policy:          `{"on_http_request":[{"actions":[{"type":"deny"}]}]}`,
 			expectedStatus:  metav1.ConditionTrue,
-			expectedReason:  ReasonTrafficPolicyValid,
+			expectedReason:  ngrokv1.TrafficPolicyReasonValid,
 			messageContains: "valid",
 		},
 		{
 			name:            "invalid policy JSON",
 			policy:          `{"on_http_request":`,
 			expectedStatus:  metav1.ConditionFalse,
-			expectedReason:  ReasonTrafficPolicyParseFailed,
+			expectedReason:  ngrokv1.TrafficPolicyReasonParseFailed,
 			messageContains: "Failed to parse",
 		},
 		{
 			name:            "legacy directions",
 			policy:          `{"inbound":[{"actions":[{"type":"deny"}]}]}`,
 			expectedStatus:  metav1.ConditionTrue,
-			expectedReason:  ReasonLegacyPolicyFormat,
+			expectedReason:  ngrokv1.TrafficPolicyReasonLegacyPolicyFormat,
 			messageContains: "legacy directions",
 		},
 		{
 			name:            "enabled field set",
 			policy:          `{"enabled":true,"on_http_request":[{"actions":[{"type":"deny"}]}]}`,
 			expectedStatus:  metav1.ConditionTrue,
-			expectedReason:  ReasonEnabledDeprecated,
+			expectedReason:  ngrokv1.TrafficPolicyReasonEnabledDeprecated,
 			messageContains: "'enabled' set",
 		},
 	}
@@ -64,7 +64,7 @@ func TestSetTrafficPolicyConditions(t *testing.T) {
 			parsed, parseErr := util.NewTrafficPolicyFromJson(tp.Spec.Policy)
 			setTrafficPolicyConditions(tp, parsed, parseErr)
 
-			for _, condType := range []string{ConditionTrafficPolicyReady, ConditionTrafficPolicyValid} {
+			for _, condType := range []string{ngrokv1.TrafficPolicyConditionReady, ngrokv1.TrafficPolicyConditionValid} {
 				cond := meta.FindStatusCondition(tp.Status.Conditions, condType)
 				require.NotNil(t, cond, "condition %s should be set", condType)
 				assert.Equal(t, tt.expectedStatus, cond.Status)
@@ -111,7 +111,7 @@ func TestStatusChangeDetection(t *testing.T) {
 	parsed, parseErr = util.NewTrafficPolicyFromJson(tp.Spec.Policy)
 	setTrafficPolicyConditions(tp, parsed, parseErr)
 	tp.SetObservedGeneration(tp.Generation)
-	assert.True(t, reflect.DeepEqual(metav1.ConditionTrue, meta.FindStatusCondition(tp.Status.Conditions, ConditionTrafficPolicyReady).Status),
+	assert.True(t, reflect.DeepEqual(metav1.ConditionTrue, meta.FindStatusCondition(tp.Status.Conditions, ngrokv1.TrafficPolicyConditionReady).Status),
 		"Ready should still be true for a legacy-format policy")
 	assert.False(t, reflect.DeepEqual(prevStatus, tp.Status), "reason/message change without a status flip must be detected")
 }
