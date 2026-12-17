@@ -24,7 +24,7 @@ package forwarder
 // Proposed upstream API: privatedial.Join (this file's join, exported) and a
 // Forwarder that serves a listener.
 //
-// When that exists: replace ForwardConn/join/closeWrite/Abort with privatedial.Join
+// When that exists: replace ForwardConn/join/closeWrite/abort with privatedial.Join
 // (or have the ForwarderReconciler hand each listener to Dialer.Forward and drop the
 // per-connection handler entirely).
 //
@@ -63,7 +63,7 @@ type DialFunc func(ctx context.Context, address string, id podidentity.Identity)
 func ForwardConn(ctx context.Context, dial DialFunc, client net.Conn, target string, id podidentity.Identity, drain time.Duration) error {
 	upstream, err := dial(ctx, target, id)
 	if err != nil {
-		Abort(client)
+		abort(client)
 		return fmt.Errorf("private dial to %s: %w", target, err)
 	}
 	if err := join(client, upstream, drain); err != nil {
@@ -93,8 +93,8 @@ func join(client, upstream net.Conn, drain time.Duration) error {
 
 	first := <-done
 	if first.err != nil {
-		Abort(client)
-		Abort(upstream)
+		abort(client)
+		abort(upstream)
 		<-done
 		return first.err
 	}
@@ -108,8 +108,8 @@ func join(client, upstream net.Conn, drain time.Duration) error {
 	select {
 	case second := <-done:
 		if second.err != nil {
-			Abort(client)
-			Abort(upstream)
+			abort(client)
+			abort(upstream)
 			return second.err
 		}
 		_ = client.Close()
@@ -130,9 +130,9 @@ func closeWrite(c net.Conn) {
 	_ = c.Close()
 }
 
-// Abort closes c so the peer sees a reset rather than an orderly EOF, where
+// abort closes c so the peer sees a reset rather than an orderly EOF, where
 // the conn type allows it.
-func Abort(c net.Conn) {
+func abort(c net.Conn) {
 	if l, ok := c.(interface{ SetLinger(int) error }); ok {
 		_ = l.SetLinger(0)
 	}

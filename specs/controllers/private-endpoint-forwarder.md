@@ -40,7 +40,7 @@ Each accepted connection is dialed to the endpoint as `hostname:port`, with the 
 
 | Event | Behavior |
 |-------|----------|
-| Pod lookup fails | The client is reset and nothing is dialed, so it does not see a clean EOF that looks like an empty response. The error is logged. |
+| Pod lookup fails | The error is logged and the endpoint is dialed with an empty pod identity. The identity is best effort and never fails a connection. |
 | Dial fails | The client is reset, rather than given a clean EOF that looks like an empty response. Dial time is bounded by private dial (5s per dial). |
 | One direction reaches EOF | Its destination is half-closed (`CloseWrite`, or `Close` when unsupported). |
 | Client half-closes first | No timer starts; the endpoint may take as long as it needs to respond. |

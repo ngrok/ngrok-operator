@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"syscall"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -301,19 +300,18 @@ var _ = Describe("Forwarder controller", func() {
 			Expect(dialAndRead(Default, e.portMin, "anon.ngrok.direct:7000")).To(Equal(podidentity.Identity{}))
 		})
 
-		It("closes the connection without dialing when pods can't be listed", func() {
+		It("dials with an empty identity when pods can't be listed", func() {
+			pod := createPod("127.0.0.1", nil)
 			wireCR(createCR(e.ns, "tcp://nolist.ngrok.direct:7000"), "10.0.0.2", e.portMin)
 			e.eventuallyRoutes(e.portMin, "nolist.ngrok.direct:7000")
+			// Wait until the caller is found, so the empty identity below
+			// comes from the failed List and not from a cache that lags.
+			Eventually(func(g Gomega) {
+				g.Expect(dialAndRead(g, e.portMin, "nolist.ngrok.direct:7000").UID).To(Equal(string(pod.UID)))
+			}).WithTimeout(testutils.DefaultTimeout).WithPolling(50 * time.Millisecond).Should(Succeed())
 			e.fwdBoundary.inject(&fault{op: "List", kind: "PodList", err: errors.New("cache unavailable")})
-			dials := len(e.dialer.Targets())
 
-			c, err := dialForwarder(e.portMin)
-			Expect(err).NotTo(HaveOccurred())
-			defer c.Close()
-			_ = c.SetReadDeadline(time.Now().Add(time.Second))
-			_, err = c.Read(make([]byte, 1))
-			Expect(err).To(MatchError(syscall.ECONNRESET), "a reset, not a clean EOF that looks like an empty response")
-			Expect(e.dialer.Targets()[dials:]).To(BeEmpty())
+			Expect(dialAndRead(Default, e.portMin, "nolist.ngrok.direct:7000")).To(Equal(podidentity.Identity{}))
 		})
 	})
 

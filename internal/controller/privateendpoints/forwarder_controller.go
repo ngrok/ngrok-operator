@@ -152,13 +152,7 @@ func (r *ForwarderReconciler) handler(ctx context.Context, port int32) bindingsd
 		if !ok {
 			return c.Close()
 		}
-		id, err := r.callerIdentity(ctx, c)
-		if err != nil {
-			r.Log.Error(err, "looking up the calling pod", "port", port, "remoteAddr", c.RemoteAddr().String())
-			forwarder.Abort(c)
-			return err
-		}
-		err = forwarder.ForwardConn(ctx, r.Dial, c, target, id, r.DrainTimeout)
+		err := forwarder.ForwardConn(ctx, r.Dial, c, target, r.callerIdentity(ctx, c), r.DrainTimeout)
 		if err != nil {
 			r.Log.Error(err, "forwarding connection", "port", port)
 		}
@@ -166,25 +160,25 @@ func (r *ForwarderReconciler) handler(ctx context.Context, port int32) bindingsd
 	}
 }
 
-// callerIdentity finds the Pod that opened c by its source IP. A caller that
-// matches no Pod gets an empty identity rather than none, so ngrok reports
-// the missing identity instead of treating the dial as identity-free.
-func (r *ForwarderReconciler) callerIdentity(ctx context.Context, c net.Conn) (podidentity.Identity, error) {
+// callerIdentity finds the Pod that opened c by its source IP. A caller whose
+// Pod can't be found gets an empty identity rather than none, so ngrok reports
+// the missing identity to Traffic Policy instead of treating the dial as
+// identity-free. The identity is best effort: it never fails the connection.
+func (r *ForwarderReconciler) callerIdentity(ctx context.Context, c net.Conn) podidentity.Identity {
 	var ip string
 	if addr, ok := c.RemoteAddr().(*net.TCPAddr); ok {
 		ip = addr.IP.String()
 	}
 	id, matches, err := podidentity.Lookup(ctx, r.Client, ip)
-	if err != nil {
-		return podidentity.Identity{}, fmt.Errorf("listing pods with IP %q: %w", ip, err)
-	}
 	switch {
+	case err != nil:
+		r.Log.Error(err, "listing pods with the caller's IP; sending an empty pod identity", "podIP", ip)
 	case matches == 0:
 		r.Log.Info("no pod has the caller's IP; sending an empty pod identity", "podIP", ip)
 	case matches > 1:
 		r.Log.Info("several pods have the caller's IP; sending an empty pod identity", "podIP", ip, "count", matches)
 	}
-	return id, nil
+	return id
 }
 
 func (r *ForwarderReconciler) Ports() []int32 {
