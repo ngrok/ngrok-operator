@@ -154,9 +154,12 @@ func forwarderCacheOptions(namespace string) cache.Options {
 	return cache.Options{
 		DefaultNamespaces: map[string]cache.Config{namespace: {}},
 		// Callers can run in any namespace, and the forwarder finds the
-		// calling Pod by its IP.
+		// calling Pod by its IP. Trim keeps the cache of every Pod small.
 		ByObject: map[client.Object]cache.ByObject{
-			&corev1.Pod{}: {Namespaces: map[string]cache.Config{cache.AllNamespaces: {}}},
+			&corev1.Pod{}: {
+				Namespaces: map[string]cache.Config{cache.AllNamespaces: {}},
+				Transform:  podidentity.Trim,
+			},
 		},
 	}
 }

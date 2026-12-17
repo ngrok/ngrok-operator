@@ -10,6 +10,7 @@ import (
 
 	parser "github.com/ngrok/ngrok-operator/internal/annotations/parser"
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -66,6 +67,15 @@ func Lookup(ctx context.Context, r client.Reader, ip string) (Identity, int, err
 // FromPod builds pod's identity. It keeps only ngrok annotations, so other
 // annotations on the Pod are never sent to ngrok.
 func FromPod(pod *corev1.Pod) Identity {
+	return Identity{
+		UID:         string(pod.UID),
+		Name:        pod.Name,
+		Namespace:   pod.Namespace,
+		Annotations: ngrokAnnotations(pod),
+	}
+}
+
+func ngrokAnnotations(pod *corev1.Pod) map[string]string {
 	anns := make(map[string]string)
 	for key, value := range pod.Annotations {
 		// LEGACY-PREFIX-MIGRATION (read-side cleanup): drop the legacy prefix match
@@ -74,12 +84,28 @@ func FromPod(pod *corev1.Pod) Identity {
 			anns[key] = value
 		}
 	}
-	return Identity{
-		UID:         string(pod.UID),
-		Name:        pod.Name,
-		Namespace:   pod.Namespace,
-		Annotations: anns,
+	return anns
+}
+
+// Trim is a cache transform that keeps only the Pod fields the IP index and
+// FromPod read. The cache holds every Pod in the cluster, so dropping specs,
+// managed fields, and other annotations keeps it small.
+func Trim(obj any) (any, error) {
+	pod, ok := obj.(*corev1.Pod)
+	if !ok {
+		return obj, nil
 	}
+	return &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:            pod.Name,
+			Namespace:       pod.Namespace,
+			UID:             pod.UID,
+			ResourceVersion: pod.ResourceVersion,
+			Annotations:     ngrokAnnotations(pod),
+		},
+		Spec:   corev1.PodSpec{HostNetwork: pod.Spec.HostNetwork},
+		Status: corev1.PodStatus{PodIP: pod.Status.PodIP, Phase: pod.Status.Phase},
+	}, nil
 }
 
 // Metadata gives id as the private dial metadata keys that ngrok reserves

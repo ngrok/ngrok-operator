@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -162,6 +163,39 @@ func TestIdentityMetadata(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.want, tt.id.Metadata())
+		})
+	}
+}
+
+func TestTrimKeepsWhatLookupReads(t *testing.T) {
+	full := func() *corev1.Pod {
+		p := pod("app", "web", "10.0.0.1")
+		p.Annotations = map[string]string{"ngrok.com/team": "a", "kubectl.kubernetes.io/last-applied-configuration": "{...}"}
+		p.ManagedFields = []metav1.ManagedFieldsEntry{{Manager: "kubectl"}}
+		p.Spec.Containers = []corev1.Container{{Name: "app", Image: "app"}}
+		return p
+	}
+	tests := []struct {
+		name string
+		edit func(*corev1.Pod)
+	}{
+		{name: "running pod", edit: func(*corev1.Pod) {}},
+		{name: "host-network pod", edit: func(p *corev1.Pod) { p.Spec.HostNetwork = true }},
+		{name: "succeeded pod", edit: func(p *corev1.Pod) { p.Status.Phase = corev1.PodSucceeded }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := full()
+			tt.edit(p)
+			obj, err := Trim(p)
+			require.NoError(t, err)
+			trimmed := obj.(*corev1.Pod)
+
+			assert.Equal(t, FromPod(p), FromPod(trimmed))
+			assert.Equal(t, podIP(p), podIP(trimmed))
+			assert.Empty(t, trimmed.ManagedFields)
+			assert.Empty(t, trimmed.Spec.Containers)
+			assert.Equal(t, map[string]string{"ngrok.com/team": "a"}, trimmed.Annotations)
 		})
 	}
 }

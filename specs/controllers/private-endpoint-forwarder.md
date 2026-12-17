@@ -11,7 +11,7 @@ The Private Endpoint Forwarder controller keeps one TCP listener open per forwar
 | `PrivateEndpoint` | Primary  | None; every change triggers a full sync |
 | `Pod`             | Read only, indexed by `status.podIP` (see Pod Identity) | Not a trigger; read when a connection is accepted |
 
-PrivateEndpoints are cached from the forwarder's own namespace only. Pods are cached from every namespace, because a caller can run in any of them. The Pod informer starts with the manager, so the first sync waits for it.
+PrivateEndpoints are cached from the forwarder's own namespace only. Pods are cached from every namespace, because a caller can run in any of them. Each cached Pod keeps only the fields the lookup reads (name, namespace, UID, ngrok annotations, `spec.hostNetwork`, `status.podIP`, `status.phase`), so the cache stays small in large clusters. The Pod informer starts with the manager, so the first sync waits for it.
 
 ## Reconciliation Flow
 
