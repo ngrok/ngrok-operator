@@ -78,9 +78,7 @@ func FromPod(pod *corev1.Pod) Identity {
 func ngrokAnnotations(pod *corev1.Pod) map[string]string {
 	anns := make(map[string]string)
 	for key, value := range pod.Annotations {
-		// LEGACY-PREFIX-MIGRATION (read-side cleanup): drop the legacy prefix match
-		if strings.HasPrefix(key, parser.CanonicalAnnotationsPrefix+"/") ||
-			strings.HasPrefix(key, "k8s.ngrok.com/") {
+		if strings.HasPrefix(key, parser.CanonicalAnnotationsPrefix+"/") {
 			anns[key] = value
 		}
 	}

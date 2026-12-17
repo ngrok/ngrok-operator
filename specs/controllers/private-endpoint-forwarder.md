@@ -69,13 +69,11 @@ The index leaves out Pods whose IP does not name one caller:
 
 | Pods with the source IP | Identity sent |
 |-------------------------|---------------|
-| One | That Pod's UID, name, namespace, and its annotations with the `ngrok.com/` or `k8s.ngrok.com/` prefix. Other annotations are dropped. |
+| One | That Pod's UID, name, namespace, and its annotations with the `ngrok.com/` prefix. Other annotations, including the pre-1.0 `k8s.ngrok.com/` prefix, are dropped. |
 | None | Empty values, and a log line. ngrok then reports that no pod identity was given. |
 | More than one | Empty values, and a log line. A wrong identity could pass a policy that no identity fails. |
 
 A caller in a host-network Pod gets an empty identity. A policy that does not read `conn.k8s.pod.*` is not affected.
-
-The bindings forwarder does not filter its index and sends the first Pod when several match.
 
 The source IP is the caller's Pod IP only when nothing between the caller and the forwarder rewrites it. A CNI or kube-proxy mode that SNATs Service traffic gives the node's IP instead, so the caller gets an empty identity, or a wrong one if a Pod has the node's IP.
 

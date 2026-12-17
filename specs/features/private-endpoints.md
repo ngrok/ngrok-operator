@@ -95,7 +95,7 @@ Leftover Services select no pods, so their names still resolve through the CoreD
 
 ## Pod Identity
 
-The forwarder sends the identity of the calling pod on each private dial: its UID, name, namespace, and its annotations under `ngrok.com/` and `k8s.ngrok.com/`. It finds the pod by the connection's source IP, the same way the [bindings](bindings.md#pod-identity) forwarder does. Traffic Policy on the endpoint can match on these values. This is always on when the feature is enabled, and needs read access to Pods in every namespace (see [RBAC](../rbac/private-endpoint-forwarder.md)).
+The forwarder sends the identity of the calling pod on each private dial: its UID, name, namespace, and its annotations under `ngrok.com/`. It finds the pod by the connection's source IP. Traffic Policy on the endpoint can match on these values. This is always on when the feature is enabled, and needs read access to Pods in every namespace (see [RBAC](../rbac/private-endpoint-forwarder.md)).
 
 When no pod has the source IP, the forwarder sends an empty identity, and ngrok reports that no pod identity was given. See the [forwarder spec](../controllers/private-endpoint-forwarder.md#pod-identity) for the full rules.
 

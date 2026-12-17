@@ -121,16 +121,13 @@ func TestFromPodKeepsOnlyNgrokAnnotations(t *testing.T) {
 	p := pod("app", "web", "10.0.0.1")
 	p.Annotations = map[string]string{
 		"ngrok.com/foo":     "new",
-		"k8s.ngrok.com/bar": "old",
+		"k8s.ngrok.com/bar": "skip",
 		"unrelated.io/baz":  "skip",
 		"ngrok.com.evil/x":  "skip",
 		"ngrok.com":         "skip",
 	}
 
-	assert.Equal(t, map[string]string{
-		"ngrok.com/foo":     "new",
-		"k8s.ngrok.com/bar": "old",
-	}, FromPod(p).Annotations)
+	assert.Equal(t, map[string]string{"ngrok.com/foo": "new"}, FromPod(p).Annotations)
 }
 
 func TestIdentityMetadata(t *testing.T) {
@@ -141,12 +138,12 @@ func TestIdentityMetadata(t *testing.T) {
 	}{
 		{
 			name: "pod found",
-			id:   Identity{UID: "6f0c", Name: "client", Namespace: "team-a", Annotations: map[string]string{"k8s.ngrok.com/team": "a"}},
+			id:   Identity{UID: "6f0c", Name: "client", Namespace: "team-a", Annotations: map[string]string{"ngrok.com/team": "a"}},
 			want: map[string]string{
 				"ngrok.k8s.pod.uid":         "6f0c",
 				"ngrok.k8s.pod.name":        "client",
 				"ngrok.k8s.pod.namespace":   "team-a",
-				"ngrok.k8s.pod.annotations": `{"k8s.ngrok.com/team":"a"}`,
+				"ngrok.k8s.pod.annotations": `{"ngrok.com/team":"a"}`,
 			},
 		},
 		{
