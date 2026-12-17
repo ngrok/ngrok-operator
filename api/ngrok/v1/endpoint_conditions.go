@@ -28,24 +28,35 @@ package v1
 
 const (
 	// EndpointConditionDomainReady reports whether the Domain that the
-	// endpoint's URL needs is reserved and ready. It is True for URLs that need
-	// no Domain, such as internal or TCP endpoints.
+	// endpoint's URL needs is ready. Check its status for readiness, not its
+	// reason: when the endpoint uses a Domain, the condition copies the reason
+	// and message of the Domain's Ready condition, such as DomainReasonActive,
+	// DomainReasonCoveredByWildcardDomain or DomainReasonProvisioningError.
+	// The Endpoint reasons below are used only when there is no Domain Ready
+	// condition to copy.
 	EndpointConditionDomainReady = "DomainReady"
 
 	// EndpointConditionTrafficPolicyApplied reports whether the endpoint's
-	// traffic policy, inline or referenced, was resolved. It is False when a
-	// referenced TrafficPolicy is missing or the policy is invalid.
+	// traffic policy, inline or referenced, was applied to the endpoint in
+	// ngrok. It is True only after the endpoint was created or updated with the
+	// policy. It is False when the policy could not be resolved, such as a
+	// missing TrafficPolicy, or when ngrok rejected it. It is absent when the
+	// endpoint has no traffic policy, and while a resolved policy waits to be
+	// applied.
 	EndpointConditionTrafficPolicyApplied = "TrafficPolicyApplied"
 )
 
-// Reasons for the DomainReady condition. When the Domain is not ready, the
-// endpoint's Ready condition carries the DomainReady reason and message.
+// Reasons the operator sets on the DomainReady condition itself. When the
+// endpoint uses a Domain that has a Ready condition, DomainReady carries that
+// condition's DomainReason* reason instead. When the Domain is not ready, the
+// endpoint's Ready condition carries the same reason and message.
 const (
-	// EndpointReasonDomainReady is used when the Domain is ready, or when the
-	// URL needs no Domain.
+	// EndpointReasonDomainReady is used when the endpoint's URL needs no
+	// Domain, such as a TCP or internal URL, so DomainReady is True without
+	// one.
 	EndpointReasonDomainReady = "DomainReady"
-	// EndpointReasonDomainCreating is used while the operator creates the
-	// Domain or waits for it to become ready.
+	// EndpointReasonDomainCreating is used when the operator has just created
+	// the Domain, or when the Domain has no Ready condition yet.
 	EndpointReasonDomainCreating = "DomainCreating"
 	// EndpointReasonNgrokAPIError is used when the endpoint's URL does not
 	// parse, or when looking up or creating the Domain failed.
@@ -54,10 +65,11 @@ const (
 
 // Reasons for the TrafficPolicyApplied condition.
 const (
-	// EndpointReasonTrafficPolicyApplied is used when the traffic policy was
-	// resolved.
+	// EndpointReasonTrafficPolicyApplied is used when the endpoint was created
+	// or updated in ngrok with its traffic policy.
 	EndpointReasonTrafficPolicyApplied = "TrafficPolicyApplied"
 	// EndpointReasonTrafficPolicyError is used when the traffic policy could
-	// not be resolved. The message says why.
+	// not be resolved, or when ngrok rejected it while creating or updating
+	// the endpoint. The message says why.
 	EndpointReasonTrafficPolicyError = "TrafficPolicyError"
 )
