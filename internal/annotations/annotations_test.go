@@ -56,28 +56,11 @@ func TestExtractNgrokTrafficPolicyFromAnnotations(t *testing.T) {
 			expectedErr: errors.New("multiple traffic policies are not supported: [policy1 policy2]"),
 		},
 		{
-			name: "legacy prefix only",
-			annotations: map[string]string{
-				"k8s.ngrok.com/traffic-policy": "policy-old",
-			},
-			expected:    "policy-old",
-			expectedErr: nil,
-		},
-		{
 			name: "new prefix",
 			annotations: map[string]string{
 				"ngrok.com/traffic-policy": "policy-a",
 			},
 			expected:    "policy-a",
-			expectedErr: nil,
-		},
-		{
-			name: "both prefixes, new wins",
-			annotations: map[string]string{
-				"ngrok.com/traffic-policy":     "policy-new",
-				"k8s.ngrok.com/traffic-policy": "policy-old",
-			},
-			expected:    "policy-new",
 			expectedErr: nil,
 		},
 	}
@@ -113,7 +96,7 @@ func TestExtractUseEndpointPooling(t *testing.T) {
 		{
 			name: "Pooling enabled",
 			annotations: map[string]string{
-				"k8s.ngrok.com/pooling-enabled": "true",
+				"ngrok.com/pooling-enabled": "true",
 			},
 			expected:    new(true),
 			expectedErr: nil,
@@ -121,7 +104,7 @@ func TestExtractUseEndpointPooling(t *testing.T) {
 		{
 			name: "Pooling disabled",
 			annotations: map[string]string{
-				"k8s.ngrok.com/pooling-enabled": "false",
+				"ngrok.com/pooling-enabled": "false",
 			},
 			expected:    new(false),
 			expectedErr: nil,
@@ -129,7 +112,7 @@ func TestExtractUseEndpointPooling(t *testing.T) {
 		{
 			name: "Invalid value",
 			annotations: map[string]string{
-				"k8s.ngrok.com/pooling-enabled": "foo",
+				"ngrok.com/pooling-enabled": "foo",
 			},
 			expected:    new(false),
 			expectedErr: nil,
@@ -143,27 +126,10 @@ func TestExtractUseEndpointPooling(t *testing.T) {
 		{
 			name: "Empty annotation value returns error",
 			annotations: map[string]string{
-				"k8s.ngrok.com/pooling-enabled": "",
+				"ngrok.com/pooling-enabled": "",
 			},
 			expected:    nil,
-			expectedErr: errors.InvalidContent{Name: "the annotation k8s.ngrok.com/pooling-enabled does not contain a valid value ()"},
-		},
-		{
-			name: "new prefix",
-			annotations: map[string]string{
-				"ngrok.com/pooling-enabled": "true",
-			},
-			expected:    new(true),
-			expectedErr: nil,
-		},
-		{
-			name: "both prefixes, new wins",
-			annotations: map[string]string{
-				"ngrok.com/pooling-enabled":     "true",
-				"k8s.ngrok.com/pooling-enabled": "false",
-			},
-			expected:    new(true),
-			expectedErr: nil,
+			expectedErr: errors.InvalidContent{Name: "the annotation ngrok.com/pooling-enabled does not contain a valid value ()"},
 		},
 	}
 
@@ -202,7 +168,7 @@ func TestExtractUseBindings(t *testing.T) {
 		{
 			name: "Valid Bindings: Public",
 			annotations: map[string]string{
-				"k8s.ngrok.com/bindings": "public",
+				"ngrok.com/bindings": "public",
 			},
 			expected:    []string{"public"},
 			expectedErr: nil,
@@ -210,7 +176,7 @@ func TestExtractUseBindings(t *testing.T) {
 		{
 			name: "Invalid Binding Annotation",
 			annotations: map[string]string{
-				"k8s.ngrok.com/bindings": "foo",
+				"ngrok.com/bindings": "foo",
 			},
 			expected:    []string{"foo"},
 			expectedErr: nil,
@@ -218,38 +184,21 @@ func TestExtractUseBindings(t *testing.T) {
 		{
 			name: "Invalid Binding Errs When n > 1",
 			annotations: map[string]string{
-				"k8s.ngrok.com/bindings": "public,internal",
+				"ngrok.com/bindings": "public,internal",
 			},
 			expectedErr: errors.New("multiple bindings are not supported: [public internal]"),
 		},
 		{
 			name: "Missing Bindings Value",
 			annotations: map[string]string{
-				"k8s.ngrok.com/bindings": "",
+				"ngrok.com/bindings": "",
 			},
-			expectedErr: errors.NewInvalidAnnotationContent("k8s.ngrok.com/bindings", ""),
+			expectedErr: errors.NewInvalidAnnotationContent("ngrok.com/bindings", ""),
 		},
 		{
 			name:        "Annotation Not present",
 			annotations: nil,
 			expected:    nil,
-			expectedErr: nil,
-		},
-		{
-			name: "new prefix",
-			annotations: map[string]string{
-				"ngrok.com/bindings": "public",
-			},
-			expected:    []string{"public"},
-			expectedErr: nil,
-		},
-		{
-			name: "both prefixes, new wins",
-			annotations: map[string]string{
-				"ngrok.com/bindings":     "public",
-				"k8s.ngrok.com/bindings": "internal",
-			},
-			expected:    []string{"public"},
 			expectedErr: nil,
 		},
 	}
@@ -282,28 +231,11 @@ func TestExtractURL(t *testing.T) {
 		expectedErr error
 	}{
 		{
-			name: "legacy prefix only",
-			annotations: map[string]string{
-				"k8s.ngrok.com/url": "tcp://1.tcp.ngrok.io:12345",
-			},
-			expected:    "tcp://1.tcp.ngrok.io:12345",
-			expectedErr: nil,
-		},
-		{
 			name: "new prefix",
 			annotations: map[string]string{
 				"ngrok.com/url": "tcp://1.tcp.ngrok.io:12345",
 			},
 			expected:    "tcp://1.tcp.ngrok.io:12345",
-			expectedErr: nil,
-		},
-		{
-			name: "both prefixes, new wins",
-			annotations: map[string]string{
-				"ngrok.com/url":     "tls://new.example.com",
-				"k8s.ngrok.com/url": "tls://old.example.com",
-			},
-			expected:    "tls://new.example.com",
 			expectedErr: nil,
 		},
 	}
@@ -329,10 +261,7 @@ func TestExtractURL(t *testing.T) {
 }
 
 func TestExtractComputedURL(t *testing.T) {
-	const (
-		newURL    = "tcp://1.tcp.ngrok.io:11111"
-		legacyURL = "tcp://2.tcp.ngrok.io:22222"
-	)
+	const newURL = "tcp://1.tcp.ngrok.io:11111"
 
 	tests := []struct {
 		name        string
@@ -354,33 +283,9 @@ func TestExtractComputedURL(t *testing.T) {
 			expected: newURL,
 		},
 		{
-			name: "legacy key only falls back",
+			name: "legacy key is ignored",
 			annotations: map[string]string{
-				annotations.LegacyComputedURLAnnotation: legacyURL,
-			},
-			expected: legacyURL,
-		},
-		{
-			name: "new key wins over legacy",
-			annotations: map[string]string{
-				annotations.ComputedURLAnnotation:       newURL,
-				annotations.LegacyComputedURLAnnotation: legacyURL,
-			},
-			expected: newURL,
-		},
-		{
-			name: "empty new key falls back to legacy",
-			annotations: map[string]string{
-				annotations.ComputedURLAnnotation:       "",
-				annotations.LegacyComputedURLAnnotation: legacyURL,
-			},
-			expected: legacyURL,
-		},
-		{
-			name: "both present but empty returns missing",
-			annotations: map[string]string{
-				annotations.ComputedURLAnnotation:       "",
-				annotations.LegacyComputedURLAnnotation: "",
+				"k8s.ngrok.com/computed-url": newURL,
 			},
 			expected:    "",
 			expectedErr: errors.ErrMissingAnnotations,
@@ -421,26 +326,13 @@ func TestExtractMetadata(t *testing.T) {
 		},
 		{
 			name:        "valid JSON object",
-			annotations: map[string]string{"k8s.ngrok.com/metadata": `{"env":"prod","team":"platform"}`},
+			annotations: map[string]string{"ngrok.com/metadata": `{"env":"prod","team":"platform"}`},
 			expected:    `{"env":"prod","team":"platform"}`,
 		},
 		{
 			name:        "non-JSON string is returned as-is (validation is caller's concern)",
-			annotations: map[string]string{"k8s.ngrok.com/metadata": "not-json"},
+			annotations: map[string]string{"ngrok.com/metadata": "not-json"},
 			expected:    "not-json",
-		},
-		{
-			name:        "new prefix",
-			annotations: map[string]string{"ngrok.com/metadata": `{"env":"prod"}`},
-			expected:    `{"env":"prod"}`,
-		},
-		{
-			name: "both prefixes, new wins",
-			annotations: map[string]string{
-				"ngrok.com/metadata":     `{"env":"new"}`,
-				"k8s.ngrok.com/metadata": `{"env":"old"}`,
-			},
-			expected: `{"env":"new"}`,
 		},
 	}
 
@@ -471,26 +363,13 @@ func TestExtractDescription(t *testing.T) {
 		},
 		{
 			name:        "description is returned unchanged",
-			annotations: map[string]string{"k8s.ngrok.com/description": "My production service"},
-			expected:    "My production service",
-		},
-		{
-			name:        "multi-word description",
-			annotations: map[string]string{"k8s.ngrok.com/description": "My production service v2"},
-			expected:    "My production service v2",
-		},
-		{
-			name:        "new prefix",
 			annotations: map[string]string{"ngrok.com/description": "My production service"},
 			expected:    "My production service",
 		},
 		{
-			name: "both prefixes, new wins",
-			annotations: map[string]string{
-				"ngrok.com/description":     "New description",
-				"k8s.ngrok.com/description": "Old description",
-			},
-			expected: "New description",
+			name:        "multi-word description",
+			annotations: map[string]string{"ngrok.com/description": "My production service v2"},
+			expected:    "My production service v2",
 		},
 	}
 

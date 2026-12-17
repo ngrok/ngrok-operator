@@ -1,4 +1,4 @@
-# Tests that k8s.ngrok.com/metadata and k8s.ngrok.com/description annotations on an Ingress
+# Tests that ngrok.com/metadata and ngrok.com/description annotations on an Ingress
 # are propagated to the generated AgentEndpoint (collapsed path, single upstream).
 # The resource annotation metadata is merged with the operator-level default (empty in tests).
 input:
@@ -16,8 +16,8 @@ input:
       name: test-ingress
       namespace: default
       annotations:
-        k8s.ngrok.com/metadata: '{"env":"prod","team":"platform"}'
-        k8s.ngrok.com/description: "My production service"
+        ngrok.com/metadata: '{"env":"prod","team":"platform"}'
+        ngrok.com/description: "My production service"
     spec:
       ingressClassName: ngrok
       rules:

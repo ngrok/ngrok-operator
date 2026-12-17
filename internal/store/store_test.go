@@ -722,7 +722,7 @@ var _ = Describe("Store", func() {
 				if ing.Annotations == nil {
 					ing.Annotations = map[string]string{}
 				}
-				ing.Annotations["k8s.ngrok.com/mapping-strategy"] = "edges"
+				ing.Annotations["ngrok.com/mapping-strategy"] = "edges"
 				ing.Spec.DefaultBackend = &netv1.IngressBackend{
 					Service: &netv1.IngressServiceBackend{
 						Name: "default-service",

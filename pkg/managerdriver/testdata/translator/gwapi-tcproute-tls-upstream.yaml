@@ -47,7 +47,7 @@ input:
       name: test-service-1
       namespace: default
       annotations:
-        k8s.ngrok.com/app-protocols: '{"tls":"tLs"}' # Tells the controller that the upstream scheme is different from the public URL scheme
+        ngrok.com/app-protocols: '{"tls":"tLs"}' # Tells the controller that the upstream scheme is different from the public URL scheme
     spec:
       ports:
       - name: tls

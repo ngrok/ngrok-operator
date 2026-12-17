@@ -139,6 +139,60 @@ Both commands print nothing once every reference names `TrafficPolicy` in
 `ngrok.com`. References by name alone, such as the `ngrok.com/traffic-policy`
 annotation and endpoint `trafficPolicy.targetRef`, need no change.
 
+## `k8s.ngrok.com/*` annotations are ignored
+
+1.0 reads ngrok annotations only under the `ngrok.com/` prefix. A
+`k8s.ngrok.com/` key that 0.25 still read now has no effect, and the operator
+no longer emits `LegacyAnnotation` warning events for it. Rename these keys
+while you are on 0.25, as described in the
+[0.24 guide](upgrading-to-0.24.md#rename-user-set-annotations):
+
+| Ignored in 1.0 | Use instead | Applies to |
+| --- | --- | --- |
+| `k8s.ngrok.com/url` | `ngrok.com/url` | LoadBalancer Service |
+| `k8s.ngrok.com/mapping-strategy` | `ngrok.com/mapping-strategy` | Service, Ingress, Gateway |
+| `k8s.ngrok.com/traffic-policy` | `ngrok.com/traffic-policy` | Service, Ingress, Gateway |
+| `k8s.ngrok.com/pooling-enabled` | `ngrok.com/pooling-enabled` | Service, Ingress, Gateway |
+| `k8s.ngrok.com/bindings` | `ngrok.com/bindings` | Service, Ingress, Gateway |
+| `k8s.ngrok.com/metadata` | `ngrok.com/metadata` | Ingress, Gateway |
+| `k8s.ngrok.com/description` | `ngrok.com/description` | Ingress, Gateway |
+| `k8s.ngrok.com/app-protocols` | `ngrok.com/app-protocols` | Service backing an Ingress or Gateway route |
+| `k8s.ngrok.com/terminate-tls.<option>` | `ngrok.com/terminate-tls.<option>` | Gateway listener TLS options |
+| Service port `appProtocol: k8s.ngrok.com/http2` | `appProtocol: ngrok.com/http2` | Service backing an Ingress or Gateway route |
+
+A missed key falls back to the default, so the change can be easy to miss.
+For example, a forgotten `k8s.ngrok.com/traffic-policy` serves the route
+without its policy, and a LoadBalancer Service whose forgotten
+`k8s.ngrok.com/url` set a `tls://` or `https://` URL becomes a TCP endpoint on
+a newly reserved address.
+
+The operator's own `k8s.ngrok.com/computed-url` annotation is no longer read
+either. 0.25 already rewrote it as `ngrok.com/computed-url` on every Service it
+reconciled, so there is nothing to do.
+
+These commands list the objects that still use a legacy key. They print
+nothing once you are done. The first one also lists unrelated
+`k8s.ngrok.com/*` annotations of your own; only the keys in the table matter.
+
+```bash
+for kind in ingress gateway service; do
+  kubectl get "$kind" -A -o json | jq -r --arg kind "$kind" '
+    .items[]
+    | select((.metadata.annotations // {}) | keys | any(startswith("k8s.ngrok.com/")))
+    | "\($kind) \(.metadata.namespace)/\(.metadata.name)"'
+done
+
+kubectl get gateway -A -o json | jq -r '
+  .items[]
+  | select([.spec.listeners[]?.tls.options // {} | keys[]] | any(startswith("k8s.ngrok.com/")))
+  | "gateway \(.metadata.namespace)/\(.metadata.name)"'
+
+kubectl get service -A -o json | jq -r '
+  .items[]
+  | select(any(.spec.ports[]?; .appProtocol == "k8s.ngrok.com/http2"))
+  | "service \(.metadata.namespace)/\(.metadata.name)"'
+```
+
 ## Kubernetes bindings is removed
 
 1.0 removes Kubernetes bindings. That covers the `BoundEndpoint` controller

@@ -14,8 +14,8 @@ input:
       name: test-gateway
       namespace: default
       annotations:
-        k8s.ngrok.com/traffic-policy: response-404
-        k8s.ngrok.com/mapping-strategy: "endpoints-verbose"
+        ngrok.com/traffic-policy: response-404
+        ngrok.com/mapping-strategy: "endpoints-verbose"
     spec:
       gatewayClassName: ngrok
       listeners:

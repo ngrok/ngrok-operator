@@ -1,5 +1,5 @@
 # Canonical ngrok.com/v1 TrafficPolicy resolved through the
-# k8s.ngrok.com/traffic-policy annotation on an HTTPRoute. The annotation names
+# ngrok.com/traffic-policy annotation on an HTTPRoute. The annotation names
 # the policy by name only, so the dual-read resolver picks the kind.
 # Legacy twin: gwapi-trafficpolicy-annotation.yaml.
 input:
@@ -17,8 +17,8 @@ input:
       name: test-gateway
       namespace: default
       annotations:
-        k8s.ngrok.com/traffic-policy: response-404
-        k8s.ngrok.com/mapping-strategy: "endpoints-verbose"
+        ngrok.com/traffic-policy: response-404
+        ngrok.com/mapping-strategy: "endpoints-verbose"
     spec:
       gatewayClassName: ngrok
       listeners:

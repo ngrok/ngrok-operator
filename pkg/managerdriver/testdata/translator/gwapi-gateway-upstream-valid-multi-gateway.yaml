@@ -14,7 +14,7 @@ input:
       name: test-gateway-1
       namespace: default
       annotations:
-        k8s.ngrok.com/mapping-strategy: "endpoints-verbose"
+        ngrok.com/mapping-strategy: "endpoints-verbose"
     spec:
       tls:
         backend:
@@ -32,7 +32,7 @@ input:
       name: test-gateway-2
       namespace: default
       annotations:
-        k8s.ngrok.com/mapping-strategy: "endpoints-verbose"
+        ngrok.com/mapping-strategy: "endpoints-verbose"
     spec:
       tls:
         backend:
@@ -80,7 +80,7 @@ input:
       name: test-service-1
       namespace: default
       annotations:
-        k8s.ngrok.com/app-protocols: '{"https":"HtTpS"}'
+        ngrok.com/app-protocols: '{"https":"HtTpS"}'
     spec:
       ports:
       - name: https # https:// scheme from the above annotation

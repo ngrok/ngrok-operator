@@ -201,12 +201,12 @@ var _ = Describe("Driver", func() {
 				if i1.Annotations == nil {
 					i1.Annotations = map[string]string{}
 				}
-				i1.Annotations["k8s.ngrok.com/mapping-strategy"] = "edges"
+				i1.Annotations["ngrok.com/mapping-strategy"] = "edges"
 				i2 := testutils.NewTestIngressV1("test-ingress-2", "test-namespace")
 				if i2.Annotations == nil {
 					i2.Annotations = map[string]string{}
 				}
-				i2.Annotations["k8s.ngrok.com/mapping-strategy"] = "edges"
+				i2.Annotations["ngrok.com/mapping-strategy"] = "edges"
 
 				ic1 := testutils.NewTestIngressClass("test-ingress-class", true, true)
 				ic2 := testutils.NewTestIngressClass("test-ingress-class-2", true, true)
@@ -366,7 +366,7 @@ var _ = Describe("Driver", func() {
 					Name:      "https-service",
 					Namespace: namespace,
 					Annotations: map[string]string{
-						"k8s.ngrok.com/app-protocols": `{"https": "https"}`,
+						"ngrok.com/app-protocols": `{"https": "https"}`,
 					},
 					Spec: v1.ServiceSpec{
 						Ports: []v1.ServicePort{
@@ -381,7 +381,7 @@ var _ = Describe("Driver", func() {
 				ingress = &netv1.Ingress{
 					Name:        "test-ingress",
 					Namespace:   namespace,
-					Annotations: map[string]string{"k8s.ngrok.com/mapping-strategy": "edges"},
+					Annotations: map[string]string{"ngrok.com/mapping-strategy": "edges"},
 					Spec: netv1.IngressSpec{
 						IngressClassName: &ic.Name,
 						Rules:            []netv1.IngressRule{},
@@ -456,26 +456,6 @@ var _ = Describe("Driver", func() {
 				BeforeEach(func() {
 					// Set the appProtocol on the httpsService
 					httpsService.Spec.Ports[0].AppProtocol = new("ngrok.com/http2")
-
-					// Modify the ingress to include the httpsService
-					setIngressTargetService(ingress, httpsService)
-				})
-
-				It("Should create an AgentEndpoint with an upstream protocol of http2", func() {
-					// We expect one AgentEndpoint to be created
-					Expect(len(agentEndpoints.Items)).To(Equal(1))
-
-					By("Creating an AgentEndpoint with appProtocol http2")
-					foundAgentEndpoint := agentEndpoints.Items[0]
-					Expect(foundAgentEndpoint.Spec.Upstream.Protocol).To(Equal(ptr.To(common.ApplicationProtocol_HTTP2)))
-					Expect(foundAgentEndpoint.Spec.Upstream.URL).To(Equal("https://https-service.app-proto-namespace:443"))
-				})
-			})
-
-			When("The appProtocol is k8s.ngrok.com/http2", func() {
-				BeforeEach(func() {
-					// Set the appProtocol on the httpService
-					httpsService.Spec.Ports[0].AppProtocol = new("k8s.ngrok.com/http2")
 
 					// Modify the ingress to include the httpsService
 					setIngressTargetService(ingress, httpsService)
@@ -633,7 +613,7 @@ var _ = Describe("Driver", func() {
 			When("The the ingress is using the old edges mapping strategy", func() {
 				BeforeEach(func() {
 					controller.AddAnnotations(ingress, map[string]string{
-						"k8s.ngrok.com/mapping-strategy": "edges",
+						"ngrok.com/mapping-strategy": "edges",
 					})
 				})
 
@@ -645,7 +625,7 @@ var _ = Describe("Driver", func() {
 				When("The traffic policy exists", func() {
 					BeforeEach(func() {
 						controller.AddAnnotations(ingress, map[string]string{
-							"k8s.ngrok.com/traffic-policy": trafficPolicy.Name,
+							"ngrok.com/traffic-policy": trafficPolicy.Name,
 						})
 					})
 
@@ -682,7 +662,7 @@ var _ = Describe("Driver", func() {
 				When("The traffic policy exists", func() {
 					BeforeEach(func() {
 						controller.AddAnnotations(ingress, map[string]string{
-							"k8s.ngrok.com/traffic-policy": trafficPolicy.Name,
+							"ngrok.com/traffic-policy": trafficPolicy.Name,
 						})
 					})
 
@@ -1448,7 +1428,7 @@ var _ = Describe("Driver", func() {
 			if i1.Annotations == nil {
 				i1.Annotations = map[string]string{}
 			}
-			i1.Annotations["k8s.ngrok.com/mapping-strategy"] = "edges"
+			i1.Annotations["ngrok.com/mapping-strategy"] = "edges"
 			i1.Spec.Rules = []netv1.IngressRule{
 				{
 					Host: "a.customdomain.com",
@@ -1502,7 +1482,7 @@ var _ = Describe("Driver", func() {
 			if i2.Annotations == nil {
 				i2.Annotations = map[string]string{}
 			}
-			i2.Annotations["k8s.ngrok.com/mapping-strategy"] = "edges"
+			i2.Annotations["ngrok.com/mapping-strategy"] = "edges"
 			i2.Spec.Rules = []netv1.IngressRule{
 				{
 					Host: "c.customdomain.com",

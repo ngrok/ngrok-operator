@@ -14,7 +14,7 @@ input:
       name: test-gateway
       namespace: default
       annotations:
-        k8s.ngrok.com/mapping-strategy: "endpoints-verbose"
+        ngrok.com/mapping-strategy: "endpoints-verbose"
     spec:
       gatewayClassName: ngrok
       tls:
@@ -38,9 +38,9 @@ input:
               name: tls-secret
               namespace: other
             options:
-              "k8s.ngrok.com/terminate-tls.min_version": "1.2"
-              "k8s.ngrok.com/terminate-tls.max_version": "1.3"
-              "k8s.ngrok.com/terminate-tls.mutual_tls_verification_strategy": "require-and-verify"
+              "ngrok.com/terminate-tls.min_version": "1.2"
+              "ngrok.com/terminate-tls.max_version": "1.3"
+              "ngrok.com/terminate-tls.mutual_tls_verification_strategy": "require-and-verify"
   httpRoutes:
   - apiVersion: gateway.networking.k8s.io/v1
     kind: HTTPRoute

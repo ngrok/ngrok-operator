@@ -198,7 +198,7 @@ comment block directly above the field.
 
 Current sentinel tags:
 
-- `LEGACY-PREFIX-MIGRATION` — `k8s.ngrok.com/` → `ngrok.com/` prefix renames.
+- `LEGACY-PREFIX-MIGRATION` — `k8s.ngrok.com/` → `ngrok.com/` prefix renames. The last markers were removed in 1.0 (K8SOP-386).
 - `LEGACY-FIELD-MIGRATION` — CRD field (`json:` tag) renames, e.g.
   `Domain.spec.resolves_to` → `resolvesTo`.
 - `LEGACY-trafficpolicy-name` — `CloudEndpoint.spec.trafficPolicyName` → `spec.trafficPolicy.targetRef.name`. Removed in 0.25 (K8SOP-298).
@@ -312,6 +312,10 @@ and the precise code touched at each step.
   them survive), so they carry two separate line markers rather than one
   `BEGIN` / `END` block; see the note on non-contiguous regions under
   [`LEGACY-*` sentinels](#legacy--sentinels).
+- **R3 done (1.0, K8SOP-386):** all of the above, plus the TCP happy-path
+  re-stamp in `ServiceReconciler`, which existed only to migrate legacy-only
+  Services. 0.25 is a required stop and rewrote the key on every Service it
+  reconciled.
 
 ### Bindings labels on Services owned by BoundEndpoint (operator-written, removed in 1.0)
 
@@ -1165,9 +1169,10 @@ resource, see the KubernetesOperator section below.
   no signature changes. The Ingress, Gateway, and Service controllers call
   `deprecation.ScanAnnotations` once per reconcile to emit `LegacyAnnotation`
   Warning events per legacy key present.
-- **Cleanup (1.0, read-side):** delete the fallback in `annotationKeyFor`
-  and the `LegacyAnnotationsPrefix` const, the entire `internal/deprecation`
-  package, and the `ScanAnnotations` call sites.
+- **Cleanup (1.0, read-side, K8SOP-386, done):** deleted `annotationKeyFor`
+  (the `Get*` helpers read `GetAnnotationWithPrefix(name)` directly), the
+  `LegacyAnnotationsPrefix` const, the `internal/deprecation` package, and the
+  `ScanAnnotations` call sites.
 
 ### Gateway TLS option keys (read-side compatibility)
 
@@ -1180,8 +1185,9 @@ resource, see the KubernetesOperator section below.
   so precedence never depends on map iteration order). The Gateway controller
   emits a single `LegacyAnnotation` Warning event per reconcile via
   `warnIfLegacyTLSOptions` when any listener uses legacy keys.
-- **Cleanup (1.0, read-side):** delete `LegacyTLSOptionKeyPrefix`, the legacy
-  case in the options loop, the legacy reserved-key entries, and
+- **Cleanup (1.0, read-side, K8SOP-386, done):** deleted
+  `LegacyTLSOptionKeyPrefix`, the legacy case and canonical-precedence pass in
+  the options loop, the legacy reserved-key entries, and
   `warnIfLegacyTLSOptions`.
 
 ### Service `app-protocols` annotation and `http2` appProtocol value (read-side compatibility)
@@ -1195,9 +1201,9 @@ resource, see the KubernetesOperator section below.
   are read only from backend Services of Ingress/Gateway routes, in
   translator hot paths with no event recorder — legacy hits are log-only
   (`legacy annotation key in use` / `legacy appProtocol value in use`).
-- **Cleanup (1.0, read-side):** delete `LegacyAppProtocolsAnnotation`, the
-  fallback read, the legacy-value log, and the legacy `k8s.ngrok.com/http2`
-  map entry.
+- **Cleanup (1.0, read-side, K8SOP-386, done):** deleted
+  `LegacyAppProtocolsAnnotation`, the fallback read, the legacy-value log, and
+  the legacy `k8s.ngrok.com/http2` map entry.
 
 ### Bindings-forwarder pod identity prefix filter (read-side compatibility, removed in 1.0)
 

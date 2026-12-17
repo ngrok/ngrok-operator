@@ -972,7 +972,7 @@ func decodeViaScheme(s *runtime.Scheme, rawObj map[string]any) (runtime.Object, 
 	return obj, nil
 }
 
-func TestGatewayTLSTermConfigToIROptionPrecedence(t *testing.T) {
+func TestGatewayTLSTermConfigToIROptions(t *testing.T) {
 	testCases := []struct {
 		name    string
 		options map[gatewayv1.AnnotationKey]gatewayv1.AnnotationValue
@@ -987,34 +987,13 @@ func TestGatewayTLSTermConfigToIROptionPrecedence(t *testing.T) {
 			want: map[string]string{"min_version": "1.3"},
 		},
 		{
-			name: "legacy only",
+			name: "legacy k8s.ngrok.com keys are ignored",
 			options: map[gatewayv1.AnnotationKey]gatewayv1.AnnotationValue{
-				"k8s.ngrok.com/terminate-tls.min_version": "1.2",
-			},
-			want: map[string]string{"min_version": "1.2"},
-		},
-		{
-			name: "both set canonical wins",
-			options: map[gatewayv1.AnnotationKey]gatewayv1.AnnotationValue{
-				"ngrok.com/terminate-tls.min_version":     "1.3",
-				"k8s.ngrok.com/terminate-tls.min_version": "1.2",
-			},
-			want: map[string]string{"min_version": "1.3"},
-		},
-		{
-			name: "mixed suffixes merge",
-			options: map[gatewayv1.AnnotationKey]gatewayv1.AnnotationValue{
-				"ngrok.com/terminate-tls.min_version":        "1.3",
-				"k8s.ngrok.com/terminate-tls.mutual_tls_crt": "abc",
-			},
-			want: map[string]string{"min_version": "1.3", "mutual_tls_crt": "abc"},
-		},
-		{
-			name: "legacy reserved key rejected",
-			options: map[gatewayv1.AnnotationKey]gatewayv1.AnnotationValue{
+				"ngrok.com/terminate-tls.min_version":            "1.3",
+				"k8s.ngrok.com/terminate-tls.mutual_tls_crt":     "abc",
 				"k8s.ngrok.com/terminate-tls.server_private_key": "x",
 			},
-			wantErr: true,
+			want: map[string]string{"min_version": "1.3"},
 		},
 		{
 			name: "canonical reserved key rejected",

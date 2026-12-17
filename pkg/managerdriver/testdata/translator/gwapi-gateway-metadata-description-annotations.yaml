@@ -1,4 +1,4 @@
-# Tests that k8s.ngrok.com/metadata and k8s.ngrok.com/description annotations on a Gateway
+# Tests that ngrok.com/metadata and ngrok.com/description annotations on a Gateway
 # are propagated to the generated CloudEndpoint.
 # Uses endpoints-verbose strategy to always produce a CloudEndpoint.
 input:
@@ -16,9 +16,9 @@ input:
       name: test-gateway
       namespace: default
       annotations:
-        k8s.ngrok.com/mapping-strategy: "endpoints-verbose"
-        k8s.ngrok.com/metadata: '{"team":"platform","env":"staging"}'
-        k8s.ngrok.com/description: "Platform staging gateway"
+        ngrok.com/mapping-strategy: "endpoints-verbose"
+        ngrok.com/metadata: '{"team":"platform","env":"staging"}'
+        ngrok.com/description: "Platform staging gateway"
     spec:
       gatewayClassName: ngrok
       listeners:

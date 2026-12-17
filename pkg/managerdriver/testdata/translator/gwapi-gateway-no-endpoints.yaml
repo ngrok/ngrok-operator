@@ -15,7 +15,7 @@ input:
       name: test-gateway
       namespace: default
       annotations:
-        k8s.ngrok.com/mapping-strategy: edges
+        ngrok.com/mapping-strategy: edges
     spec:
       gatewayClassName: ngrok
       infrastructure:
