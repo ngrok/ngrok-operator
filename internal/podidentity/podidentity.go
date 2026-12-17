@@ -10,7 +10,6 @@ import (
 
 	parser "github.com/ngrok/ngrok-operator/internal/annotations/parser"
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -94,15 +93,13 @@ func Trim(obj any) (any, error) {
 		return obj, nil
 	}
 	return &corev1.Pod{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:            pod.Name,
-			Namespace:       pod.Namespace,
-			UID:             pod.UID,
-			ResourceVersion: pod.ResourceVersion,
-			Annotations:     ngrokAnnotations(pod),
-		},
-		Spec:   corev1.PodSpec{HostNetwork: pod.Spec.HostNetwork},
-		Status: corev1.PodStatus{PodIP: pod.Status.PodIP, Phase: pod.Status.Phase},
+		Name:            pod.Name,
+		Namespace:       pod.Namespace,
+		UID:             pod.UID,
+		ResourceVersion: pod.ResourceVersion,
+		Annotations:     ngrokAnnotations(pod),
+		Spec:            corev1.PodSpec{HostNetwork: pod.Spec.HostNetwork},
+		Status:          corev1.PodStatus{PodIP: pod.Status.PodIP, Phase: pod.Status.Phase},
 	}, nil
 }
 
