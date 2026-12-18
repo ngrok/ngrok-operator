@@ -28,6 +28,7 @@ spec:
   template:
     metadata:
       annotations:
+        ship.k8s.ngrok.com/chart-version: {{ .Chart.Version | quote }}
         {{- if $agent.podAnnotations }}
           {{- toYaml $agent.podAnnotations | nindent 8 }}
         {{- else if .Values.podAnnotations }}

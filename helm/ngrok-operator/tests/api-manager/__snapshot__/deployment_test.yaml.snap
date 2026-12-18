@@ -13,7 +13,7 @@ Should match all-options snapshot:
         app.kubernetes.io/name: ngrok-operator
         app.kubernetes.io/part-of: ngrok-operator
         app.kubernetes.io/version: 0.22.0-rc.2
-        helm.sh/chart: ngrok-operator-0.24.0-rc.2
+        helm.sh/chart: ngrok-operator-0.24.0-rc.3
       name: RELEASE-NAME-ngrok-operator-manager
       namespace: NAMESPACE
     spec:
@@ -32,6 +32,7 @@ Should match all-options snapshot:
             prometheus.io/path: /metrics
             prometheus.io/port: "8080"
             prometheus.io/scrape: "true"
+            ship.k8s.ngrok.com/chart-version: 0.24.0-rc.3
           labels:
             app.kubernetes.io/component: controller
             app.kubernetes.io/instance: RELEASE-NAME
@@ -567,7 +568,7 @@ Should match default snapshot:
         app.kubernetes.io/name: ngrok-operator
         app.kubernetes.io/part-of: ngrok-operator
         app.kubernetes.io/version: 0.22.0-rc.2
-        helm.sh/chart: ngrok-operator-0.24.0-rc.2
+        helm.sh/chart: ngrok-operator-0.24.0-rc.3
       name: RELEASE-NAME-ngrok-operator-manager
       namespace: NAMESPACE
     spec:
@@ -586,6 +587,7 @@ Should match default snapshot:
             prometheus.io/path: /metrics
             prometheus.io/port: "8080"
             prometheus.io/scrape: "true"
+            ship.k8s.ngrok.com/chart-version: 0.24.0-rc.3
           labels:
             app.kubernetes.io/component: controller
             app.kubernetes.io/instance: RELEASE-NAME

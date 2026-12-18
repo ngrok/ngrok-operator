@@ -92,14 +92,13 @@ spec:
       app.kubernetes.io/component: {{ $component }}
   template:
     metadata:
-      {{- if or $gateway.podAnnotations .Values.podAnnotations }}
       annotations:
+        ship.k8s.ngrok.com/chart-version: {{ .Chart.Version | quote }}
         {{- if $gateway.podAnnotations }}
           {{- toYaml $gateway.podAnnotations | nindent 8 }}
-        {{- else }}
+        {{- else if .Values.podAnnotations }}
           {{- toYaml .Values.podAnnotations | nindent 8 }}
         {{- end }}
-      {{- end }}
       labels:
         {{- include "ngrok-operator.selectorLabels" . | nindent 8 }}
         {{- if .Values.podLabels }}
