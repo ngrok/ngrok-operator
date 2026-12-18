@@ -5,7 +5,7 @@ metadata:
 spec:
   ingressClassName: ngrok
   rules:
-  - host: foo.bar.com
+  - host: (join('', ['finalizers', $ngrokDomainSuffix]))
     http:
       paths:
       - path: /https-echo-plain

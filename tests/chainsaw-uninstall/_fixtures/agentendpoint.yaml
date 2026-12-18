@@ -5,7 +5,7 @@ metadata:
   namespace: uninstall-test
 spec:
   # Using .internal domain - no domain registration required
-  url: http://uninstall-test-agent-ep.internal
+  url: (join('', ['http://', $run, '.uninstall-test-agent-ep.internal']))
   bindings:
     - internal
   upstream:

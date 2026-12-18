@@ -4,7 +4,7 @@ metadata:
   name: uninstall-test-cloud-ep-b
   namespace: namespace-b
 spec:
-  url: https://uninstall-test-cloud-ep-b.internal
+  url: (join('', ['https://', $run, '.uninstall-test-cloud-ep-b.internal']))
   description: "Uninstall test CloudEndpoint B"
   metadata:
     test: uninstall-e2e

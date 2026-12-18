@@ -8,7 +8,7 @@ metadata:
 spec:
   ingressClassName: ngrok
   rules:
-    - host: uninstall-test-ingress.internal
+    - host: (join('', [$run, '.uninstall-test-ingress.internal']))
       http:
         paths:
           - path: /

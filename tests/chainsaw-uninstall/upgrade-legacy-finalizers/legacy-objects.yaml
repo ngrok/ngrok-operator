@@ -8,8 +8,8 @@ kind: CloudEndpoint
 metadata:
   name: upgrade-legacy-twin
 spec:
-  url: https://upgrade-legacy-ce-twin.internal
-  description: upgrade-legacy-finalizers
+  url: (join('', ['https://', $run, '.upgrade-legacy-ce-twin.internal']))
+  description: (join(' ', ['upgrade-legacy-finalizers', $run]))
   # .internal cloud endpoints need a traffic policy (ERR_NGROK_18015).
   trafficPolicy:
     inline:
@@ -25,8 +25,8 @@ kind: CloudEndpoint
 metadata:
   name: upgrade-legacy-solo
 spec:
-  url: https://upgrade-legacy-ce-solo.internal
-  description: upgrade-legacy-finalizers
+  url: (join('', ['https://', $run, '.upgrade-legacy-ce-solo.internal']))
+  description: (join(' ', ['upgrade-legacy-finalizers', $run]))
   # .internal cloud endpoints need a traffic policy (ERR_NGROK_18015).
   trafficPolicy:
     inline:
@@ -42,24 +42,24 @@ kind: AgentEndpoint
 metadata:
   name: upgrade-legacy-twin
 spec:
-  url: http://upgrade-legacy-ae-twin.internal
+  url: (join('', ['http://', $run, '.upgrade-legacy-ae-twin.internal']))
   bindings:
     - internal
   upstream:
     url: http://localhost:8080
-  description: upgrade-legacy-finalizers
+  description: (join(' ', ['upgrade-legacy-finalizers', $run]))
 ---
 apiVersion: ngrok.k8s.ngrok.com/v1alpha1
 kind: AgentEndpoint
 metadata:
   name: upgrade-legacy-solo
 spec:
-  url: http://upgrade-legacy-ae-solo.internal
+  url: (join('', ['http://', $run, '.upgrade-legacy-ae-solo.internal']))
   bindings:
     - internal
   upstream:
     url: http://localhost:8080
-  description: upgrade-legacy-finalizers
+  description: (join(' ', ['upgrade-legacy-finalizers', $run]))
 ---
 # LEGACY-ippolicy-kind: delete in 1.1.
 apiVersion: ingress.k8s.ngrok.com/v1alpha1
@@ -67,7 +67,7 @@ kind: IPPolicy
 metadata:
   name: upgrade-legacy-twin
 spec:
-  description: upgrade-legacy-finalizers
+  description: (join(' ', ['upgrade-legacy-finalizers', $run]))
   rules:
     - cidr: 203.0.113.0/24
       action: allow
@@ -78,7 +78,7 @@ kind: IPPolicy
 metadata:
   name: upgrade-legacy-solo
 spec:
-  description: upgrade-legacy-finalizers
+  description: (join(' ', ['upgrade-legacy-finalizers', $run]))
   rules:
     - cidr: 198.51.100.0/24
       action: allow
@@ -90,7 +90,7 @@ metadata:
   name: upgrade-legacy-twin
 spec:
   domain: (join('', ['k8sop-upgrade-twin', $ngrokDomainSuffix]))
-  description: upgrade-legacy-finalizers
+  description: (join(' ', ['upgrade-legacy-finalizers', $run]))
 ---
 # LEGACY-domain-kind: delete in 1.1.
 apiVersion: ingress.k8s.ngrok.com/v1alpha1
@@ -99,4 +99,4 @@ metadata:
   name: upgrade-legacy-solo
 spec:
   domain: (join('', ['k8sop-upgrade-solo', $ngrokDomainSuffix]))
-  description: upgrade-legacy-finalizers
+  description: (join(' ', ['upgrade-legacy-finalizers', $run]))

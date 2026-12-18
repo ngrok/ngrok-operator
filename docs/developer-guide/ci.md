@@ -1,0 +1,89 @@
+# CI and the merge queue
+
+Real-account E2E runs in the merge queue, and each run names everything it creates in the ngrok account after its own run ID. Runs never share a name, so merge queue entries test at the same time instead of waiting for one shared E2E slot. A full run takes 5 to 6 minutes on hosted runners, down from 22 to 34 minutes with the shared slot.
+
+The rest of this page covers what runs when, how runs stay apart, how they clean up, what is still slow, and how to run everything on a branch.
+
+## What runs when
+
+[ci.yaml](../../.github/workflows/ci.yaml) runs on pull requests, pushes to main, merge groups, and manual dispatch. The [changes action](../../.github/actions/changes/action.yaml) selects jobs by changed paths, so a docs-only change skips the expensive ones.
+
+| Check | Pull request | Merge queue | Push to main |
+| --- | --- | --- | --- |
+| Basic Tests (lint, unit/envtest, generated files), helm, Manifest Bundle Diff | yes | yes | yes |
+| Build Images, build-and-test (demo mode, no account) | yes | yes | yes |
+| e2e, e2e-multi-namespace, e2e-uninstall (real account) | no | yes | no |
+
+Pull requests don't run real-account E2E because forks can't read the CI token. Pushes to main don't either: the merge queue fast-forwards main to the exact commit it just tested.
+
+Every job starts as soon as `changes` finishes. The check names that branch protection knows (`Build Images`, `build-and-test`, `e2e`, `e2e-multi-namespace`, `e2e-uninstall`) are small gate jobs that pass only when their work job and its prerequisites passed, so a fast E2E job can't hide a failed unit test:
+
+- `Build Images` and `build-and-test` need Basic Tests and their build.
+- `e2e` needs Basic Tests, helm, and the main suite.
+- `e2e-multi-namespace` needs `e2e` and the multi-namespace suite.
+- `e2e-uninstall` needs `e2e-multi-namespace` and every uninstall scenario job.
+
+## Each run names its resources after its run ID
+
+Each E2E job runs [e2e-env.sh](../../scripts/e2e-env.sh) first. It picks a random `ci-<16 hex digits>` ID and sets `E2E_RUN_ID` and the domain suffix from it. Locally, `make` picks one per invocation.
+
+The Chainsaw tests build every name the ngrok account sees from that ID. Each test has a `run` binding, `(env('E2E_RUN_ID'))`, and fixtures write hostnames as expressions such as `url: (join('', ['https://', $run, '.uninstall-test-cloud-ep.internal']))`. Public hostnames use the domain suffix the same way, as the suite already did. Kubernetes-only names such as namespaces stay fixed, because each run has its own cluster.
+
+| Resource | Carries the run ID in |
+| --- | --- |
+| Reserved domains | the domain, such as `lb-test-ci-….ngrok.app` |
+| Cloud endpoints | the URL, such as `https://ci-….uninstall-test-cloud-ep.internal` |
+| Operator registrations | the description, `e2e ci-…`, set on every Helm install |
+| TCP addresses | the Service namespace in their metadata (`e2e-ci-…`) |
+| IP policies | the description |
+
+Because runs no longer share names, the E2E jobs have no concurrency group. GitHub keeps only one pending job per group, so the old shared `e2e` group cancelled a waiting merge group's job whenever another entry queued behind it, and the queue then dropped that PR as failed.
+
+A new fixture must follow the same rule: build any hostname or URL the account will see from `$run` or the domain suffix. A plain string such as `url: https://my-test.internal` would be shared by every concurrent run, and reviewers need to catch it.
+
+Each uninstall scenario directory runs as its own job, `e2e-uninstall-tests (<scenario>)`, with its own runner and kind cluster, because scenarios install and remove cluster-scoped CRDs. The `changes` job lists the directories, so a new scenario runs without editing the workflow.
+
+## Cleanup has three layers
+
+1. **The test itself.** Normal Chainsaw cleanup and `helm uninstall` let the operator's finalizers delete what it created. The Retain scenarios keep some resources on purpose; the next layer removes them.
+2. **An `always()` sweep in every E2E job.** It deletes the job's kind cluster, then deletes every account resource named for the job's run ID (`ngrok-api-helper.sh sweep`). It runs after failures, cancellation and step timeouts; each long step has its own timeout so the sweep still gets time to run.
+3. **A scheduled orphan sweep.** [e2e-gc.yaml](../../.github/workflows/e2e-gc.yaml) runs every six hours and deletes resources named for any `ci-<16 hex>` run that are older than two hours, longer than any E2E job can run. This catches runners that died before their sweep.
+
+The sweep never touches names without a run ID, so it can't delete resources that people or older workflows created in the same account.
+
+## What is still slow
+
+These are full runs (`full=true`, every job selected) of the per-scenario layout, dispatched three at a time on hosted runners together with a fourth run that was cancelled mid-test. Times run from run creation to the last job's completion:
+
+| Run | Total | Unit Tests | Slowest uninstall scenario | e2e-tests | e2e-multi-namespace-tests |
+| --- | --- | --- | --- | --- | --- |
+| [49925644156](https://github.com/ngrok/ngrok-operator/actions/runs/49925644156) | 4m53s | 4m20s | 3m56s | 3m41s | 3m04s |
+| [49925649936](https://github.com/ngrok/ngrok-operator/actions/runs/49925649936) | 5m43s | 5m19s | 4m12s | 3m57s | 3m16s |
+| [49925656969](https://github.com/ngrok/ngrok-operator/actions/runs/49925656969) | 5m54s | 5m21s | 4m05s | 3m35s | 3m04s |
+
+Every job started 11 to 17 seconds after its run was created, so no run waited on another. Sampled successful merge queue runs before this change took 22m02s to 34m09s, with up to 8m12s spent waiting for the shared E2E slot.
+
+**Unit Tests is now the critical path**, at 4m20s to 5m21s. Inside it and the E2E jobs:
+
+- **Compiling Go without a cache, in every job.** Each E2E job builds the operator image before it tests anything, and in Unit Tests `go vet ./...` (a dependency of `make test`) is mostly compiling. A Go build cache is the next change to try; it hasn't been measured.
+- **Envtest suites.** The `go test` part of Unit Tests takes 3.5 to 4.5 minutes; the gateway controller suite is the slowest.
+- **Nix setup.** Every job spends 22 to 41 seconds installing Nix and the dev shell from the cache. That held with about 44 jobs running at once, though GitHub's cache throttled some requests and Nix fell back to the upstream cache.
+- **Uninstall scenarios.** `upgrade-legacy-finalizers` is the longest at about 4 minutes, including Nix setup, cluster creation and the image build.
+
+The image build is deliberately repeated per job rather than built once and shared: a separate build job would make every E2E job wait for Nix setup plus the build (about 2.5 minutes) before starting, which is longer than building in parallel.
+
+## Running CI on a branch
+
+Run every check, including real-account E2E, on any branch in this repository:
+
+```sh
+gh workflow run ci.yaml --ref <branch> -f full=true
+```
+
+Dispatching it several times at once is safe and exercises concurrent runs. To run uninstall scenarios locally, see the [uninstall tests README](../../tests/chainsaw-uninstall/README.md).
+
+## Settings this relies on
+
+The merge queue builds up to five entries at once. Each entry runs eleven real-account E2E jobs (main, multi-namespace, nine uninstall scenarios) with up to fifteen operator registrations between them, so a full queue runs 55 E2E runners against the CI account at the same moment. Five at once hasn't been tried. Lower the queue's build limit if the account or the organization's runner limit can't take that.
+
+Branch protection should keep requiring the existing check names above. Don't require the per-scenario `e2e-uninstall-tests (<scenario>)` jobs directly; `e2e-uninstall` already covers them, and the list changes when scenarios are added.
