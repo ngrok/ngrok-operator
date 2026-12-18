@@ -35,6 +35,8 @@ The forwarder mounts the `PRIVATE_ENDPOINTS_ACCESS_TOKEN` key of the credentials
 |-----------|-------------|---------|
 | `ngrok.credentials.privateEndpointForwarder.accessToken` | Access token for the forwarder only; falls back to `ngrok.credentials.accessToken` | `""` |
 
+The token needs `gateway:endpoints:connect` to dial. For ngrok to use the [pod identity](../features/private-endpoints.md#pod-identity) the forwarder sends, it also needs `gateway:pod-identity:assert`. Only an account admin can grant that scope, and the token loses it when its owner stops being an admin, so use a token owned by an admin bot user. Without the scope, connections still work, but `conn.k8s.pod.*` is empty.
+
 With the chart-generated Secret, the key is written only when the feature is enabled, and rendering fails if neither token is set. A Secret named by `ngrok.credentials.secret.name` cannot be checked at render time; it must hold a `PRIVATE_ENDPOINTS_ACCESS_TOKEN` key, or the forwarder does not start.
 
 ## Operator Configuration

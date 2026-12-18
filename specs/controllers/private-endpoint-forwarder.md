@@ -77,7 +77,7 @@ A caller in a host-network Pod gets an empty identity. A policy that does not re
 
 The source IP is the caller's Pod IP only when nothing between the caller and the forwarder rewrites it. A CNI or kube-proxy mode that SNATs Service traffic gives the node's IP instead, so the caller gets an empty identity, or a wrong one if a Pod has the node's IP.
 
-ngrok does not verify the identity. See [Pod Identity](../features/private-endpoints.md#pod-identity) in the feature spec.
+ngrok uses the identity only when the forwarder's token has the `gateway:pod-identity:assert` scope, and ignores it otherwise. ngrok does not verify the identity. See [Pod Identity](../features/private-endpoints.md#pod-identity) in the feature spec.
 
 ## Private Dial Session
 

@@ -99,14 +99,17 @@ The forwarder sends the identity of the calling pod on each private dial: its UI
 
 When no pod has the source IP, the forwarder sends an empty identity, and ngrok reports that no pod identity was given. See the [forwarder spec](../controllers/private-endpoint-forwarder.md#pod-identity) for the full rules.
 
-> **The identity is not verified.** ngrok takes it as the forwarder sends it. Any credential that can private dial in the account can send any identity, so do not use it as authentication. Treat it as a label set by the cluster's operator. A later token policy is planned to limit who can set it.
+ngrok uses the identity only when the forwarder's access token has the `gateway:pod-identity:assert` scope. Without the scope, ngrok ignores it, and `conn.k8s.pod.*` stays empty with no error code. Only an account admin can grant the scope, and a token loses it when its owner stops being an admin. Give the forwarder a token owned by an admin bot user, so the identity does not stop when a person's role changes. See [Credentials](../helm/private-endpoint-forwarder.md#credentials).
+
+> **The identity is not verified.** ngrok takes it as the forwarder sends it. The scope limits who can send an identity to tokens an admin set up, but any token with the scope can send any identity. Keep that token secret, and treat the identity as a label set by the cluster's operator, not as authentication.
 
 ## Known Limitations
 
 | Limitation | Detail |
 |------------|--------|
 | Account-wide exposure | Every mirrored private endpoint is reachable from every pod in the cluster. There are no selectors, and DNS configuration is not authorization. |
-| Unverified pod identity | The pod identity on each dial is not verified by ngrok. See [Pod Identity](#pod-identity). |
+| Unverified pod identity | The pod identity on each dial is not verified by ngrok. Any token with the `gateway:pod-identity:assert` scope can send any identity. See [Pod Identity](#pod-identity). |
+| Pod identity needs an admin-granted scope | Without `gateway:pod-identity:assert` on the forwarder's token, ngrok ignores the identity and `conn.k8s.pod.*` is empty. Nothing in the operator reports this. |
 | Pod identity at startup | A pod that connects right after it starts can be dialed with an empty identity (`ERR_NGROK_28001`), because the forwarder sees a pod's IP only after the kubelet reports it to the API server. A policy that denies on a missing identity should expect such callers to retry. |
 | Single-label hostnames | Only `<label>.ngrok.direct` is supported, where `<label>` is a DNS-1035 label of at most 50 characters. Other hostnames are mirrored but not wired (`UnsupportedHostname`). |
 | TCP/443 egress | The forwarder needs outbound TCP/443 for HTTP/2. QUIC is used only when UDP/443 is open and the node allows large UDP buffers (7 MiB; otherwise privatedial skips QUIC), so most clusters run on HTTP/2. |

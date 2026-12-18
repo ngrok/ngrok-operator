@@ -421,7 +421,9 @@ We tried to cover all of our bases in these instructions, but if you have any re
 
 ### Access token scopes
 
-The **Kubernetes Operator** quick select in the dashboard picks the api-manager and agent-manager scopes below. If you enable private endpoints, also add `gateway:endpoints:connect`.
+The **Kubernetes Operator** quick select in the dashboard picks the api-manager and agent-manager scopes below. If you enable private endpoints, also add `gateway:endpoints:connect`, and `gateway:pod-identity:assert` if your Traffic Policies read `conn.k8s.pod.*`.
+
+Only an account admin can grant `gateway:pod-identity:assert`, and a token loses it when its owner stops being an admin. Use a token owned by an admin bot user for the private-endpoint-forwarder. Without the scope, private endpoints still work, but ngrok ignores the pod identity the forwarder sends.
 
 The operator needs these scopes:
 
@@ -429,7 +431,7 @@ The operator needs these scopes:
 | --- | --- |
 | api-manager | `domains:read`, `domains:write`, `endpoints:read`, `endpoints:write`, `tcp-addrs:read`, `tcp-addrs:write`, `ip-policies:read`, `ip-policies:write`, `kubernetes-operators:read`, `kubernetes-operators:write` |
 | agent-manager | `tunnel:start` |
-| private-endpoint-forwarder (only with `ngrok.features.privateEndpoints.enabled`) | `gateway:endpoints:connect` |
+| private-endpoint-forwarder (only with `ngrok.features.privateEndpoints.enabled`) | `gateway:endpoints:connect`, and `gateway:pod-identity:assert` for pod identity (admin only) |
 
 ### One token per component
 
