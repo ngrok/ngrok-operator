@@ -5,6 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.0.0-rc.1
+**Full Changelog**: https://github.com/ngrok/ngrok-operator/compare/ngrok-operator-0.23.0...ngrok-operator-1.0.0-rc.1
+
+For upgrade steps, see the
+[Helm chart 0.25 to 1.0 upgrade guide](https://github.com/ngrok/ngrok-operator/blob/main/docs/upgrading-to-1.0.md).
+Upgrade from 0.23.x (chart 0.25.x) only, and migrate every legacy `v1alpha1` object to `ngrok.com/v1` while still on 0.25.
+
+### Breaking Changes
+- The operator reconciles only `ngrok.com/v1` kinds. Legacy `v1alpha1` Domain, IPPolicy, NgrokTrafficPolicy, CloudEndpoint, AgentEndpoint and KubernetesOperator objects are no longer reconciled, and a `ngrok.com/v1` object first created on 1.0 gets a new ngrok resource instead of adopting the legacy ID by @jackmcclary-ngrok and @alex-bezek in [#968](https://github.com/ngrok/ngrok-operator/pull/968), [#969](https://github.com/ngrok/ngrok-operator/pull/969), [#970](https://github.com/ngrok/ngrok-operator/pull/970), [#971](https://github.com/ngrok/ngrok-operator/pull/971), [#972](https://github.com/ngrok/ngrok-operator/pull/972), [#974](https://github.com/ngrok/ngrok-operator/pull/974)
+- Ingress resource backends and HTTPRoute `ExtensionRef` filters only accept kind `TrafficPolicy` in group `ngrok.com`. A reference to `NgrokTrafficPolicy` is rejected and logged by @alex-bezek in [#970](https://github.com/ngrok/ngrok-operator/pull/970)
+- Removed Kubernetes bindings. The BoundEndpoint controller, the bindings forwarder, the `bindings` feature and the KubernetesOperator `spec.binding` and `status.bindingsIngressEndpoint` fields are gone. Use private endpoints instead by @alex-bezek in [#973](https://github.com/ngrok/ngrok-operator/pull/973)
+- `k8s.ngrok.com/*` annotations, `k8s.ngrok.com/terminate-tls.*` Gateway TLS options and the `k8s.ngrok.com/http2` Service `appProtocol` value are ignored. Use the `ngrok.com/` forms. The `LegacyAnnotation` warning events are no longer emitted by @jackmcclary-ngrok in [#982](https://github.com/ngrok/ngrok-operator/pull/982)
+- The legacy `k8s.ngrok.com/controller-name` and `k8s.ngrok.com/controller-namespace` labels are no longer matched by @alex-bezek in [#960](https://github.com/ngrok/ngrok-operator/pull/960)
+- The legacy `k8s.ngrok.com/finalizer` is no longer handled outside the legacy finalizer sweeper by @alex-bezek in [#978](https://github.com/ngrok/ngrok-operator/pull/978)
+
+### Added
+- The operator removes ngrok finalizers from legacy `v1alpha1` objects, including BoundEndpoints, so the 1.1 CRD removal doesn't leave them stuck in `Terminating`. It never deletes the ngrok resource behind them by @jackmcclary-ngrok and @alex-bezek in [#965](https://github.com/ngrok/ngrok-operator/pull/965), [#973](https://github.com/ngrok/ngrok-operator/pull/973)
+- The private endpoint forwarder sends the calling Pod's identity on private dial, so Traffic Policy can read `conn.k8s.pod.*`. The forwarder now needs cluster-wide read access to Pods by @alex-bezek in [#957](https://github.com/ngrok/ngrok-operator/pull/957)
+- Condition type and reason constants for AgentEndpoint, CloudEndpoint, Domain, IPPolicy and TrafficPolicy are public in `api/ngrok/v1` by @jackmcclary-ngrok in [#985](https://github.com/ngrok/ngrok-operator/pull/985)
+- `scripts/migrate-helm-values-to-0.25.sh` rewrites a 0.24 values file into the 0.25 layout by @alex-bezek in [#935](https://github.com/ngrok/ngrok-operator/pull/935)
+
+### Changed
+- Deleting the `ngrok.com/v1` KubernetesOperator always drains by @jackmcclary-ngrok in [#969](https://github.com/ngrok/ngrok-operator/pull/969)
+
+### Removed
+- Removed the unused `edges` mapping strategy constant and the `migrate-edges.sh` and `migrate-tunnels.sh` scripts by @alex-bezek in [#961](https://github.com/ngrok/ngrok-operator/pull/961)
+
 ## 0.23.0
 **Full Changelog**: https://github.com/ngrok/ngrok-operator/compare/ngrok-operator-0.22.2...ngrok-operator-0.23.0
 

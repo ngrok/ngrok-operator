@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## 1.0.0-rc.1
+**Full Changelog**: https://github.com/ngrok/ngrok-operator/compare/helm-chart-ngrok-crds-0.5.0...helm-chart-ngrok-crds-1.0.0-rc.1
+
+Before upgrading, review the
+[Helm chart 0.25 to 1.0 upgrade guide](../../docs/upgrading-to-1.0.md).
+If you install this chart separately, upgrade it before the operator chart.
+
+- Update CRDs Helm chart version to `1.0.0-rc.1`
+
+### Breaking Changes
+- Removed `spec.binding`, `status.bindingsIngressEndpoint` and the `bindings` feature from the `ngrok.com/v1` KubernetesOperator by @alex-bezek in [#973](https://github.com/ngrok/ngrok-operator/pull/973)
+- The `ngrok.com/v1` CRDs no longer carry `helm.sh/resource-policy: keep`, so uninstalling this chart deletes them and their objects by @jackmcclary-ngrok and @alex-bezek in [#968](https://github.com/ngrok/ngrok-operator/pull/968), [#969](https://github.com/ngrok/ngrok-operator/pull/969), [#970](https://github.com/ngrok/ngrok-operator/pull/970), [#971](https://github.com/ngrok/ngrok-operator/pull/971), [#972](https://github.com/ngrok/ngrok-operator/pull/972), [#974](https://github.com/ngrok/ngrok-operator/pull/974)
+
+### Changed
+- The legacy `v1alpha1` CRDs are still served but no longer reconciled, and their deprecation warnings say so. They are removed in 1.1 by @jackmcclary-ngrok and @alex-bezek in [#968](https://github.com/ngrok/ngrok-operator/pull/968), [#971](https://github.com/ngrok/ngrok-operator/pull/971), [#972](https://github.com/ngrok/ngrok-operator/pull/972), [#974](https://github.com/ngrok/ngrok-operator/pull/974)
+
 ## 0.5.0
 **Full Changelog**: https://github.com/ngrok/ngrok-operator/compare/helm-chart-ngrok-crds-0.4.0...helm-chart-ngrok-crds-0.5.0
 
