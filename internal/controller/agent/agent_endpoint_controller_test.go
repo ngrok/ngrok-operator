@@ -37,9 +37,7 @@ import (
 	"math/rand"
 	"time"
 
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
-	domainpkg "github.com/ngrok/ngrok-operator/internal/domain"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/ngrok/ngrok-operator/internal/testutils"
 	"github.com/ngrok/ngrok-operator/pkg/agent"
 	. "github.com/onsi/ginkgo/v2"
@@ -78,7 +76,7 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 	var (
 		namespace     string
-		agentEndpoint *ngrokv1alpha1.AgentEndpoint
+		agentEndpoint *ngrokv1.AgentEndpoint
 	)
 
 	BeforeEach(func() {
@@ -86,9 +84,7 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 		// Create namespace for testing
 		ns := &v1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: namespace,
-			},
+			Name: namespace,
 		}
 		Expect(k8sClient.Create(context.Background(), ns)).To(Succeed())
 
@@ -101,9 +97,7 @@ var _ = Describe("AgentEndpoint Controller", func() {
 		// Clean up namespace
 		if namespace != "" {
 			ns := &v1.Namespace{
-				ObjectMeta: metav1.ObjectMeta{
-					Name: namespace,
-				},
+				Name: namespace,
 			}
 			err := k8sClient.Delete(context.Background(), ns)
 			Expect(err).NotTo(HaveOccurred())
@@ -112,14 +106,12 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 	Context("Basic endpoint operations", func() {
 		It("should successfully reconcile TCP endpoint", func(ctx SpecContext) {
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "tcp-endpoint",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "tcp-endpoint",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL: "tcp://1.tcp.ngrok.io:12345",
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
 				},
@@ -134,14 +126,14 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 			By("Waiting for controller to reconcile and set ready condition")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				// Check ready condition set by running controller
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionTrue))
-				g.Expect(cond.Reason).To(Equal(ReasonEndpointActive))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonActive))
 
 				// Verify status fields set by controller
 				g.Expect(obj.Status.AssignedURL).To(Equal("tcp://1.tcp.ngrok.io:12345"))
@@ -151,22 +143,20 @@ var _ = Describe("AgentEndpoint Controller", func() {
 				g.Expect(obj.Status.DomainRef).To(BeNil())
 
 				By("verifying the ")
-				cond = testutils.FindCondition(obj.Status.Conditions, domainpkg.ConditionDomainReady)
+				cond = testutils.FindCondition(obj.Status.Conditions, ngrokv1.EndpointConditionDomainReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionTrue))
-				g.Expect(cond.Reason).To(Equal(domainpkg.ReasonDomainReady))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.EndpointReasonDomainReady))
 			}, timeout, interval).Should(Succeed())
 		})
 
 		It("should not create domain CR for custom TCP endpoint", func(ctx SpecContext) {
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "tcp-custom-endpoint",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "tcp-custom-endpoint",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL: "tcp://1.2.3.4:25565",
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
 				},
@@ -181,10 +171,10 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 			By("Waiting for controller to reconcile and set ready condition")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionTrue))
 				g.Expect(obj.Status.AssignedURL).To(Equal("tcp://1.2.3.4:25565"))
@@ -192,28 +182,26 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 			By("Verifying no domain CR was created for custom TCP endpoint")
 			Eventually(func(g Gomega) {
-				domains := &ingressv1alpha1.DomainList{}
+				domains := &ngrokv1.DomainList{}
 				g.Expect(k8sClient.List(ctx, domains, client.InNamespace(namespace))).To(Succeed())
 				g.Expect(domains.Items).To(BeEmpty())
 			}, timeout, interval).Should(Succeed())
 
 			By("Verifying no domain ref is set")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 				g.Expect(obj.Status.DomainRef).To(BeNil())
 			}, timeout, interval).Should(Succeed())
 		})
 
 		It("should not update LastTransitionTime on re-reconcile when ready state unchanged", func(ctx SpecContext) {
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "stable-endpoint",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "stable-endpoint",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL: "tcp://1.tcp.ngrok.io:12345",
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
 				},
@@ -230,13 +218,13 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 			By("Waiting for controller to reconcile and become ready")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionTrue))
-				g.Expect(cond.Reason).To(Equal(ReasonEndpointActive))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonActive))
 
 				initialTransitionTime = cond.LastTransitionTime
 			}, timeout, interval).Should(Succeed())
@@ -246,7 +234,7 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 			By("Triggering a re-reconcile by updating an annotation")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				if obj.Annotations == nil {
@@ -260,27 +248,25 @@ var _ = Describe("AgentEndpoint Controller", func() {
 			time.Sleep(1 * time.Second)
 
 			By("Verifying LastTransitionTime has NOT changed")
-			obj := &ngrokv1alpha1.AgentEndpoint{}
+			obj := &ngrokv1.AgentEndpoint{}
 			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
-			cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+			cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 			Expect(cond).NotTo(BeNil())
 			Expect(cond.Status).To(Equal(metav1.ConditionTrue))
-			Expect(cond.Reason).To(Equal(ReasonEndpointActive))
+			Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonActive))
 
 			Expect(cond.LastTransitionTime).To(Equal(initialTransitionTime),
 				"LastTransitionTime should not change when ready state remains True")
 		})
 
 		It("should handle internal endpoints without domain creation", func(ctx SpecContext) {
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "internal-endpoint",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "internal-endpoint",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL: "https://test.internal",
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://internal-service:80",
 					},
 				},
@@ -295,10 +281,10 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 			By("Waiting for controller to reconcile internal endpoint")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionTrue))
 				g.Expect(obj.Status.AssignedURL).To(Equal("https://test.internal"))
@@ -306,14 +292,12 @@ var _ = Describe("AgentEndpoint Controller", func() {
 		})
 
 		It("should create domain CR for custom domains", func(ctx SpecContext) {
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "custom-domain-endpoint",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "custom-domain-endpoint",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL: "https://custom.example.com",
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
 				},
@@ -324,19 +308,19 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 			By("Waiting for controller to create domain and set domain creation condition")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				// Check domain creation condition
-				domainCond := testutils.FindCondition(obj.Status.Conditions, domainpkg.ConditionDomainReady)
+				domainCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.EndpointConditionDomainReady)
 				g.Expect(domainCond).NotTo(BeNil())
 				g.Expect(domainCond.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(domainCond.Reason).To(Equal(domainpkg.ReasonDomainCreating))
+				g.Expect(domainCond.Reason).To(Equal(ngrokv1.EndpointReasonDomainCreating))
 			}, timeout, interval).Should(Succeed())
 
 			By("Verifying domain CR was created by controller")
 			Eventually(func(g Gomega) {
-				domainList := &ingressv1alpha1.DomainList{}
+				domainList := &ngrokv1.DomainList{}
 				g.Expect(k8sClient.List(ctx, domainList, client.InNamespace(namespace))).To(Succeed())
 				g.Expect(domainList.Items).To(HaveLen(1))
 				g.Expect(domainList.Items[0].Spec.Domain).To(Equal("custom.example.com"))
@@ -344,14 +328,12 @@ var _ = Describe("AgentEndpoint Controller", func() {
 		})
 
 		It("should handle endpoint creation failure", func(ctx SpecContext) {
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "failing-endpoint",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "failing-endpoint",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL: "tcp://2.tcp.ngrok.io:54321",
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
 				},
@@ -364,26 +346,24 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 			By("Waiting for controller to reconcile and set error condition")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				// Check error condition set by running controller
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(cond.Reason).To(Equal(ReasonNgrokAPIError))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonNgrokAPIError))
 			}, timeout, interval).Should(Succeed())
 		})
 
 		It("should handle endpoint deletion", func(ctx SpecContext) {
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "delete-endpoint",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "delete-endpoint",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL: "tcp://3.tcp.ngrok.io:11111",
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
 				},
@@ -423,17 +403,15 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 	Context("Traffic policy handling", func() {
 		It("should handle inline traffic policy", func(ctx SpecContext) {
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "inline-policy-endpoint",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "inline-policy-endpoint",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL: "tcp://4.tcp.ngrok.io:44444",
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
-					TrafficPolicy: &ngrokv1alpha1.TrafficPolicyCfg{
+					TrafficPolicy: &ngrokv1.TrafficPolicyCfg{
 						Inline: []byte(`{"on_http_request":[]}`),
 					},
 				},
@@ -448,12 +426,12 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 			By("Waiting for controller to reconcile and apply inline policy")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				g.Expect(obj.Status.AttachedTrafficPolicy).To(Equal("inline"))
 
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionTrue))
 			}, timeout, interval).Should(Succeed())
@@ -472,29 +450,25 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 		It("should resolve traffic policy reference", func(ctx SpecContext) {
 			// Create traffic policy
-			trafficPolicy := &ngrokv1alpha1.NgrokTrafficPolicy{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "referenced-policy",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.NgrokTrafficPolicySpec{
+			trafficPolicy := &ngrokv1.TrafficPolicy{
+				Name:      "referenced-policy",
+				Namespace: namespace,
+				Spec: ngrokv1.TrafficPolicySpec{
 					Policy: []byte(`{"on_http_request":[{"name":"rate-limit"}]}`),
 				},
 			}
 			Expect(k8sClient.Create(ctx, trafficPolicy)).To(Succeed())
 
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "ref-policy-endpoint",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "ref-policy-endpoint",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL: "tcp://5.tcp.ngrok.io:55555",
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
-					TrafficPolicy: &ngrokv1alpha1.TrafficPolicyCfg{
-						Reference: &ngrokv1alpha1.K8sObjectRef{
+					TrafficPolicy: &ngrokv1.TrafficPolicyCfg{
+						Reference: &ngrokv1.K8sObjectRef{
 							Name: "referenced-policy",
 						},
 					},
@@ -510,12 +484,12 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 			By("Waiting for controller to reconcile and resolve policy reference")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				g.Expect(obj.Status.AttachedTrafficPolicy).To(Equal("referenced-policy"))
 
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionTrue))
 			}, timeout, interval).Should(Succeed())
@@ -533,18 +507,16 @@ var _ = Describe("AgentEndpoint Controller", func() {
 		})
 
 		It("should handle missing traffic policy reference", func(ctx SpecContext) {
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "missing-policy-endpoint",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "missing-policy-endpoint",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL: "tcp://6.tcp.ngrok.io:66666",
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
-					TrafficPolicy: &ngrokv1alpha1.TrafficPolicyCfg{
-						Reference: &ngrokv1alpha1.K8sObjectRef{
+					TrafficPolicy: &ngrokv1.TrafficPolicyCfg{
+						Reference: &ngrokv1.K8sObjectRef{
 							Name: "missing-policy",
 						},
 					},
@@ -556,31 +528,29 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 			By("Waiting for controller to detect missing policy and set error condition")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
-				policyCondition := testutils.FindCondition(obj.Status.Conditions, ConditionTrafficPolicy)
+				policyCondition := testutils.FindCondition(obj.Status.Conditions, ngrokv1.EndpointConditionTrafficPolicyApplied)
 				g.Expect(policyCondition).NotTo(BeNil())
 				g.Expect(policyCondition.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(policyCondition.Reason).To(Equal(ReasonTrafficPolicyError))
+				g.Expect(policyCondition.Reason).To(Equal(ngrokv1.EndpointReasonTrafficPolicyError))
 			}, timeout, interval).Should(Succeed())
 		})
 
 		It("should reject both inline and reference policy at validation", func() {
 			// This should be caught by k8s validation, so we expect the Create to fail
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "invalid-policy-endpoint",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "invalid-policy-endpoint",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL: "tcp://7.tcp.ngrok.io:77777",
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
-					TrafficPolicy: &ngrokv1alpha1.TrafficPolicyCfg{
+					TrafficPolicy: &ngrokv1.TrafficPolicyCfg{
 						Inline:    []byte(`{}`),
-						Reference: &ngrokv1alpha1.K8sObjectRef{Name: "policy"},
+						Reference: &ngrokv1.K8sObjectRef{Name: "policy"},
 					},
 				},
 			}
@@ -594,29 +564,25 @@ var _ = Describe("AgentEndpoint Controller", func() {
 	Context("when AgentEndpoint references a TrafficPolicy", func() {
 		It("should successfully apply traffic policy", func(ctx SpecContext) {
 			// Create a traffic policy
-			trafficPolicy := &ngrokv1alpha1.NgrokTrafficPolicy{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-policy",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.NgrokTrafficPolicySpec{
+			trafficPolicy := &ngrokv1.TrafficPolicy{
+				Name:      "test-policy",
+				Namespace: namespace,
+				Spec: ngrokv1.TrafficPolicySpec{
 					Policy: []byte(`{"inbound":[{"type":"deny"}]}`),
 				},
 			}
 			Expect(k8sClient.Create(ctx, trafficPolicy)).To(Succeed())
 
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-endpoint-with-policy",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "test-endpoint-with-policy",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL: "tcp://10.tcp.ngrok.io:10101",
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
-					TrafficPolicy: &ngrokv1alpha1.TrafficPolicyCfg{
-						Reference: &ngrokv1alpha1.K8sObjectRef{
+					TrafficPolicy: &ngrokv1.TrafficPolicyCfg{
+						Reference: &ngrokv1.K8sObjectRef{
 							Name: "test-policy",
 						},
 					},
@@ -633,11 +599,11 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 			By("Waiting for controller to reconcile and apply traffic policy")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				// Check ready condition
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionTrue))
 
@@ -659,29 +625,25 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 		It("should reconcile when traffic policy is updated", func(ctx SpecContext) {
 			// Create a traffic policy
-			trafficPolicy := &ngrokv1alpha1.NgrokTrafficPolicy{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "update-policy",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.NgrokTrafficPolicySpec{
+			trafficPolicy := &ngrokv1.TrafficPolicy{
+				Name:      "update-policy",
+				Namespace: namespace,
+				Spec: ngrokv1.TrafficPolicySpec{
 					Policy: []byte(`{"inbound":[{"type":"deny"}]}`),
 				},
 			}
 			Expect(k8sClient.Create(ctx, trafficPolicy)).To(Succeed())
 
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "update-policy-endpoint",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "update-policy-endpoint",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL: "tcp://11.tcp.ngrok.io:11111",
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
-					TrafficPolicy: &ngrokv1alpha1.TrafficPolicyCfg{
-						Reference: &ngrokv1alpha1.K8sObjectRef{
+					TrafficPolicy: &ngrokv1.TrafficPolicyCfg{
+						Reference: &ngrokv1.K8sObjectRef{
 							Name: "update-policy",
 						},
 					},
@@ -735,14 +697,12 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 	Context("when AgentEndpoint creation fails", func() {
 		It("should set appropriate error conditions", func(ctx SpecContext) {
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "failing-endpoint",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "failing-endpoint",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL: "tcp://12.tcp.ngrok.io:12121",
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
 				},
@@ -756,14 +716,14 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 			By("Waiting for controller to reconcile and set error conditions")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				// Check ready condition is false
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(cond.Reason).To(Equal(ReasonNgrokAPIError))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonNgrokAPIError))
 			}, timeout, interval).Should(Succeed())
 
 			By("Verifying the mock driver was called for this specific endpoint")
@@ -780,14 +740,12 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 	Context("when AgentEndpoint is deleted", func() {
 		It("should call delete on the mock driver", func(ctx SpecContext) {
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "delete-test-endpoint",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "delete-test-endpoint",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL: "tcp://13.tcp.ngrok.io:13131",
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
 				},
@@ -828,17 +786,15 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 	Context("Client certificate handling", func() {
 		It("should handle missing client certificate secret", func(ctx SpecContext) {
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "missing-cert-endpoint",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "missing-cert-endpoint",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL: "tcp://8.tcp.ngrok.io:88888",
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
-					ClientCertificateRefs: []ngrokv1alpha1.K8sObjectRef{
+					ClientCertificateRefs: []ngrokv1.K8sObjectRef{
 						{Name: "missing-secret"},
 					},
 				},
@@ -849,23 +805,21 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 			By("Waiting for controller to reconcile and set config error condition")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(cond.Reason).To(Equal(ReasonConfigError))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonConfigError))
 			}, timeout, interval).Should(Succeed())
 		})
 
 		It("should handle invalid certificate data", func(ctx SpecContext) {
 			// Create secret with invalid cert data
 			secret := &v1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "invalid-cert",
-					Namespace: namespace,
-				},
+				Name:      "invalid-cert",
+				Namespace: namespace,
 				Data: map[string][]byte{
 					"tls.crt": []byte("invalid-cert-data"),
 					"tls.key": []byte("invalid-key-data"),
@@ -873,17 +827,15 @@ var _ = Describe("AgentEndpoint Controller", func() {
 			}
 			Expect(k8sClient.Create(ctx, secret)).To(Succeed())
 
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "invalid-cert-endpoint",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "invalid-cert-endpoint",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL: "tcp://9.tcp.ngrok.io:99999",
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
-					ClientCertificateRefs: []ngrokv1alpha1.K8sObjectRef{
+					ClientCertificateRefs: []ngrokv1.K8sObjectRef{
 						{Name: "invalid-cert"},
 					},
 				},
@@ -894,40 +846,36 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 			By("Waiting for controller to reconcile and set config error condition")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(cond.Reason).To(Equal(ReasonConfigError))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonConfigError))
 			}, timeout, interval).Should(Succeed())
 		})
 
 		It("should handle missing tls.crt in secret", func(ctx SpecContext) {
 			// Create secret missing tls.crt
 			secret := &v1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "no-crt-secret",
-					Namespace: namespace,
-				},
+				Name:      "no-crt-secret",
+				Namespace: namespace,
 				Data: map[string][]byte{
 					"tls.key": []byte("some-key-data"),
 				},
 			}
 			Expect(k8sClient.Create(ctx, secret)).To(Succeed())
 
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "no-crt-endpoint",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "no-crt-endpoint",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL: "tcp://10.tcp.ngrok.io:10000",
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
-					ClientCertificateRefs: []ngrokv1alpha1.K8sObjectRef{
+					ClientCertificateRefs: []ngrokv1.K8sObjectRef{
 						{Name: "no-crt-secret"},
 					},
 				},
@@ -938,13 +886,13 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 			By("Waiting for controller to reconcile and set config error condition")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(cond.Reason).To(Equal(ReasonConfigError))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonConfigError))
 			}, timeout, interval).Should(Succeed())
 		})
 	})
@@ -953,8 +901,8 @@ var _ = Describe("AgentEndpoint Controller", func() {
 		It("should wire the server certificate through to the driver", func(ctx SpecContext) {
 			certPEM, keyPEM := generateSelfSignedTLSPEM()
 			serverSecret := &v1.Secret{
-				ObjectMeta: metav1.ObjectMeta{Name: "tls-term-server", Namespace: namespace},
-				Type:       v1.SecretTypeTLS,
+				Name: "tls-term-server", Namespace: namespace,
+				Type: v1.SecretTypeTLS,
 				Data: map[string][]byte{
 					"tls.crt": certPEM,
 					"tls.key": keyPEM,
@@ -962,13 +910,13 @@ var _ = Describe("AgentEndpoint Controller", func() {
 			}
 			Expect(k8sClient.Create(ctx, serverSecret)).To(Succeed())
 
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{Name: "tls-term-ok", Namespace: namespace},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name: "tls-term-ok", Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL:      "tls://tls-term-ok.example.com",
-					Upstream: ngrokv1alpha1.EndpointUpstream{URL: "http://test-service:80"},
-					TLSTermination: &ngrokv1alpha1.EndpointTLSTermination{
-						ServerCertificateRef: ngrokv1alpha1.K8sObjectRef{Name: "tls-term-server"},
+					Upstream: ngrokv1.EndpointUpstream{URL: "http://test-service:80"},
+					TLSTermination: &ngrokv1.EndpointTLSTermination{
+						ServerCertificateRef: ngrokv1.K8sObjectRef{Name: "tls-term-server"},
 					},
 				},
 			}
@@ -990,13 +938,13 @@ var _ = Describe("AgentEndpoint Controller", func() {
 		})
 
 		It("should set ConfigError when the server cert Secret is missing", func(ctx SpecContext) {
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{Name: "tls-term-missing", Namespace: namespace},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name: "tls-term-missing", Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL:      "tls://tls-term-missing.example.com",
-					Upstream: ngrokv1alpha1.EndpointUpstream{URL: "http://test-service:80"},
-					TLSTermination: &ngrokv1alpha1.EndpointTLSTermination{
-						ServerCertificateRef: ngrokv1alpha1.K8sObjectRef{Name: "missing-server-cert"},
+					Upstream: ngrokv1.EndpointUpstream{URL: "http://test-service:80"},
+					TLSTermination: &ngrokv1.EndpointTLSTermination{
+						ServerCertificateRef: ngrokv1.K8sObjectRef{Name: "missing-server-cert"},
 					},
 				},
 			}
@@ -1005,70 +953,70 @@ var _ = Describe("AgentEndpoint Controller", func() {
 			// For tls:// URLs the rolled-up Ready condition reports DomainCreating
 			// until the domain is ready; the cert error surfaces on EndpointCreated.
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionEndpointCreated)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionEndpointCreated)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(cond.Reason).To(Equal(ReasonConfigError))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonConfigError))
 			}, timeout, interval).Should(Succeed())
 		})
 
 		It("should set ConfigError when tls.crt is malformed", func(ctx SpecContext) {
 			Expect(k8sClient.Create(ctx, &v1.Secret{
-				ObjectMeta: metav1.ObjectMeta{Name: "tls-term-bad", Namespace: namespace},
-				Type:       v1.SecretTypeTLS,
+				Name: "tls-term-bad", Namespace: namespace,
+				Type: v1.SecretTypeTLS,
 				Data: map[string][]byte{
 					"tls.crt": []byte("not a real cert"),
 					"tls.key": []byte("not a real key"),
 				},
 			})).To(Succeed())
 
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{Name: "tls-term-bad-aep", Namespace: namespace},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name: "tls-term-bad-aep", Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL:      "tls://tls-term-bad.example.com",
-					Upstream: ngrokv1alpha1.EndpointUpstream{URL: "http://test-service:80"},
-					TLSTermination: &ngrokv1alpha1.EndpointTLSTermination{
-						ServerCertificateRef: ngrokv1alpha1.K8sObjectRef{Name: "tls-term-bad"},
+					Upstream: ngrokv1.EndpointUpstream{URL: "http://test-service:80"},
+					TLSTermination: &ngrokv1.EndpointTLSTermination{
+						ServerCertificateRef: ngrokv1.K8sObjectRef{Name: "tls-term-bad"},
 					},
 				},
 			}
 			Expect(k8sClient.Create(ctx, agentEndpoint)).To(Succeed())
 
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionEndpointCreated)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionEndpointCreated)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(cond.Reason).To(Equal(ReasonConfigError))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonConfigError))
 			}, timeout, interval).Should(Succeed())
 		})
 
 		It("should set ConfigError when the mTLS CA Secret is missing ca.crt", func(ctx SpecContext) {
 			certPEM, keyPEM := generateSelfSignedTLSPEM()
 			Expect(k8sClient.Create(ctx, &v1.Secret{
-				ObjectMeta: metav1.ObjectMeta{Name: "tls-term-mtls-server", Namespace: namespace},
-				Type:       v1.SecretTypeTLS,
-				Data:       map[string][]byte{"tls.crt": certPEM, "tls.key": keyPEM},
+				Name: "tls-term-mtls-server", Namespace: namespace,
+				Type: v1.SecretTypeTLS,
+				Data: map[string][]byte{"tls.crt": certPEM, "tls.key": keyPEM},
 			})).To(Succeed())
 			Expect(k8sClient.Create(ctx, &v1.Secret{
-				ObjectMeta: metav1.ObjectMeta{Name: "tls-term-mtls-no-ca", Namespace: namespace},
-				Data:       map[string][]byte{"other": []byte("nope")},
+				Name: "tls-term-mtls-no-ca", Namespace: namespace,
+				Data: map[string][]byte{"other": []byte("nope")},
 			})).To(Succeed())
 
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{Name: "tls-term-mtls-bad", Namespace: namespace},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name: "tls-term-mtls-bad", Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL:      "tls://tls-term-mtls-bad.example.com",
-					Upstream: ngrokv1alpha1.EndpointUpstream{URL: "http://test-service:80"},
-					TLSTermination: &ngrokv1alpha1.EndpointTLSTermination{
-						ServerCertificateRef: ngrokv1alpha1.K8sObjectRef{Name: "tls-term-mtls-server"},
-						MutualTLS: &ngrokv1alpha1.EndpointMutualTLS{
-							ClientCAsRef: ngrokv1alpha1.K8sObjectRef{Name: "tls-term-mtls-no-ca"},
+					Upstream: ngrokv1.EndpointUpstream{URL: "http://test-service:80"},
+					TLSTermination: &ngrokv1.EndpointTLSTermination{
+						ServerCertificateRef: ngrokv1.K8sObjectRef{Name: "tls-term-mtls-server"},
+						MutualTLS: &ngrokv1.EndpointMutualTLS{
+							ClientCAsRef: ngrokv1.K8sObjectRef{Name: "tls-term-mtls-no-ca"},
 						},
 					},
 				},
@@ -1076,39 +1024,39 @@ var _ = Describe("AgentEndpoint Controller", func() {
 			Expect(k8sClient.Create(ctx, agentEndpoint)).To(Succeed())
 
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionEndpointCreated)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionEndpointCreated)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(cond.Reason).To(Equal(ReasonConfigError))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonConfigError))
 			}, timeout, interval).Should(Succeed())
 		})
 
 		It("should wire mTLS mode through to the driver", func(ctx SpecContext) {
 			certPEM, keyPEM := generateSelfSignedTLSPEM()
 			Expect(k8sClient.Create(ctx, &v1.Secret{
-				ObjectMeta: metav1.ObjectMeta{Name: "tls-mode-server", Namespace: namespace},
-				Type:       v1.SecretTypeTLS,
-				Data:       map[string][]byte{"tls.crt": certPEM, "tls.key": keyPEM},
+				Name: "tls-mode-server", Namespace: namespace,
+				Type: v1.SecretTypeTLS,
+				Data: map[string][]byte{"tls.crt": certPEM, "tls.key": keyPEM},
 			})).To(Succeed())
 			// Reuse the same self-signed cert as a CA bundle for the test.
 			Expect(k8sClient.Create(ctx, &v1.Secret{
-				ObjectMeta: metav1.ObjectMeta{Name: "tls-mode-ca", Namespace: namespace},
-				Data:       map[string][]byte{"ca.crt": certPEM},
+				Name: "tls-mode-ca", Namespace: namespace,
+				Data: map[string][]byte{"ca.crt": certPEM},
 			})).To(Succeed())
 
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{Name: "tls-mode-request", Namespace: namespace},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name: "tls-mode-request", Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL:      "tls://tls-mode-request.example.com",
-					Upstream: ngrokv1alpha1.EndpointUpstream{URL: "http://test-service:80"},
-					TLSTermination: &ngrokv1alpha1.EndpointTLSTermination{
-						ServerCertificateRef: ngrokv1alpha1.K8sObjectRef{Name: "tls-mode-server"},
-						MutualTLS: &ngrokv1alpha1.EndpointMutualTLS{
-							ClientCAsRef: ngrokv1alpha1.K8sObjectRef{Name: "tls-mode-ca"},
-							Mode:         ngrokv1alpha1.EndpointMutualTLSModeRequest,
+					Upstream: ngrokv1.EndpointUpstream{URL: "http://test-service:80"},
+					TLSTermination: &ngrokv1.EndpointTLSTermination{
+						ServerCertificateRef: ngrokv1.K8sObjectRef{Name: "tls-mode-server"},
+						MutualTLS: &ngrokv1.EndpointMutualTLS{
+							ClientCAsRef: ngrokv1.K8sObjectRef{Name: "tls-mode-ca"},
+							Mode:         ngrokv1.EndpointMutualTLSModeRequest,
 						},
 					},
 				},
@@ -1131,13 +1079,13 @@ var _ = Describe("AgentEndpoint Controller", func() {
 		})
 
 		It("should reject https:// urls when tlsTermination is set", func(ctx SpecContext) {
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{Name: "tls-term-bad-url", Namespace: namespace},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name: "tls-term-bad-url", Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL:      "https://tls-term-bad-url.example.com",
-					Upstream: ngrokv1alpha1.EndpointUpstream{URL: "http://test-service:80"},
-					TLSTermination: &ngrokv1alpha1.EndpointTLSTermination{
-						ServerCertificateRef: ngrokv1alpha1.K8sObjectRef{Name: "irrelevant"},
+					Upstream: ngrokv1.EndpointUpstream{URL: "http://test-service:80"},
+					TLSTermination: &ngrokv1.EndpointTLSTermination{
+						ServerCertificateRef: ngrokv1.K8sObjectRef{Name: "irrelevant"},
 					},
 				},
 			}
@@ -1154,14 +1102,12 @@ var _ = Describe("AgentEndpoint Controller", func() {
 		)
 
 		It("should reconcile TCP endpoint automatically using Eventually", func(ctx SpecContext) {
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "tcp-runtime-auto",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "tcp-runtime-auto",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL: "tcp://99.tcp.ngrok.io:99999",
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
 				},
@@ -1177,14 +1123,14 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 			By("Waiting for controller to automatically reconcile")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				// Check ready condition set by running controller
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionTrue))
-				g.Expect(cond.Reason).To(Equal(ReasonEndpointActive))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonActive))
 
 				// Verify status fields set by controller
 				g.Expect(obj.Status.AssignedURL).To(Equal("tcp://99.tcp.ngrok.io:99999"))
@@ -1192,9 +1138,9 @@ var _ = Describe("AgentEndpoint Controller", func() {
 			}, timeout, interval).Should(Succeed())
 
 			By("Verifying the controller called the mock driver")
-			Eventually(func() int {
-				return len(envMockDriver.CreateCalls)
-			}, 5*time.Second, interval).Should(Equal(1))
+			Eventually(func() []agent.CreateCall {
+				return envMockDriver.CreateCalls
+			}, 5*time.Second, interval).Should(HaveLen(1))
 
 			createCall := envMockDriver.CreateCalls[0]
 			Expect(createCall.Name).To(Equal(namespace + "/tcp-runtime-auto"))
@@ -1202,14 +1148,12 @@ var _ = Describe("AgentEndpoint Controller", func() {
 		})
 
 		It("should handle endpoint creation failure with runtime controller", func(ctx SpecContext) {
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "fail-runtime-auto",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "fail-runtime-auto",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL: "tcp://98.tcp.ngrok.io:98989",
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
 				},
@@ -1223,29 +1167,27 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 			By("Waiting for controller to automatically reconcile and set error condition")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				// Check ready condition set by running controller
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(cond.Reason).To(Equal(ReasonNgrokAPIError))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonNgrokAPIError))
 			}, timeout, interval).Should(Succeed())
 		})
 
 		It("should not infinitely requeue when the ngrok API rejects the traffic policy", func(ctx SpecContext) {
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "policy-rejected-runtime",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "policy-rejected-runtime",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL: "tcp://99.tcp.ngrok.io:99999",
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
-					TrafficPolicy: &ngrokv1alpha1.TrafficPolicyCfg{
+					TrafficPolicy: &ngrokv1.TrafficPolicyCfg{
 						Inline: []byte(`{"on_http_request":[]}`),
 					},
 				},
@@ -1266,18 +1208,18 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 			By("Waiting for the controller to surface the policy error on both conditions")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				// The Ready condition surfaces the TrafficPolicyApplied
 				// reason, since a failed policy resolution takes priority
 				// over the generic "endpoint not created" state.
-				readyCond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				readyCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(readyCond).NotTo(BeNil())
 				g.Expect(readyCond.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(readyCond.Reason).To(Equal(ReasonTrafficPolicyError))
+				g.Expect(readyCond.Reason).To(Equal(ngrokv1.EndpointReasonTrafficPolicyError))
 
-				tpCond := testutils.FindCondition(obj.Status.Conditions, ConditionTrafficPolicy)
+				tpCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.EndpointConditionTrafficPolicyApplied)
 				g.Expect(tpCond).NotTo(BeNil())
 				g.Expect(tpCond.Status).To(Equal(metav1.ConditionFalse))
 			}, timeout, interval).Should(Succeed())
@@ -1298,14 +1240,12 @@ var _ = Describe("AgentEndpoint Controller", func() {
 		})
 
 		It("should handle endpoint deletion with runtime controller", func(ctx SpecContext) {
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "delete-runtime-auto",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "delete-runtime-auto",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL: "tcp://97.tcp.ngrok.io:97979",
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
 				},
@@ -1347,29 +1287,25 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 		It("should reconcile traffic policy reference with runtime controller", func(ctx SpecContext) {
 			// Create traffic policy first
-			trafficPolicy := &ngrokv1alpha1.NgrokTrafficPolicy{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "runtime-auto-policy",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.NgrokTrafficPolicySpec{
+			trafficPolicy := &ngrokv1.TrafficPolicy{
+				Name:      "runtime-auto-policy",
+				Namespace: namespace,
+				Spec: ngrokv1.TrafficPolicySpec{
 					Policy: []byte(`{"on_http_request":[{"name":"rate-limit"}]}`),
 				},
 			}
 			Expect(k8sClient.Create(ctx, trafficPolicy)).To(Succeed())
 
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "policy-runtime-auto",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "policy-runtime-auto",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL: "tcp://96.tcp.ngrok.io:96969",
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
-					TrafficPolicy: &ngrokv1alpha1.TrafficPolicyCfg{
-						Reference: &ngrokv1alpha1.K8sObjectRef{
+					TrafficPolicy: &ngrokv1.TrafficPolicyCfg{
+						Reference: &ngrokv1.K8sObjectRef{
 							Name: "runtime-auto-policy",
 						},
 					},
@@ -1386,11 +1322,11 @@ var _ = Describe("AgentEndpoint Controller", func() {
 
 			By("Waiting for controller to reconcile and apply traffic policy")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				// Check ready condition
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionTrue))
 
@@ -1466,17 +1402,15 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 
 		It("should reconcile when client certificate secret is created after AgentEndpoint", func(ctx SpecContext) {
 			// Create AgentEndpoint first, without the certificate secret existing yet
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "cert-watch-endpoint",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "cert-watch-endpoint",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL: "tcp://cert-watch.tcp.ngrok.io:12345",
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
-					ClientCertificateRefs: []ngrokv1alpha1.K8sObjectRef{
+					ClientCertificateRefs: []ngrokv1.K8sObjectRef{
 						{Name: "watch-test-cert"},
 					},
 				},
@@ -1487,14 +1421,14 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 
 			By("Waiting for controller to reconcile and set config error condition")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				// Should have config error because certificate doesn't exist yet
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(cond.Reason).To(Equal(ReasonConfigError))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonConfigError))
 			}, timeout, interval).Should(Succeed())
 
 			// Set up mock before creating the secret so it's ready when the secret-watch
@@ -1505,11 +1439,9 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 
 			By("Creating the client certificate secret")
 			certSecret := &v1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "watch-test-cert",
-					Namespace: namespace,
-				},
-				Type: v1.SecretTypeTLS,
+				Name:      "watch-test-cert",
+				Namespace: namespace,
+				Type:      v1.SecretTypeTLS,
 				Data: map[string][]byte{
 					"tls.crt": []byte(testCert),
 					"tls.key": []byte(testKey),
@@ -1519,14 +1451,14 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 
 			By("Waiting for controller to automatically reconcile AgentEndpoint when secret is created")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				// Should now be ready because certificate exists
-				cond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				cond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(cond).NotTo(BeNil())
 				g.Expect(cond.Status).To(Equal(metav1.ConditionTrue))
-				g.Expect(cond.Reason).To(Equal(ReasonEndpointActive))
+				g.Expect(cond.Reason).To(Equal(ngrokv1.AgentEndpointReasonActive))
 
 				// Verify status was updated
 				g.Expect(obj.Status.AssignedURL).To(Equal("tcp://cert-watch.tcp.ngrok.io:12345"))
@@ -1546,15 +1478,13 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 
 	Context("Domain handling", func() {
 		It("should skip domain creation for Kubernetes-bound endpoint", func(ctx SpecContext) {
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "k8s-bound-endpoint",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "k8s-bound-endpoint",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL:      "http://aws.demo",
 					Bindings: []string{"kubernetes"},
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://hello-aws.demo:80",
 					},
 				},
@@ -1570,7 +1500,7 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 
 			By("Verifying endpoint becomes ready without domain creation")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				// Endpoint should be created
@@ -1580,18 +1510,18 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 				g.Expect(obj.Status.DomainRef).To(BeNil())
 
 				// DomainReady condition should be True (no domain reservation needed)
-				domainCond := testutils.FindCondition(obj.Status.Conditions, domainpkg.ConditionDomainReady)
+				domainCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.EndpointConditionDomainReady)
 				g.Expect(domainCond).NotTo(BeNil())
 				g.Expect(domainCond.Status).To(Equal(metav1.ConditionTrue))
 				g.Expect(domainCond.Message).To(ContainSubstring("Kubernetes binding"))
 
 				// Ready condition should be True (all conditions satisfied)
-				readyCond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				readyCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(readyCond).NotTo(BeNil())
 				g.Expect(readyCond.Status).To(Equal(metav1.ConditionTrue))
 
 				// Verify no Domain CRD was created
-				domains := &ingressv1alpha1.DomainList{}
+				domains := &ngrokv1.DomainList{}
 				g.Expect(k8sClient.List(ctx, domains, client.InNamespace(namespace))).To(Succeed())
 				g.Expect(domains.Items).To(BeEmpty())
 			}, timeout, interval).Should(Succeed())
@@ -1607,35 +1537,108 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 			}, timeout, interval).Should(BeTrue())
 		})
 
+		// A Domain whose reservation the Domain reconciler skipped in favor of a
+		// wildcard parent has an empty status.id. This asserts the AgentEndpoint
+		// controller treats that as usable: IsDomainReady must accept it, or
+		// DomainResult.RequeueError() blocks the endpoint forever.
+		It("should treat a wildcard-covered Domain as ready", func(ctx SpecContext) {
+			hostname := "a.wildcard-covered.example.com"
+			wildcard := "*.wildcard-covered.example.com"
+
+			By("Creating a Domain that a wildcard already covers")
+			domain := &ngrokv1.Domain{
+				Name:      ngrokv1.HyphenatedDomainNameFromURL(hostname),
+				Namespace: namespace,
+				Spec: ngrokv1.DomainSpec{
+					Domain: hostname,
+				},
+			}
+			Expect(k8sClient.Create(ctx, domain)).To(Succeed())
+
+			Eventually(func(g Gomega) {
+				latest := &ngrokv1.Domain{}
+				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(domain), latest)).To(Succeed())
+				domain = latest
+			}, timeout, interval).Should(Succeed())
+
+			// No reservation of its own: exactly the state the reconciler writes.
+			domain.Status.ID = ""
+			domain.Status.Domain = hostname
+			domain.Status.CoveredByWildcardDomain = &ngrokv1.DomainStatusWildcardDomain{ID: "rd_wildcard", Domain: wildcard}
+			domain.Status.Conditions = []metav1.Condition{
+				{
+					Type:               "Ready",
+					Status:             metav1.ConditionTrue,
+					Reason:             "CoveredByWildcardDomain",
+					Message:            "Domain ready for use (covered by wildcard domain " + wildcard + ")",
+					LastTransitionTime: metav1.Now(),
+					ObservedGeneration: domain.Generation,
+				},
+			}
+			Expect(k8sClient.Status().Update(ctx, domain)).To(Succeed())
+
+			envMockDriver.SetEndpointResult(namespace+"/wildcard-covered-endpoint", &agent.EndpointResult{
+				URL: "https://" + hostname,
+			})
+
+			By("Creating an AgentEndpoint for the covered hostname")
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "wildcard-covered-endpoint",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
+					URL: "https://" + hostname,
+					Upstream: ngrokv1.EndpointUpstream{
+						URL: "http://upstream.demo:80",
+					},
+				},
+			}
+			Expect(k8sClient.Create(ctx, agentEndpoint)).To(Succeed())
+
+			By("Verifying the endpoint reports the domain ready and becomes ready itself")
+			Eventually(func(g Gomega) {
+				obj := &ngrokv1.AgentEndpoint{}
+				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
+
+				domainCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.EndpointConditionDomainReady)
+				g.Expect(domainCond).NotTo(BeNil())
+				g.Expect(domainCond.Status).To(Equal(metav1.ConditionTrue))
+				// The reason propagates from the Domain, so users see why no
+				// reservation exists without inspecting the Domain CR.
+				g.Expect(domainCond.Reason).To(Equal("CoveredByWildcardDomain"))
+
+				readyCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
+				g.Expect(readyCond).NotTo(BeNil())
+				g.Expect(readyCond.Status).To(Equal(metav1.ConditionTrue))
+
+				g.Expect(obj.Status.DomainRef).NotTo(BeNil())
+			}, timeout, interval).Should(Succeed())
+		})
+
 		When("the domainRef for kubernetes-bound endpoint is stale", func() {
-			var staleDomain *ingressv1alpha1.Domain
+			var staleDomain *ngrokv1.Domain
 			BeforeEach(func(ctx SpecContext) {
 				By("Creating a domain that would be stale")
-				staleDomain = &ingressv1alpha1.Domain{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "stale-domain-ref",
-						Namespace: namespace,
-					},
-					Spec: ingressv1alpha1.DomainSpec{
+				staleDomain = &ngrokv1.Domain{
+					Name:      "stale-domain-ref",
+					Namespace: namespace,
+					Spec: ngrokv1.DomainSpec{
 						Domain: "test.default",
 					},
 				}
 				Expect(k8sClient.Create(ctx, staleDomain)).To(Succeed())
 
-				agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "k8s-binding-with-stale-ref",
-						Namespace: namespace,
-					},
-					Spec: ngrokv1alpha1.AgentEndpointSpec{
+				agentEndpoint = &ngrokv1.AgentEndpoint{
+					Name:      "k8s-binding-with-stale-ref",
+					Namespace: namespace,
+					Spec: ngrokv1.AgentEndpointSpec{
 						URL:      "http://test.default",
 						Bindings: []string{"kubernetes"},
-						Upstream: ngrokv1alpha1.EndpointUpstream{
+						Upstream: ngrokv1.EndpointUpstream{
 							URL: "http://test-service:80",
 						},
 					},
-					Status: ngrokv1alpha1.AgentEndpointStatus{
-						DomainRef: &ngrokv1alpha1.K8sObjectRefOptionalNamespace{
+					Status: ngrokv1.AgentEndpointStatus{
+						DomainRef: &ngrokv1.K8sObjectRefOptionalNamespace{
 							Name:      staleDomain.GetName(),
 							Namespace: new(staleDomain.GetNamespace()),
 						},
@@ -1651,12 +1654,12 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 
 			It("should clear the stale domainRef", func(ctx SpecContext) {
 				Eventually(func(g Gomega) {
-					obj := &ngrokv1alpha1.AgentEndpoint{}
+					obj := &ngrokv1.AgentEndpoint{}
 					g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 					g.Expect(obj.Status.DomainRef).To(BeNil())
 
-					readyCond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+					readyCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 					g.Expect(readyCond).NotTo(BeNil())
 					g.Expect(readyCond.Status).To(Equal(metav1.ConditionTrue))
 				}, timeout, interval).Should(Succeed())
@@ -1664,14 +1667,12 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 		})
 
 		It("should create endpoint even when domain is not ready", func(ctx SpecContext) {
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-endpoint",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "test-endpoint",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL: "http://example.com",
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
 				},
@@ -1685,9 +1686,9 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 			Expect(k8sClient.Create(ctx, agentEndpoint)).To(Succeed())
 
 			By("Waiting for controller to create Domain CR")
-			var domain *ingressv1alpha1.Domain
+			var domain *ngrokv1.Domain
 			Eventually(func(g Gomega) {
-				domains := &ingressv1alpha1.DomainList{}
+				domains := &ngrokv1.DomainList{}
 				g.Expect(k8sClient.List(ctx, domains, client.InNamespace(namespace))).To(Succeed())
 				g.Expect(domains.Items).To(HaveLen(1))
 				domain = &domains.Items[0]
@@ -1696,26 +1697,26 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 
 			By("Waiting for endpoint to be created but not ready (domain not ready)")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				// Endpoint should be created
 				g.Expect(obj.Status.AssignedURL).To(Equal("http://example.com"))
 
 				// DomainReady should be False (domain exists but not ready yet)
-				domainCond := testutils.FindCondition(obj.Status.Conditions, domainpkg.ConditionDomainReady)
+				domainCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.EndpointConditionDomainReady)
 				g.Expect(domainCond).NotTo(BeNil())
 				g.Expect(domainCond.Status).To(Equal(metav1.ConditionFalse))
 
 				// Ready should be False
-				readyCond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				readyCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(readyCond).NotTo(BeNil())
 				g.Expect(readyCond.Status).To(Equal(metav1.ConditionFalse))
 			}, timeout, interval).Should(Succeed())
 
 			By("Making the domain ready")
 			Eventually(func(g Gomega) {
-				latestDomain := &ingressv1alpha1.Domain{}
+				latestDomain := &ngrokv1.Domain{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKey{Name: domain.Name, Namespace: namespace}, latestDomain)).To(Succeed())
 				domain = latestDomain
 			}, timeout, interval).Should(Succeed())
@@ -1736,16 +1737,16 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 
 			By("Verifying endpoint becomes ready after domain is ready")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				// DomainReady should be True
-				domainCond := testutils.FindCondition(obj.Status.Conditions, domainpkg.ConditionDomainReady)
+				domainCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.EndpointConditionDomainReady)
 				g.Expect(domainCond).NotTo(BeNil())
 				g.Expect(domainCond.Status).To(Equal(metav1.ConditionTrue))
 
 				// Ready should be True
-				readyCond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				readyCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(readyCond).NotTo(BeNil())
 				g.Expect(readyCond.Status).To(Equal(metav1.ConditionTrue))
 			}, 45*time.Second, interval).Should(Succeed())
@@ -1762,14 +1763,12 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 		})
 
 		It("should reconcile endpoint when domain status becomes ready", func(ctx SpecContext) {
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-domain-reconcile",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "test-domain-reconcile",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL: "https://test-reconcile.example.com",
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
 				},
@@ -1783,9 +1782,9 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 			Expect(k8sClient.Create(ctx, agentEndpoint)).To(Succeed())
 
 			By("Waiting for Domain to be created")
-			var domain *ingressv1alpha1.Domain
+			var domain *ngrokv1.Domain
 			Eventually(func(g Gomega) {
-				domains := &ingressv1alpha1.DomainList{}
+				domains := &ngrokv1.DomainList{}
 				g.Expect(k8sClient.List(ctx, domains, client.InNamespace(namespace))).To(Succeed())
 				g.Expect(domains.Items).To(HaveLen(1))
 				domain = &domains.Items[0]
@@ -1794,17 +1793,17 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 
 			By("Verifying endpoint is not ready (domain not ready)")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
-				domainCond := testutils.FindCondition(obj.Status.Conditions, domainpkg.ConditionDomainReady)
+				domainCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.EndpointConditionDomainReady)
 				g.Expect(domainCond).NotTo(BeNil())
 				g.Expect(domainCond.Status).To(Equal(metav1.ConditionFalse))
 			}, timeout, interval).Should(Succeed())
 
 			By("Updating domain status to ready")
 			Eventually(func(g Gomega) {
-				latestDomain := &ingressv1alpha1.Domain{}
+				latestDomain := &ngrokv1.Domain{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(domain), latestDomain)).To(Succeed())
 				latestDomain.Status.ID = "dom_456"
 				latestDomain.Status.CNAMETarget = new("test.ngrok-cname.com")
@@ -1823,31 +1822,29 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 
 			By("Verifying endpoint becomes ready after domain status update")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
 				// DomainReady should be True
-				domainCond := testutils.FindCondition(obj.Status.Conditions, domainpkg.ConditionDomainReady)
+				domainCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.EndpointConditionDomainReady)
 				g.Expect(domainCond).NotTo(BeNil())
 				g.Expect(domainCond.Status).To(Equal(metav1.ConditionTrue))
 
 				// Ready should be True
-				readyCond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				readyCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(readyCond).NotTo(BeNil())
 				g.Expect(readyCond.Status).To(Equal(metav1.ConditionTrue))
 			}, 45*time.Second, interval).Should(Succeed())
 		})
 
 		It("should clear stale domainRef when endpoint has kubernetes binding", func(ctx SpecContext) {
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "endpoint-with-stale-ref",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "endpoint-with-stale-ref",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL:      "http://stale.example.com",
 					Bindings: []string{"kubernetes"},
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
 				},
@@ -1862,20 +1859,20 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 
 			By("Waiting for endpoint to be created and ready (no domain needed for k8s binding)")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 				g.Expect(obj.Status.DomainRef).To(BeNil())
 
-				readyCond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				readyCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(readyCond).NotTo(BeNil())
 				g.Expect(readyCond.Status).To(Equal(metav1.ConditionTrue))
 			}, timeout, interval).Should(Succeed())
 
 			By("Simulating a stale domainRef by updating status")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
-				obj.Status.DomainRef = &ngrokv1alpha1.K8sObjectRefOptionalNamespace{
+				obj.Status.DomainRef = &ngrokv1.K8sObjectRefOptionalNamespace{
 					Name:      "stale-example-com",
 					Namespace: new(namespace),
 				}
@@ -1885,7 +1882,7 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 			By("Verifying stale domainRef is cleared on next reconcile")
 			// Touch the endpoint to trigger reconcile
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 				if obj.Annotations == nil {
 					obj.Annotations = map[string]string{}
@@ -1895,7 +1892,7 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 			}, timeout, interval).Should(Succeed())
 
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 				g.Expect(obj.Status.DomainRef).To(BeNil())
 			}, timeout, interval).Should(Succeed())
@@ -1903,26 +1900,22 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 
 		It("should delete stale domain when endpoint has kubernetes binding and domainRef", func(ctx SpecContext) {
 			// Create domain first
-			staleDomain := &ingressv1alpha1.Domain{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "stale-to-delete-example-com",
-					Namespace: namespace,
-				},
-				Spec: ingressv1alpha1.DomainSpec{
+			staleDomain := &ngrokv1.Domain{
+				Name:      "stale-to-delete-example-com",
+				Namespace: namespace,
+				Spec: ngrokv1.DomainSpec{
 					Domain: "stale-to-delete.example.com",
 				},
 			}
 			Expect(k8sClient.Create(ctx, staleDomain)).To(Succeed())
 
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "endpoint-triggers-domain-delete",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "endpoint-triggers-domain-delete",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL:      "https://stale-to-delete.example.com",
 					Bindings: []string{"kubernetes"},
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
 				},
@@ -1937,19 +1930,19 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 
 			By("Waiting for endpoint to become ready initially")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 
-				readyCond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+				readyCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 				g.Expect(readyCond).NotTo(BeNil())
 				g.Expect(readyCond.Status).To(Equal(metav1.ConditionTrue))
 			}, timeout, interval).Should(Succeed())
 
 			By("Simulating stale domainRef by setting it (as if domain was created before binding was added)")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
-				obj.Status.DomainRef = &ngrokv1alpha1.K8sObjectRefOptionalNamespace{
+				obj.Status.DomainRef = &ngrokv1.K8sObjectRefOptionalNamespace{
 					Name:      staleDomain.Name,
 					Namespace: new(namespace),
 				}
@@ -1958,7 +1951,7 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 
 			By("Triggering reconcile by updating annotation")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 				if obj.Annotations == nil {
 					obj.Annotations = map[string]string{}
@@ -1969,7 +1962,7 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 
 			By("Verifying domain has deletion timestamp or is deleted")
 			Eventually(func(g Gomega) {
-				latestDomain := &ingressv1alpha1.Domain{}
+				latestDomain := &ngrokv1.Domain{}
 				err := k8sClient.Get(ctx, client.ObjectKeyFromObject(staleDomain), latestDomain)
 				if err != nil {
 					// Domain deleted if there's no finalizer
@@ -1982,36 +1975,32 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 
 			By("Verifying domainRef is cleared after reconciliation")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 				g.Expect(obj.Status.DomainRef).To(BeNil())
 			}, timeout, interval).Should(Succeed())
 		})
 
 		It("should handle multiple Kubernetes-bound endpoints with same domain", func(ctx SpecContext) {
-			endpoints := []*ngrokv1alpha1.AgentEndpoint{
+			endpoints := []*ngrokv1.AgentEndpoint{
 				{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "k8s-endpoint-1",
-						Namespace: namespace,
-					},
-					Spec: ngrokv1alpha1.AgentEndpointSpec{
+					Name:      "k8s-endpoint-1",
+					Namespace: namespace,
+					Spec: ngrokv1.AgentEndpointSpec{
 						URL:      "http://aws.demo",
 						Bindings: []string{"kubernetes"},
-						Upstream: ngrokv1alpha1.EndpointUpstream{
+						Upstream: ngrokv1.EndpointUpstream{
 							URL: "http://service-1:80",
 						},
 					},
 				},
 				{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "k8s-endpoint-2",
-						Namespace: namespace,
-					},
-					Spec: ngrokv1alpha1.AgentEndpointSpec{
+					Name:      "k8s-endpoint-2",
+					Namespace: namespace,
+					Spec: ngrokv1.AgentEndpointSpec{
 						URL:      "http://aws.demo",
 						Bindings: []string{"kubernetes"},
-						Upstream: ngrokv1alpha1.EndpointUpstream{
+						Upstream: ngrokv1.EndpointUpstream{
 							URL: "http://service-2:80",
 						},
 					},
@@ -2030,10 +2019,10 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 			By("Verifying all endpoints become ready without domain conflicts")
 			for _, ep := range endpoints {
 				Eventually(func(g Gomega) {
-					obj := &ngrokv1alpha1.AgentEndpoint{}
+					obj := &ngrokv1.AgentEndpoint{}
 					g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(ep), obj)).To(Succeed())
 
-					readyCond := testutils.FindCondition(obj.Status.Conditions, ConditionReady)
+					readyCond := testutils.FindCondition(obj.Status.Conditions, ngrokv1.AgentEndpointConditionReady)
 					g.Expect(readyCond).NotTo(BeNil())
 					g.Expect(readyCond.Status).To(Equal(metav1.ConditionTrue))
 				}, timeout, interval).Should(Succeed())
@@ -2041,7 +2030,7 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 
 			By("Verifying no Domain CRD was created")
 			Eventually(func(g Gomega) {
-				domains := &ingressv1alpha1.DomainList{}
+				domains := &ngrokv1.DomainList{}
 				g.Expect(k8sClient.List(ctx, domains, client.InNamespace(namespace))).To(Succeed())
 				g.Expect(domains.Items).To(BeEmpty())
 			}, timeout, interval).Should(Succeed())
@@ -2062,15 +2051,13 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 	Context("Bindings validation", func() {
 		It("should reject endpoint with multiple bindings", func() {
 			// This should be caught by k8s validation (MaxItems=1), so we expect the Create to fail
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "invalid-multiple-bindings",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "invalid-multiple-bindings",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL:      "http://test.demo",
 					Bindings: []string{"public", "internal"}, // Multiple bindings should be rejected
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
 				},
@@ -2085,15 +2072,13 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 		})
 
 		It("should accept endpoint with single binding", func(ctx SpecContext) {
-			agentEndpoint = &ngrokv1alpha1.AgentEndpoint{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "valid-single-binding",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.AgentEndpointSpec{
+			agentEndpoint = &ngrokv1.AgentEndpoint{
+				Name:      "valid-single-binding",
+				Namespace: namespace,
+				Spec: ngrokv1.AgentEndpointSpec{
 					URL:      "http://test.demo",
 					Bindings: []string{"internal"}, // Single binding is valid
-					Upstream: ngrokv1alpha1.EndpointUpstream{
+					Upstream: ngrokv1.EndpointUpstream{
 						URL: "http://test-service:80",
 					},
 				},
@@ -2110,7 +2095,7 @@ cCzFoVcb6XWg4MpPeZ25v+xA
 
 			By("Verifying endpoint is created successfully")
 			Eventually(func(g Gomega) {
-				obj := &ngrokv1alpha1.AgentEndpoint{}
+				obj := &ngrokv1.AgentEndpoint{}
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(agentEndpoint), obj)).To(Succeed())
 				g.Expect(obj.Spec.Bindings).To(Equal([]string{"internal"}))
 			}, timeout, interval).Should(Succeed())

@@ -23,15 +23,6 @@ import (
 const (
 	// Within the gateway, any keys in the tls.options field with this prefix get added to the terminate-tls action
 	TLSOptionKeyPrefix = "ngrok.com/terminate-tls."
-
-	// LEGACY-PREFIX-MIGRATION: BEGIN
-	// LegacyTLSOptionKeyPrefix is the deprecated form of TLSOptionKeyPrefix,
-	// still read during the migration window. Read-side cleanup deletes this
-	// const, the legacy branch in the options loop, and the legacy entries in
-	// TLSOptionKeyReservedKeys.
-	LegacyTLSOptionKeyPrefix = "k8s.ngrok.com/terminate-tls."
-
-	// LEGACY-PREFIX-MIGRATION: END
 )
 
 var (
@@ -40,11 +31,6 @@ var (
 		TLSOptionKeyPrefix + "server_private_key",
 		TLSOptionKeyPrefix + "server_certificate",
 		TLSOptionKeyPrefix + "mutual_tls_certificate_authorities",
-		// LEGACY-PREFIX-MIGRATION: BEGIN
-		LegacyTLSOptionKeyPrefix + "server_private_key",
-		LegacyTLSOptionKeyPrefix + "server_certificate",
-		LegacyTLSOptionKeyPrefix + "mutual_tls_certificate_authorities",
-		// LEGACY-PREFIX-MIGRATION: END
 	}
 )
 
@@ -151,9 +137,6 @@ func (t *translator) findMatchingVHostsForXRoute(
 			gatewayAddressHostnames = appendStringUnique(gatewayAddressHostnames, gatewayAddress.Value)
 		}
 
-		// We currently require this annotation to be present for an Ingress to be translated into CloudEndpoints/AgentEndpoints, otherwise the default behaviour is to
-		// translate it into HTTPSEdges (legacy). A future version will remove support for HTTPSEdges and translation into CloudEndpoints/AgentEndpoints will become the new
-		// default behaviour.
 		mappingStrategy, err := MappingStrategyAnnotationToIR(gateway)
 		if err != nil {
 			t.log.Error(err, fmt.Sprintf("failed to check %q annotation. defaulting to using endpoints", annotations.MappingStrategyAnnotation))
@@ -836,15 +819,15 @@ func (t *translator) gatewayAPIFilterToTrafficPolicy(filter gatewayv1.HTTPRouteF
 		if extensionRef == nil {
 			return nil, fmt.Errorf("%w: filter type specified as ExtensionRef but the section config was nil", sharedErr)
 		}
-		if !strings.EqualFold(string(extensionRef.Kind), "NgrokTrafficPolicy") {
-			return nil, fmt.Errorf("%w: extension ref filter has unknown kind %q. only NgrokTrafficPolicy is currently supported", sharedErr, string(extensionRef.Kind))
+		if !strings.EqualFold(string(extensionRef.Kind), "TrafficPolicy") {
+			return nil, fmt.Errorf("%w: extension ref filter has unknown kind %q. only kind \"TrafficPolicy\" in group \"ngrok.com\" is supported", sharedErr, string(extensionRef.Kind))
 		}
 
-		if group := string(extensionRef.Group); group != "" && !strings.EqualFold(group, "ngrok.k8s.ngrok.com") {
-			return nil, fmt.Errorf("%w: extension ref filter has unknown group %q. only \"ngrok.k8s.ngrok.com\" is currently supported", sharedErr, group)
+		if group := string(extensionRef.Group); group != "" && !strings.EqualFold(group, "ngrok.com") {
+			return nil, fmt.Errorf("%w: extension ref filter has unknown group %q. only kind \"TrafficPolicy\" in group \"ngrok.com\" is supported", sharedErr, group)
 		}
 
-		routePolicyCfg, err := store.GetNgrokTrafficPolicyV1(string(extensionRef.Name), namespace)
+		routePolicyCfg, err := store.GetTrafficPolicyV1(string(extensionRef.Name), namespace)
 		if err != nil {
 			return nil, fmt.Errorf("unable to resolve traffic policy backend for ingress rule: %w", err)
 		}
@@ -1129,8 +1112,7 @@ func (t *translator) httpRouteBackendToIR(httpRoute *gatewayv1.HTTPRoute, backen
 	}
 
 	if backendRef.Weight != nil {
-		weight := int(*backendRef.Weight)
-		destination.Weight = &weight
+		destination.Weight = new(int(*backendRef.Weight))
 	}
 
 	for _, filter := range backendRef.Filters {
@@ -1249,8 +1231,7 @@ func (t *translator) tcpBackendToIR(routeName string, routeNamespace string, rou
 	}
 
 	if backendRef.Weight != nil {
-		weight := int(*backendRef.Weight)
-		destination.Weight = &weight
+		destination.Weight = new(int(*backendRef.Weight))
 	}
 
 	if backendRef.Kind != nil && !strings.EqualFold(string(*backendRef.Kind), "Service") {
@@ -1408,7 +1389,6 @@ func (t *translator) gatewayTLSTermConfigToIR(listenerTLS *gatewayv1.ListenerTLS
 				fmt.Sprintf("%s.%s", string(certRef.Name), refNamespace),
 			)
 		}
-		privateKey := string(privateKeyData)
 
 		// Pull out the certificate (tls.crt)
 		certData, ok := secret.Data[corev1.TLSCertKey]
@@ -1417,10 +1397,8 @@ func (t *translator) gatewayTLSTermConfigToIR(listenerTLS *gatewayv1.ListenerTLS
 				fmt.Sprintf("%s.%s", string(certRef.Name), refNamespace),
 			)
 		}
-		cert := string(certData)
-
-		tlsTermCfg.ServerCertificate = &cert
-		tlsTermCfg.ServerPrivateKey = &privateKey
+		tlsTermCfg.ServerCertificate = new(string(certData))
+		tlsTermCfg.ServerPrivateKey = new(string(privateKeyData))
 	}
 
 	// Next, check if there is mTLS config at the gateway level (moved from per-listener in gateway-api v1.5+)
@@ -1466,27 +1444,9 @@ func (t *translator) gatewayTLSTermConfigToIR(listenerTLS *gatewayv1.ListenerTLS
 		}
 	}
 
-	// Canonical-prefixed options always win over legacy-prefixed ones with
-	// the same suffix; collect canonical suffixes first so precedence does
-	// not depend on map iteration order.
-	canonicalSuffixes := map[string]bool{}
-	for key := range listenerTLS.Options {
-		if after, ok := strings.CutPrefix(string(key), TLSOptionKeyPrefix); ok {
-			canonicalSuffixes[after] = true
-		}
-	}
 	for key, val := range listenerTLS.Options {
-		var keySuffix string
-		switch {
-		case strings.HasPrefix(string(key), TLSOptionKeyPrefix):
-			keySuffix = strings.TrimPrefix(string(key), TLSOptionKeyPrefix)
-		// LEGACY-PREFIX-MIGRATION (read-side cleanup): drop this case
-		case strings.HasPrefix(string(key), LegacyTLSOptionKeyPrefix):
-			keySuffix = strings.TrimPrefix(string(key), LegacyTLSOptionKeyPrefix)
-			if canonicalSuffixes[keySuffix] {
-				continue
-			}
-		default:
+		keySuffix, ok := strings.CutPrefix(string(key), TLSOptionKeyPrefix)
+		if !ok {
 			continue
 		}
 		for _, reservedKey := range TLSOptionKeyReservedKeys {

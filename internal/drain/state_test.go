@@ -34,7 +34,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 )
 
 func TestNeverDraining(t *testing.T) {
@@ -49,14 +49,12 @@ func TestAlwaysDraining(t *testing.T) {
 
 func TestStateChecker_NoDraining(t *testing.T) {
 	scheme := runtime.NewScheme()
-	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
+	require.NoError(t, ngrokv1.AddToScheme(scheme))
 
-	ko := &ngrokv1alpha1.KubernetesOperator{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "my-release",
-			Namespace: "ngrok-operator",
-		},
-		Spec: ngrokv1alpha1.KubernetesOperatorSpec{},
+	ko := &ngrokv1.KubernetesOperator{
+		Name:      "my-release",
+		Namespace: "ngrok-operator",
+		Spec:      ngrokv1.KubernetesOperatorSpec{},
 	}
 
 	client := fake.NewClientBuilder().
@@ -71,19 +69,17 @@ func TestStateChecker_NoDraining(t *testing.T) {
 
 func TestStateChecker_DrainingConditionTrue(t *testing.T) {
 	scheme := runtime.NewScheme()
-	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
+	require.NoError(t, ngrokv1.AddToScheme(scheme))
 
-	ko := &ngrokv1alpha1.KubernetesOperator{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "my-release",
-			Namespace: "ngrok-operator",
-		},
-		Spec: ngrokv1alpha1.KubernetesOperatorSpec{},
-		Status: ngrokv1alpha1.KubernetesOperatorStatus{
+	ko := &ngrokv1.KubernetesOperator{
+		Name:      "my-release",
+		Namespace: "ngrok-operator",
+		Spec:      ngrokv1.KubernetesOperatorSpec{},
+		Status: ngrokv1.KubernetesOperatorStatus{
 			Conditions: []metav1.Condition{{
-				Type:               ngrokv1alpha1.KubernetesOperatorConditionDraining,
+				Type:               ngrokv1.KubernetesOperatorConditionDraining,
 				Status:             metav1.ConditionTrue,
-				Reason:             ngrokv1alpha1.KubernetesOperatorReasonDrainInProgress,
+				Reason:             ngrokv1.KubernetesOperatorReasonDrainInProgress,
 				LastTransitionTime: metav1.Now(),
 			}},
 		},
@@ -103,17 +99,15 @@ func TestStateChecker_DeletionTimestampWithoutStatus(t *testing.T) {
 	// DeletionTimestamp alone does NOT make IsDraining return true.
 	// The controller must set the Draining condition first.
 	scheme := runtime.NewScheme()
-	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
+	require.NoError(t, ngrokv1.AddToScheme(scheme))
 
 	now := metav1.NewTime(time.Now())
-	ko := &ngrokv1alpha1.KubernetesOperator{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:              "my-release",
-			Namespace:         "ngrok-operator",
-			DeletionTimestamp: &now,
-			Finalizers:        []string{"test-finalizer"},
-		},
-		Spec: ngrokv1alpha1.KubernetesOperatorSpec{},
+	ko := &ngrokv1.KubernetesOperator{
+		Name:              "my-release",
+		Namespace:         "ngrok-operator",
+		DeletionTimestamp: &now,
+		Finalizers:        []string{"test-finalizer"},
+		Spec:              ngrokv1.KubernetesOperatorSpec{},
 		// Status.Conditions has no Draining condition
 	}
 
@@ -129,7 +123,7 @@ func TestStateChecker_DeletionTimestampWithoutStatus(t *testing.T) {
 
 func TestStateChecker_SetDraining(t *testing.T) {
 	scheme := runtime.NewScheme()
-	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
+	require.NoError(t, ngrokv1.AddToScheme(scheme))
 
 	client := fake.NewClientBuilder().
 		WithScheme(scheme).
@@ -146,19 +140,17 @@ func TestStateChecker_SetDraining(t *testing.T) {
 
 func TestStateChecker_CachesDrainingState(t *testing.T) {
 	scheme := runtime.NewScheme()
-	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
+	require.NoError(t, ngrokv1.AddToScheme(scheme))
 
-	ko := &ngrokv1alpha1.KubernetesOperator{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "my-release",
-			Namespace: "ngrok-operator",
-		},
-		Spec: ngrokv1alpha1.KubernetesOperatorSpec{},
-		Status: ngrokv1alpha1.KubernetesOperatorStatus{
+	ko := &ngrokv1.KubernetesOperator{
+		Name:      "my-release",
+		Namespace: "ngrok-operator",
+		Spec:      ngrokv1.KubernetesOperatorSpec{},
+		Status: ngrokv1.KubernetesOperatorStatus{
 			Conditions: []metav1.Condition{{
-				Type:               ngrokv1alpha1.KubernetesOperatorConditionDraining,
+				Type:               ngrokv1.KubernetesOperatorConditionDraining,
 				Status:             metav1.ConditionTrue,
-				Reason:             ngrokv1alpha1.KubernetesOperatorReasonDrainInProgress,
+				Reason:             ngrokv1.KubernetesOperatorReasonDrainInProgress,
 				LastTransitionTime: metav1.Now(),
 			}},
 		},

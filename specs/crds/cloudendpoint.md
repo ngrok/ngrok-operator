@@ -2,6 +2,8 @@
 
 ## Resource Identity
 
+The deprecated `ngrok.k8s.ngrok.com/v1alpha1` `CloudEndpoint` CRD stays installed until 1.1 but is no longer reconciled. See [Deprecated kind](#deprecated-kind).
+
 | Property    | Value                    |
 |-------------|--------------------------|
 | Group       | `ngrok.com`              |
@@ -50,6 +52,10 @@
 | Ready          | `.status.conditions[?(@.type=='Ready')].status`               | 0        |
 | Reason         | `.status.conditions[?(@.type=='Ready')].reason`               | 1        |
 | Message        | `.status.conditions[?(@.type=='Ready')].message`              | 1        |
+
+## Deprecated kind
+
+`ngrok.k8s.ngrok.com/v1alpha1` `CloudEndpoint` stays installed until 1.1, with the same plural `cloudendpoints` and short name `clep`. Applying it prints a deprecation warning. Nothing reconciles it, and the legacy finalizer sweeper strips its ngrok finalizers. See [crd-group-migration.md](../crd-group-migration.md).
 
 ## Annotations
 

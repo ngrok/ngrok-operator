@@ -3,7 +3,7 @@ package nmockapi_test
 import (
 	context "context"
 
-	"github.com/ngrok/ngrok-api-go/v7"
+	"github.com/ngrok/ngrok-api-go/v9"
 	"github.com/ngrok/ngrok-operator/internal/mocks/nmockapi"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -143,6 +143,22 @@ var _ = Describe("EndpointsClient", func() {
 
 			It("should return a validation error", func() {
 				Expect(err).To(HaveOccurred())
+			})
+		})
+
+		When("an endpoint with the same URL exists and both enable pooling", func() {
+			BeforeEach(func(ctx SpecContext) {
+				endpointCreate = &ngrok.EndpointCreate{
+					URL:            "http://pooled.example.com",
+					PoolingEnabled: new(true),
+				}
+				_, err := endpointsClient.Create(ctx, endpointCreate)
+				Expect(err).NotTo(HaveOccurred())
+			})
+
+			It("should create a second endpoint on the URL", func() {
+				Expect(err).NotTo(HaveOccurred())
+				Expect(createdEndpoint.URL).To(Equal("http://pooled.example.com"))
 			})
 		})
 	})

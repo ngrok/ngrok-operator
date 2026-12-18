@@ -20,7 +20,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"net/url"
 	"os"
@@ -38,6 +37,10 @@ import (
 	"k8s.io/client-go/rest"
 
 	"github.com/spf13/cobra"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
@@ -46,34 +49,33 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
-	"sigs.k8s.io/controller-runtime/pkg/log/zap"
+	ctrllog "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 	"sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 	gatewayv1beta1 "sigs.k8s.io/gateway-api/apis/v1beta1"
 
-	"github.com/ngrok/ngrok-api-go/v7"
-	"github.com/ngrok/ngrok-api-go/v7/api_keys"
+	"github.com/ngrok/ngrok-api-go/v9"
 
-	bindingsv1alpha1 "github.com/ngrok/ngrok-operator/api/bindings/v1alpha1"
-	common "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
 	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/controller"
-	bindingscontroller "github.com/ngrok/ngrok-operator/internal/controller/bindings"
 	computecontroller "github.com/ngrok/ngrok-operator/internal/controller/compute"
 	gatewaycontroller "github.com/ngrok/ngrok-operator/internal/controller/gateway"
 	ingresscontroller "github.com/ngrok/ngrok-operator/internal/controller/ingress"
 	"github.com/ngrok/ngrok-operator/internal/controller/labels"
 	ngrokcontroller "github.com/ngrok/ngrok-operator/internal/controller/ngrok"
+	privateendpointscontroller "github.com/ngrok/ngrok-operator/internal/controller/privateendpoints"
 	servicecontroller "github.com/ngrok/ngrok-operator/internal/controller/service"
 	"github.com/ngrok/ngrok-operator/internal/drain"
+	"github.com/ngrok/ngrok-operator/internal/flags"
+	"github.com/ngrok/ngrok-operator/internal/legacy"
 	"github.com/ngrok/ngrok-operator/internal/ngrokapi"
-	"github.com/ngrok/ngrok-operator/internal/util"
+	pe "github.com/ngrok/ngrok-operator/internal/privateendpoints"
 	"github.com/ngrok/ngrok-operator/internal/version"
 	"github.com/ngrok/ngrok-operator/pkg/managerdriver"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	gatewayv1alpha2 "sigs.k8s.io/gateway-api/apis/v1alpha2"
 	// +kubebuilder:scaffold:imports
 )
@@ -87,30 +89,28 @@ func init() {
 	utilruntime.Must(gatewayv1alpha2.Install(scheme))
 	utilruntime.Must(ingressv1alpha1.AddToScheme(scheme))
 	utilruntime.Must(ngrokv1alpha1.AddToScheme(scheme))
-	utilruntime.Must(bindingsv1alpha1.AddToScheme(scheme))
+	utilruntime.Must(ngrokv1.AddToScheme(scheme))
 	// +kubebuilder:scaffold:scheme
 }
 
 type apiManagerOpts struct {
+	flags.ManagerOptions
+
 	// flags
-	releaseName             string
-	metricsAddr             string
 	electionID              string
-	probeAddr               string
 	serverAddr              string
 	apiURL                  string
+	ingressControllerName   string
+	ingressWatchNamespace   string
+	ngrokMetadata           map[string]string
+	description             string
+	log                     *flags.LogOptions
+	clusterDomain           string
 	computeBaseURL          string
 	computeRemoteAccess     bool
 	computeGatewayName      string
 	computeReplicaNamespace string
-	ingressControllerName   string
-	ingressWatchNamespace   string
-	ngrokMetadata           string
 	computeMetadata         string
-	description             string
-	managerName             string
-	zapOpts                 *zap.Options
-	clusterDomain           string
 
 	// when true, ngrok-op will allow required fields to be optional
 	// then it will go Ready and log errors about registration state due to missing required fields
@@ -124,24 +124,16 @@ type apiManagerOpts struct {
 	// feature flags
 	enableFeatureIngress          bool
 	enableFeatureGateway          bool
-	enableFeatureBindings         bool
+	enableFeaturePrivateEndpoints bool
 	disableGatewayReferenceGrants bool
 
-	bindings struct {
-		endpointSelectors  []string
-		serviceAnnotations string
-		serviceLabels      string
-		ingressEndpoint    string
-	}
-
 	// env vars
-	namespace   string
-	ngrokAPIKey string
+	namespace string
 
 	region string
 
 	defaultDomainReclaimPolicy string
-	drainPolicy                ngrokv1alpha1.DrainPolicy
+	drainPolicy                ngrokv1.DrainPolicy
 }
 
 func apiCmd() *cobra.Command {
@@ -153,56 +145,54 @@ func apiCmd() *cobra.Command {
 		},
 	}
 
-	c.Flags().StringVar(&opts.releaseName, "release-name", "ngrok-operator", "Helm Release name for the deployed operator")
-	c.Flags().StringVar(&opts.metricsAddr, "metrics-bind-address", ":8080", "The address the metric endpoint binds to")
-	c.Flags().StringVar(&opts.probeAddr, "health-probe-bind-address", ":8081", "The address the probe endpoint binds to.")
-	c.Flags().StringVar(&opts.electionID, "election-id", "ngrok-operator-leader", "The name of the configmap that is used for holding the leader lock")
-	c.Flags().StringVar(&opts.ngrokMetadata, "ngrokMetadata", "", "A comma separated list of key=value pairs such as 'key1=value1,key2=value2' to be added to ngrok api resources as labels")
-	c.Flags().StringVar(&opts.computeMetadata, "compute-metadata", "", "JSON compute metadata block to include in the KubernetesOperator API resource metadata")
-	c.Flags().StringVar(&opts.description, "description", "Created by the ngrok-operator", "Description for this installation")
-	c.Flags().StringVar(&opts.region, "region", "", "The region to use for ngrok tunnels")
-	c.Flags().StringVar(&opts.serverAddr, "server-addr", "", "The address of the ngrok server to use for tunnels")
-	c.Flags().StringVar(&opts.apiURL, "api-url", "", "The base URL to use for the ngrok api")
-	c.Flags().StringVar(&opts.ingressControllerName, "ingress-controller-name", "ngrok.com/ingress-controller", "The name of the controller to use for matching ingresses classes")
-	c.Flags().StringVar(&opts.computeBaseURL, "compute-base-url", "", "The base URL of the compute service")
-	c.Flags().BoolVar(&opts.computeRemoteAccess, "compute-remote-access", false, "Provision remote Kubernetes API access for Compute")
-	c.Flags().StringVar(&opts.computeGatewayName, "compute-gateway-name", "ngrok-operator-gateway", "Deployment serving the Compute Kubernetes API endpoint")
-	c.Flags().StringVar(&opts.computeReplicaNamespace, "compute-replica-namespace", "ngrok-compute", "Namespace where Compute manages replicas")
-	c.Flags().StringVar(&opts.ingressWatchNamespace, "ingress-watch-namespace", "", "Namespace to watch for Kubernetes Ingress resources. Defaults to all namespaces.")
-	// TODO(operator-rename): Same as above, but for the manager name.
-	c.Flags().StringVar(&opts.managerName, "manager-name", "ngrok-ingress-controller-manager", "Manager name to identify unique ngrok ingress controller instances")
-	c.Flags().StringVar(&opts.clusterDomain, "cluster-domain", common.DefaultClusterDomain, "Cluster domain used in the cluster")
-	c.Flags().BoolVar(&opts.oneClickDemoMode, "one-click-demo-mode", false, "Run the operator in one-click-demo mode (Ready, but not running)")
+	fs := c.Flags()
+	flags.Manager(fs, &opts.ManagerOptions, "ngrok-ingress-controller-manager")
+	fs.StringVar(&opts.electionID, "election-id", "", "The name of the Lease that holds the leader lock. Leader election is off when empty; the chart sets it")
+	flags.Metadata(fs, &opts.ngrokMetadata)
+	flags.Description(fs, &opts.description)
+	flags.Region(fs, &opts.region)
+	flags.ServerAddr(fs, &opts.serverAddr)
+	flags.APIURL(fs, &opts.apiURL)
+	flags.ClusterDomain(fs, &opts.clusterDomain)
+	flags.IngressControllerName(fs, &opts.ingressControllerName)
+	flags.IngressWatchNamespace(fs, &opts.ingressWatchNamespace)
+	fs.StringVar(&opts.computeMetadata, "compute-metadata", "", "JSON compute metadata block to include in the KubernetesOperator API resource metadata")
+	fs.StringVar(&opts.computeBaseURL, "compute-base-url", "", "The base URL of the compute service")
+	fs.BoolVar(&opts.computeRemoteAccess, "compute-remote-access", false, "Provision remote Kubernetes API access for Compute")
+	fs.StringVar(&opts.computeGatewayName, "compute-gateway-name", "ngrok-operator-gateway", "Deployment serving the Compute Kubernetes API endpoint")
+	fs.StringVar(&opts.computeReplicaNamespace, "compute-replica-namespace", "ngrok-compute", "Namespace where Compute manages replicas")
 
 	// feature flags
-	c.Flags().BoolVar(&opts.enableFeatureIngress, "enable-feature-ingress", true, "Enables the Ingress controller")
-	c.Flags().BoolVar(&opts.enableFeatureGateway, "enable-feature-gateway", true, "When true, enables support for Gateway API if the CRDs are detected. When false, Gateway API support will not be enabled")
-	c.Flags().BoolVar(&opts.disableGatewayReferenceGrants, "disable-reference-grants", false, "Opts-out of requiring ReferenceGrants for cross namespace references in Gateway API config")
-	c.Flags().BoolVar(&opts.enableFeatureBindings, "enable-feature-bindings", false, "Enables the Endpoint Bindings controller")
-	c.Flags().StringSliceVar(&opts.bindings.endpointSelectors, "bindings-endpoint-selectors", []string{"true"}, "Endpoint Selectors for Endpoint Bindings")
-	c.Flags().StringVar(&opts.bindings.serviceAnnotations, "bindings-service-annotations", "", "Service Annotations to propagate to the target service")
-	c.Flags().StringVar(&opts.bindings.serviceLabels, "bindings-service-labels", "", "Service Labels to propagate to the target service")
-	c.Flags().StringVar(&opts.bindings.ingressEndpoint, "bindings-ingress-endpoint", "", "The endpoint the bindings forwarder connects to")
-	c.Flags().StringVar(&opts.defaultDomainReclaimPolicy, "default-domain-reclaim-policy", string(ingressv1alpha1.DomainReclaimPolicyDelete), "The default domain reclaim policy to apply to created domains")
-	c.Flags().StringVar((*string)(&opts.drainPolicy), "drain-policy", string(ngrokv1alpha1.DrainPolicyRetain), "Policy for draining resources during uninstall: Delete or Retain")
+	flags.OneClickDemoMode(fs, &opts.oneClickDemoMode)
+	flags.IngressEnabled(fs, &opts.enableFeatureIngress)
+	flags.GatewayEnabled(fs, &opts.enableFeatureGateway)
+	flags.GatewayDisableReferenceGrants(fs, &opts.disableGatewayReferenceGrants)
+	flags.PrivateEndpointsEnabled(fs, &opts.enableFeaturePrivateEndpoints)
+	flags.DefaultDomainReclaimPolicy(fs, &opts.defaultDomainReclaimPolicy)
+	flags.DrainPolicy(fs, (*string)(&opts.drainPolicy))
 
-	opts.zapOpts = &zap.Options{}
-	goFlagSet := flag.NewFlagSet("manager", flag.ContinueOnError)
-	opts.zapOpts.BindFlags(goFlagSet)
-	c.Flags().AddGoFlagSet(goFlagSet)
+	opts.log = flags.Log(fs)
 
 	return c
 }
 
 // startOperator starts the ngrok-op
 func startOperator(ctx context.Context, opts apiManagerOpts) error {
-	ctrl.SetLogger(zap.New(zap.UseFlagOptions(opts.zapOpts)))
+	logger, err := opts.log.Logger()
+	if err != nil {
+		return err
+	}
+	ctrl.SetLogger(logger)
+	warnUnknownEnv()
 
 	buildInfo := version.Get()
 	setupLog.Info("starting api-manager", "version", buildInfo.Version, "commit", buildInfo.GitCommit)
 
 	// create default kubernetes config and clientset
 	k8sConfig := ctrl.GetConfigOrDie()
+	// Log each API warning once. Every write to a deprecated kind, such as the
+	// legacy finalizer sweeper's patches, returns the same deprecation warning.
+	k8sConfig.WarningHandlerWithContext = ctrllog.NewKubeAPIWarningLogger(ctrllog.KubeAPIWarningLoggerOptions{Deduplicate: true})
 	k8sClient, err := client.New(k8sConfig, client.Options{Scheme: scheme})
 	if err != nil {
 		return fmt.Errorf("unable to create k8s client: %w", err)
@@ -314,8 +304,8 @@ func runOneClickDemoMode(ctx context.Context, mgr ctrl.Manager) error {
 			case <-ticker.C:
 				setupLog.Error(errors.New("Running in one-click-demo mode"), "Ready even if required fields are missing!")
 				setupLog.Info("The ngrok-operator is running in one-click-demo mode which means the operator is not actually reconciling resources.")
-				setupLog.Info("Please provide ngrok API key and ngrok Authtoken in your Helm values to run the operator for real.")
-				setupLog.Info("Please set `oneClickDemoMode: false` in your Helm values to run the operator for real.")
+				setupLog.Info("Please provide an ngrok access token in your Helm values to run the operator for real.")
+				setupLog.Info("Please set `ngrok.features.oneClickDemoMode.enabled: false` in your Helm values to run the operator for real.")
 			}
 		}
 	}()
@@ -359,7 +349,7 @@ func runNormalMode(ctx context.Context, opts apiManagerOpts, k8sClient client.Cl
 		Recorder:       mgr.GetEventRecorder("drain-orchestrator"),
 		Log:            ctrl.Log.WithName("drain"),
 		K8sOpNamespace: opts.namespace,
-		K8sOpName:      opts.releaseName,
+		K8sOpName:      opts.ReleaseName,
 	})
 	// drainState is the read-only interface passed to all other controllers
 	drainState := drainOrchestrator.State()
@@ -404,13 +394,11 @@ func runNormalMode(ctx context.Context, opts apiManagerOpts, k8sClient client.Cl
 		setupLog.Info("Gateway feature set disabled")
 	}
 
-	if opts.enableFeatureBindings {
-		setupLog.Info("Endpoint Bindings feature set enabled")
-		if err := enableBindingsFeatureSet(ctx, opts, mgr, k8sResourceDriver, ngrokClientset, drainState); err != nil {
-			return fmt.Errorf("unable to enable Bindings feature set: %w", err)
+	if opts.enableFeaturePrivateEndpoints {
+		setupLog.Info("Private Endpoints feature set enabled")
+		if err := enablePrivateEndpointsFeatureSet(opts, mgr, ngrokClientset); err != nil {
+			return fmt.Errorf("unable to enable Private Endpoints feature set: %w", err)
 		}
-	} else {
-		setupLog.Info("Endpoint Bindings feature set disabled")
 	}
 
 	// new kubebuilder controllers will be generated here
@@ -458,22 +446,27 @@ func runNormalMode(ctx context.Context, opts apiManagerOpts, k8sClient client.Cl
 		Scheme:                    mgr.GetScheme(),
 		Recorder:                  mgr.GetEventRecorder("kubernetes-operator-controller"),
 		K8sOpNamespace:            opts.namespace,
-		K8sOpName:                 opts.releaseName,
+		K8sOpName:                 opts.ReleaseName,
 		NgrokClientset:            ngrokClientset,
 		DrainOrchestrator:         drainOrchestrator,
 		DecommissionComputeRunner: decommissionComputeRunner,
+		ComputeMetadata:           json.RawMessage(opts.computeMetadata),
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "KubernetesOperator")
 		os.Exit(1)
 	}
 
+	// Compute uses the release namespace even when the manager cache only watches another namespace.
 	if opts.computeRemoteAccess {
 		if err := mgr.Add(&computecontroller.RemoteAccess{
-			Client: mgr.GetClient(), Log: ctrl.Log.WithName("controllers").WithName("ComputeRemoteAccess"),
-			Namespace: opts.namespace, K8sOpName: opts.releaseName,
-			RunnerAPI:   computeRunnerClient,
-			GatewayName: opts.computeGatewayName, ReplicaNamespace: opts.computeReplicaNamespace,
-			Interval: 10 * time.Second,
+			Client:           k8sClient,
+			Log:              ctrl.Log.WithName("controllers").WithName("ComputeRemoteAccess"),
+			Namespace:        opts.namespace,
+			K8sOpName:        opts.ReleaseName,
+			RunnerAPI:        computeRunnerClient,
+			GatewayName:      opts.computeGatewayName,
+			ReplicaNamespace: opts.computeReplicaNamespace,
+			Interval:         10 * time.Second,
 		}); err != nil {
 			return fmt.Errorf("unable to add Compute remote access: %w", err)
 		}
@@ -488,10 +481,10 @@ func runNormalMode(ctx context.Context, opts apiManagerOpts, k8sClient client.Cl
 	// a replica id). Remote access likewise overrides the poller.
 	if computeMode.pollerEnabled {
 		if err := mgr.Add(&computecontroller.AppReplicaPoller{
-			Client:          mgr.GetClient(),
+			Client:          k8sClient,
 			Log:             ctrl.Log.WithName("controllers").WithName("AppReplicaPoller"),
 			Namespace:       opts.namespace,
-			K8sOpName:       opts.releaseName,
+			K8sOpName:       opts.ReleaseName,
 			K8sOpNamespace:  opts.namespace,
 			RunnerAPI:       computeRunnerClient,
 			ComputeMeta:     computeMeta,
@@ -501,6 +494,17 @@ func runNormalMode(ctx context.Context, opts apiManagerOpts, k8sClient client.Cl
 		}
 	} else {
 		setupLog.Info("app-replica poller disabled (not a poll-mode compute runner)")
+	}
+
+	// Always register the legacy finalizer sweeper. It strips ngrok finalizers
+	// from v1alpha1 objects so 1.1 can delete the legacy CRDs, and skips any
+	// legacy CRD that isn't installed. It runs during drain too: removing
+	// finalizers only helps a drain finish.
+	if err := (&legacy.FinalizerSweeper{
+		Client: mgr.GetClient(),
+		Log:    ctrl.Log.WithName("controllers").WithName("LegacyFinalizerSweeper"),
+	}).SetupWithManager(mgr); err != nil {
+		return fmt.Errorf("unable to create legacy finalizer sweeper: %w", err)
 	}
 
 	// register healthchecks
@@ -521,34 +525,26 @@ func runNormalMode(ctx context.Context, opts apiManagerOpts, k8sClient client.Cl
 
 // loadManager loads the controller-runtime manager with the provided options
 func loadManager(k8sConfig *rest.Config, opts apiManagerOpts) (manager.Manager, error) {
+	discoveryClient, err := discovery.NewDiscoveryClientForConfig(k8sConfig)
+	if err != nil {
+		return nil, fmt.Errorf("unable to create discovery client: %w", err)
+	}
+	legacyKinds, err := installedKinds(discoveryClient, legacyCachePins)
+	if err != nil {
+		return nil, err
+	}
+
 	options := ctrl.Options{
 		Scheme: scheme,
 		Metrics: server.Options{
-			BindAddress: opts.metricsAddr,
+			BindAddress: opts.MetricsAddr,
 		},
 		WebhookServer:          webhook.NewServer(webhook.Options{Port: 9443}),
-		HealthProbeBindAddress: opts.probeAddr,
+		HealthProbeBindAddress: opts.ProbeAddr,
 		LeaderElection:         opts.electionID != "",
 		LeaderElectionID:       opts.electionID,
-	}
 
-	// The KubernetesOperator CR is a singleton owned by the operator and always
-	// lives in the release namespace, regardless of `watchNamespace`. Pin its
-	// cache scope to the release namespace so the controller can always list/watch
-	// it, and so RBAC for it can stay narrowly scoped to the release namespace.
-	options.Cache = cache.Options{
-		ByObject: map[client.Object]cache.ByObject{
-			&ngrokv1alpha1.KubernetesOperator{}: {
-				Namespaces: map[string]cache.Config{
-					opts.namespace: {},
-				},
-			},
-		},
-	}
-	if opts.ingressWatchNamespace != "" {
-		options.Cache.DefaultNamespaces = map[string]cache.Config{
-			opts.ingressWatchNamespace: {},
-		}
+		Cache: managerCacheOptions(opts, legacyKinds),
 	}
 
 	mgr, err := ctrl.NewManager(k8sConfig, options)
@@ -559,19 +555,95 @@ func loadManager(k8sConfig *rest.Config, opts apiManagerOpts) (manager.Manager, 
 	return mgr, nil
 }
 
-// loadNgrokClientset loads the ngrok API clientset and base client config from the environment and managerOpts
+// legacyCachePins are the legacy kinds the finalizer sweeper (internal/legacy)
+// watches whose objects live only in the release namespace. Each is pinned
+// there, or the sweeper would miss it under a watch namespace and otherwise
+// list it cluster-wide, which the release-namespace Role does not allow.
+// LEGACY: drop with the legacy CRDs in 1.1.
+var legacyCachePins = []schema.GroupVersionKind{
+	{Group: "ngrok.k8s.ngrok.com", Version: "v1alpha1", Kind: "KubernetesOperator"},
+	legacy.BoundEndpointGVK,
+}
+
+// installedKinds returns the kinds in gvks whose CRD the API server serves.
+// The cache resolves every ByObject entry when the manager is built, so pinning
+// a kind whose CRD is gone would stop the manager from starting, before the
+// sweeper's own missing-CRD skip runs.
+func installedKinds(dc discovery.DiscoveryInterface, gvks []schema.GroupVersionKind) ([]schema.GroupVersionKind, error) {
+	var installed []schema.GroupVersionKind
+	for _, gvk := range gvks {
+		resources, err := dc.ServerResourcesForGroupVersion(gvk.GroupVersion().String())
+		if apierrors.IsNotFound(err) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("looking up %s: %w", gvk.GroupVersion(), err)
+		}
+		for _, r := range resources.APIResources {
+			if r.Kind == gvk.Kind {
+				installed = append(installed, gvk)
+				break
+			}
+		}
+	}
+	return installed, nil
+}
+
+func managerCacheOptions(opts apiManagerOpts, legacyKinds []schema.GroupVersionKind) cache.Options {
+	// The KubernetesOperator CR is a singleton owned by the operator and always
+	// lives in the release namespace, regardless of `watchNamespace`. Pin its
+	// cache scope to the release namespace so the controller can always list/watch
+	// it, and so RBAC for it can stay narrowly scoped to the release namespace.
+	o := cache.Options{
+		ByObject: map[client.Object]cache.ByObject{
+			&ngrokv1.KubernetesOperator{}: {
+				Namespaces: map[string]cache.Config{
+					opts.namespace: {},
+				},
+			},
+		},
+	}
+	for _, gvk := range legacyKinds {
+		obj := &metav1.PartialObjectMetadata{}
+		obj.SetGroupVersionKind(gvk)
+		o.ByObject[obj] = cache.ByObject{
+			Namespaces: map[string]cache.Config{opts.namespace: {}},
+		}
+	}
+	if opts.ingressWatchNamespace != "" {
+		o.DefaultNamespaces = map[string]cache.Config{
+			opts.ingressWatchNamespace: {},
+		}
+	}
+	if opts.enableFeaturePrivateEndpoints {
+		o.ByObject[&ngrokv1.PrivateEndpoint{}] = cache.ByObject{
+			Namespaces: map[string]cache.Config{opts.namespace: {}},
+		}
+		// The shared and per-hostname Services live in the operator namespace.
+		if opts.ingressWatchNamespace != "" && opts.ingressWatchNamespace != opts.namespace {
+			o.ByObject[&corev1.Service{}] = cache.ByObject{
+				Namespaces: map[string]cache.Config{
+					opts.ingressWatchNamespace: {},
+					opts.namespace:             {},
+				},
+			}
+		}
+	}
+	return o
+}
+
+// loadNgrokClientset loads the ngrok API clientset from the environment and managerOpts
 func loadNgrokClientset(ctx context.Context, opts apiManagerOpts) (ngrokapi.Clientset, *ngrok.ClientConfig, error) {
-	var ok bool
-	opts.ngrokAPIKey, ok = os.LookupEnv("NGROK_API_KEY")
+	accessToken, ok := os.LookupEnv("NGROK_ACCESS_TOKEN")
 	if !ok {
-		return nil, nil, errors.New("NGROK_API_KEY environment variable should be set, but was not")
+		return nil, nil, errors.New("NGROK_ACCESS_TOKEN environment variable should be set, but was not")
 	}
 
 	clientConfigOpts := []ngrok.ClientConfigOption{
 		ngrok.WithUserAgent(version.GetUserAgent()),
 	}
 
-	ngrokClientConfig := ngrok.NewClientConfig(opts.ngrokAPIKey, clientConfigOpts...)
+	ngrokClientConfig := ngrok.NewClientConfig(accessToken, clientConfigOpts...)
 	if opts.apiURL != "" {
 		u, err := url.Parse(opts.apiURL)
 		if err != nil {
@@ -581,22 +653,22 @@ func loadNgrokClientset(ctx context.Context, opts apiManagerOpts) (ngrokapi.Clie
 	}
 	setupLog.Info("configured API client", "base_url", ngrokClientConfig.BaseURL)
 
-	// validate the API key and Authtoken works with ngrok API
-	// by making a dummy request to list API keys
+	ngrokClientset := ngrokapi.NewClientSet(ngrokClientConfig)
+
+	// validate the access token works with the ngrok API
+	// by making a dummy request to list endpoints
 	// and checking for errors
-	cApiKeys := api_keys.NewClient(ngrokClientConfig)
-	cIter := cApiKeys.List(&ngrok.Paging{Limit: new("1")})
-	cIter.Next(ctx)
-	if cIter.Err() != nil {
-		return nil, nil, fmt.Errorf("Unable to verify API Key: %w", cIter.Err())
+	iter := ngrokClientset.Endpoints().List(&ngrok.Paging{Limit: new("1")})
+	iter.Next(ctx)
+	if iter.Err() != nil {
+		return nil, nil, fmt.Errorf("Unable to verify access token: %w", iter.Err())
 	}
 
-	ngrokClientset := ngrokapi.NewClientSet(ngrokClientConfig)
 	return ngrokClientset, ngrokClientConfig, nil
 }
 
 // getK8sResourceDriver returns a new Driver instance that is seeded with the current state of the cluster.
-func getK8sResourceDriver(ctx context.Context, mgr manager.Manager, options apiManagerOpts, tcpRouteCRDInstalled, tlsRouteCRDInstalled bool, defaultDomainReclaimPolicy ingressv1alpha1.DomainReclaimPolicy, drainState managerdriver.DrainState) (*managerdriver.Driver, error) {
+func getK8sResourceDriver(ctx context.Context, mgr manager.Manager, options apiManagerOpts, tcpRouteCRDInstalled, tlsRouteCRDInstalled bool, defaultDomainReclaimPolicy ngrokv1.DomainReclaimPolicy, drainState managerdriver.DrainState) (*managerdriver.Driver, error) {
 	logger := mgr.GetLogger().WithName("cache-store-driver")
 
 	driverOpts := []managerdriver.DriverOpt{
@@ -623,16 +695,12 @@ func getK8sResourceDriver(ctx context.Context, mgr manager.Manager, options apiM
 		options.ingressControllerName,
 		types.NamespacedName{
 			Namespace: options.namespace,
-			Name:      options.managerName,
+			Name:      options.ManagerName,
 		},
 		driverOpts...,
 	)
-	if options.ngrokMetadata != "" {
-		customMetadata, err := util.ParseHelmDictionary(options.ngrokMetadata)
-		if err != nil {
-			return nil, fmt.Errorf("unable to parse ngrokMetadata: %w", err)
-		}
-		d.WithNgrokMetadata(customMetadata)
+	if len(options.ngrokMetadata) > 0 {
+		d.WithNgrokMetadata(options.ngrokMetadata)
 	}
 
 	var seedOpts []client.ListOption
@@ -649,8 +717,8 @@ func getK8sResourceDriver(ctx context.Context, mgr manager.Manager, options apiM
 }
 
 // enableIngressFeatureSet enables the Ingress feature set for the operator
-func enableIngressFeatureSet(_ context.Context, opts apiManagerOpts, mgr ctrl.Manager, driver *managerdriver.Driver, ngrokClientset ngrokapi.Clientset, defaultDomainReclaimPolicy ingressv1alpha1.DomainReclaimPolicy, drainState controller.DrainState) error {
-	controllerLabels := labels.NewControllerLabelValues(opts.namespace, opts.managerName)
+func enableIngressFeatureSet(_ context.Context, opts apiManagerOpts, mgr ctrl.Manager, driver *managerdriver.Driver, ngrokClientset ngrokapi.Clientset, defaultDomainReclaimPolicy ngrokv1.DomainReclaimPolicy, drainState controller.DrainState) error {
+	controllerLabels := labels.NewControllerLabelValues(opts.namespace, opts.ManagerName)
 
 	if err := (&ingresscontroller.IngressReconciler{
 		Client:     mgr.GetClient(),
@@ -675,12 +743,13 @@ func enableIngressFeatureSet(_ context.Context, opts apiManagerOpts, mgr ctrl.Ma
 		// we can remove this. It feels weird to have this here since the ServiceReconciler should only be performing translations
 		// and not dependent on the ngrok API.
 		TCPAddresses: ngrokClientset.TCPAddresses(),
+		DrainState:   drainState,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "Service")
 		os.Exit(1)
 	}
 
-	if err := (&ingresscontroller.DomainReconciler{
+	if err := (&ngrokcontroller.DomainReconciler{
 		Client:        mgr.GetClient(),
 		Log:           ctrl.Log.WithName("controllers").WithName("domain"),
 		Scheme:        mgr.GetScheme(),
@@ -692,7 +761,7 @@ func enableIngressFeatureSet(_ context.Context, opts apiManagerOpts, mgr ctrl.Ma
 		os.Exit(1)
 	}
 
-	if err := (&ingresscontroller.IPPolicyReconciler{
+	if err := (&ngrokcontroller.IPPolicyReconciler{
 		Client:              mgr.GetClient(),
 		Log:                 ctrl.Log.WithName("controllers").WithName("ip-policy"),
 		Scheme:              mgr.GetScheme(),
@@ -705,7 +774,7 @@ func enableIngressFeatureSet(_ context.Context, opts apiManagerOpts, mgr ctrl.Ma
 		os.Exit(1)
 	}
 
-	if err := (&ngrokcontroller.NgrokTrafficPolicyReconciler{
+	if err := (&ngrokcontroller.TrafficPolicyReconciler{
 		Client:   mgr.GetClient(),
 		Log:      ctrl.Log.WithName("controllers").WithName("traffic-policy"),
 		Scheme:   mgr.GetScheme(),
@@ -826,101 +895,61 @@ func enableGatewayFeatureSet(_ context.Context, opts apiManagerOpts, mgr ctrl.Ma
 	return nil
 }
 
-// enableBindingsFeatureSet enables the Bindings feature set for the operator
-func enableBindingsFeatureSet(_ context.Context, opts apiManagerOpts, mgr ctrl.Manager, _ *managerdriver.Driver, ngrokClientset ngrokapi.Clientset, drainState drain.State) error {
-	targetServiceAnnotations, err := util.ParseHelmDictionary(opts.bindings.serviceAnnotations)
-	if err != nil {
-		setupLog.WithValues("serviceAnnotations", opts.bindings.serviceAnnotations).Error(err, "unable to parse service annotations")
-		targetServiceAnnotations = make(map[string]string)
-	}
-
-	targetServiceLabels, err := util.ParseHelmDictionary(opts.bindings.serviceLabels)
-	if err != nil {
-		setupLog.WithValues("serviceLabels", opts.bindings.serviceLabels).Error(err, "unable to parse service labels")
-		targetServiceLabels = make(map[string]string)
-	}
-
-	// BoundEndpoints
-	if err := (&bindingscontroller.BoundEndpointReconciler{
-		Client:        mgr.GetClient(),
-		Scheme:        mgr.GetScheme(),
-		Log:           ctrl.Log.WithName("controllers").WithName("BoundEndpoint"),
-		Recorder:      mgr.GetEventRecorder("bindings-controller"),
-		ClusterDomain: opts.clusterDomain,
-		UpstreamServiceLabelSelector: map[string]string{
-			"app.kubernetes.io/component": "bindings-forwarder",
-		},
-		RefreshDuration: time.Minute * 10,
+// enablePrivateEndpointsFeatureSet mirrors private endpoints into the cluster
+// for the private-endpoint-forwarder.
+func enablePrivateEndpointsFeatureSet(opts apiManagerOpts, mgr ctrl.Manager, ngrokClientset ngrokapi.Clientset) error {
+	if err := (&privateendpointscontroller.PrivateEndpointReconciler{
+		Client:            mgr.GetClient(),
+		APIReader:         mgr.GetAPIReader(),
+		Log:               ctrl.Log.WithName("controllers").WithName("PrivateEndpoint"),
+		Namespace:         opts.namespace,
+		ForwarderSelector: map[string]string{"app.kubernetes.io/component": pe.ForwarderComponent},
+		PortMin:           20000,
+		PortMax:           20999,
 	}).SetupWithManager(mgr); err != nil {
-		setupLog.Error(err, "unable to create controller", "controller", "BoundEndpoint")
-		os.Exit(1)
+		return fmt.Errorf("setting up PrivateEndpoint controller: %w", err)
 	}
-
-	// Create a new Runnable that implements Start that the manager can manage running
-	if err := mgr.Add(&bindingscontroller.BoundEndpointPoller{
-		Client:                       mgr.GetClient(),
-		Log:                          ctrl.Log.WithName("controllers").WithName("BoundEndpointPoller"),
-		Recorder:                     mgr.GetEventRecorder("endpoint-binding-poller"),
-		Namespace:                    opts.namespace,
-		KubernetesOperatorConfigName: opts.releaseName,
-		TargetServiceAnnotations:     targetServiceAnnotations,
-		TargetServiceLabels:          targetServiceLabels,
-		PollingInterval:              10 * time.Second,
-		NgrokClientset:               ngrokClientset,
-		DrainState:                   drainState,
-		// NOTE: This range must stay static for the current implementation.
-		PortRange: bindingscontroller.PortRangeConfig{Min: 10000, Max: 65535},
-	}); err != nil {
-		return err
-	}
-
-	return nil
+	return mgr.Add(&privateendpointscontroller.PrivateEndpointPoller{
+		Client:    mgr.GetClient(),
+		Log:       ctrl.Log.WithName("controllers").WithName("PrivateEndpointPoller"),
+		Recorder:  mgr.GetEventRecorder("private-endpoint-poller"),
+		Namespace: opts.namespace,
+		Endpoints: ngrokClientset.Endpoints(),
+		Interval:  10 * time.Second,
+	})
 }
 
 func createKubernetesOperator(ctx context.Context, client client.Client, opts apiManagerOpts) error {
-	k8sOperator := &ngrokv1alpha1.KubernetesOperator{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      opts.releaseName,
-			Namespace: opts.namespace,
-		},
+	k8sOperator := &ngrokv1.KubernetesOperator{
+		Name:      opts.ReleaseName,
+		Namespace: opts.namespace,
 	}
 	_, err := controllerutil.CreateOrUpdate(ctx, client, k8sOperator, func() error {
-		k8sOperator.Spec = ngrokv1alpha1.KubernetesOperatorSpec{
+		k8sOperator.Spec = ngrokv1.KubernetesOperatorSpec{
 			Description: opts.description,
-			Metadata:    buildKubernetesOperatorMetadata(opts.computeMetadata),
-			Deployment: &ngrokv1alpha1.KubernetesOperatorDeployment{
-				Name:      opts.releaseName,
+			Deployment: &ngrokv1.KubernetesOperatorDeployment{
+				Name:      opts.ReleaseName,
 				Namespace: opts.namespace,
 				Version:   version.GetVersion(),
 			},
 			Region: opts.region,
-			Drain: &ngrokv1alpha1.DrainConfig{
+			Drain: &ngrokv1.DrainConfig{
 				Policy: opts.drainPolicy,
 			},
 		}
 
 		features := []string{}
 		if opts.enableFeatureIngress {
-			features = append(features, ngrokv1alpha1.KubernetesOperatorFeatureIngress)
+			features = append(features, ngrokv1.KubernetesOperatorFeatureIngress)
 		}
 
 		if opts.enableFeatureGateway {
-			features = append(features, ngrokv1alpha1.KubernetesOperatorFeatureGateway)
+			features = append(features, ngrokv1.KubernetesOperatorFeatureGateway)
 		}
 
-		if opts.enableFeatureBindings {
-			features = append(features, ngrokv1alpha1.KubernetesOperatorFeatureBindings)
-			k8sOperator.Spec.Binding = &ngrokv1alpha1.KubernetesOperatorBinding{
-				TlsSecretName:     "ngrok-operator-default-tls",
-				EndpointSelectors: opts.bindings.endpointSelectors,
-			}
-			if opts.bindings.ingressEndpoint != "" {
-				k8sOperator.Spec.Binding.IngressEndpoint = &opts.bindings.ingressEndpoint
-			}
-		}
 		k8sOperator.Spec.EnabledFeatures = features
 
-		setupLog.Info("created KubernetesOperator", "name", k8sOperator.Name, "namespace", k8sOperator.Namespace, "op", fmt.Sprintf("%+v", k8sOperator.Spec.Binding))
+		setupLog.Info("created KubernetesOperator", "name", k8sOperator.Name, "namespace", k8sOperator.Namespace)
 		return nil
 	})
 	return err
@@ -961,21 +990,4 @@ func resolveComputeMode(computeMetadataJSON string, remoteAccessEnabled bool) co
 		legacyEnabledConfigured:     meta.Enabled != nil,
 		remoteAccessOverridesPoller: pollerRequested && remoteAccessEnabled,
 	}
-}
-
-// buildKubernetesOperatorMetadata constructs the metadata JSON for the
-// KubernetesOperator API resource. It merges the default owned-by field with
-// an optional compute metadata block.
-func buildKubernetesOperatorMetadata(computeMetadataJSON string) json.RawMessage {
-	m := map[string]any{
-		"owned-by": "ngrok-operator",
-	}
-	if computeMetadataJSON != "" {
-		var compute any
-		if err := json.Unmarshal([]byte(computeMetadataJSON), &compute); err == nil {
-			m["compute"] = compute
-		}
-	}
-	b, _ := json.Marshal(m)
-	return b
 }

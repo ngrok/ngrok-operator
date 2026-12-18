@@ -39,6 +39,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 )
 
@@ -46,6 +47,7 @@ func newTestManager(t *testing.T, objs ...client.Object) (*Manager, *events.Fake
 	t.Helper()
 	scheme := runtime.NewScheme()
 	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
+	require.NoError(t, ngrokv1.AddToScheme(scheme))
 	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objs...).Build()
 	rec := events.NewFakeRecorder(10)
 	return NewManager(c, rec), rec
@@ -62,27 +64,23 @@ func (c errClient) Get(_ context.Context, _ client.ObjectKey, _ client.Object, _
 	return c.err
 }
 
-func newAgentEndpoint(namespace string, cfg *ngrokv1alpha1.TrafficPolicyCfg) *ngrokv1alpha1.AgentEndpoint {
-	return &ngrokv1alpha1.AgentEndpoint{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:       "test-aep",
-			Namespace:  namespace,
-			Generation: 7,
-		},
-		Spec: ngrokv1alpha1.AgentEndpointSpec{
+func newAgentEndpoint(namespace string, cfg *ngrokv1.TrafficPolicyCfg) *ngrokv1.AgentEndpoint {
+	return &ngrokv1.AgentEndpoint{
+		Name:       "test-aep",
+		Namespace:  namespace,
+		Generation: 7,
+		Spec: ngrokv1.AgentEndpointSpec{
 			URL:           "tcp://1.tcp.ngrok.io:1234",
 			TrafficPolicy: cfg,
 		},
 	}
 }
 
-func newPolicy(name, namespace, body string) *ngrokv1alpha1.NgrokTrafficPolicy {
-	return &ngrokv1alpha1.NgrokTrafficPolicy{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: namespace,
-		},
-		Spec: ngrokv1alpha1.NgrokTrafficPolicySpec{
+func newPolicy(name, namespace, body string) *ngrokv1.TrafficPolicy {
+	return &ngrokv1.TrafficPolicy{
+		Name:      name,
+		Namespace: namespace,
+		Spec: ngrokv1.TrafficPolicySpec{
 			Policy: json.RawMessage(body),
 		},
 	}
@@ -97,7 +95,7 @@ func TestResolve_NoPolicy_ClearsCondition(t *testing.T) {
 	ep := newAgentEndpoint("ns", nil)
 	// Seed a stale True condition; Resolve should remove it.
 	meta.SetStatusCondition(&ep.Status.Conditions, metav1.Condition{
-		Type:   ConditionTrafficPolicy,
+		Type:   ngrokv1.EndpointConditionTrafficPolicyApplied,
 		Status: metav1.ConditionTrue,
 		Reason: "Stale",
 	})
@@ -108,13 +106,13 @@ func TestResolve_NoPolicy_ClearsCondition(t *testing.T) {
 	require.NotNil(t, res)
 	assert.Equal(t, SourceNone, res.Source)
 	assert.Empty(t, res.Policy)
-	assert.Nil(t, findCondition(ep.Status.Conditions, ConditionTrafficPolicy))
+	assert.Nil(t, findCondition(ep.Status.Conditions, ngrokv1.EndpointConditionTrafficPolicyApplied))
 }
 
 func TestResolve_Inline(t *testing.T) {
 	m, _ := newTestManager(t)
 	body := `{"on_http_request":[{"name":"rate-limit"}]}`
-	ep := newAgentEndpoint("ns", &ngrokv1alpha1.TrafficPolicyCfg{
+	ep := newAgentEndpoint("ns", &ngrokv1.TrafficPolicyCfg{
 		Inline: json.RawMessage(body),
 	})
 
@@ -126,13 +124,13 @@ func TestResolve_Inline(t *testing.T) {
 
 	// Resolve no longer sets the condition to True on its own; callers
 	// invoke MarkApplied after the downstream apply succeeds.
-	assert.Nil(t, findCondition(ep.Status.Conditions, ConditionTrafficPolicy))
+	assert.Nil(t, findCondition(ep.Status.Conditions, ngrokv1.EndpointConditionTrafficPolicyApplied))
 
 	m.MarkApplied(ep)
-	cond := findCondition(ep.Status.Conditions, ConditionTrafficPolicy)
+	cond := findCondition(ep.Status.Conditions, ngrokv1.EndpointConditionTrafficPolicyApplied)
 	require.NotNil(t, cond)
 	assert.Equal(t, metav1.ConditionTrue, cond.Status)
-	assert.Equal(t, ReasonTrafficPolicyApplied, cond.Reason)
+	assert.Equal(t, ngrokv1.EndpointReasonTrafficPolicyApplied, cond.Reason)
 	assert.Equal(t, int64(7), cond.ObservedGeneration)
 }
 
@@ -140,8 +138,8 @@ func TestResolve_TargetRef_SameNamespace(t *testing.T) {
 	policy := newPolicy("my-policy", "ns", `{"on_http_request":[{"name":"log"}]}`)
 	m, _ := newTestManager(t, policy)
 
-	ep := newAgentEndpoint("ns", &ngrokv1alpha1.TrafficPolicyCfg{
-		Reference: &ngrokv1alpha1.K8sObjectRef{Name: "my-policy"},
+	ep := newAgentEndpoint("ns", &ngrokv1.TrafficPolicyCfg{
+		Reference: &ngrokv1.K8sObjectRef{Name: "my-policy"},
 	})
 
 	res, err := m.Resolve(context.Background(), ep)
@@ -151,7 +149,7 @@ func TestResolve_TargetRef_SameNamespace(t *testing.T) {
 	assert.Equal(t, "my-policy", res.Source)
 
 	// Resolve only sets the negative side; condition stays unset until MarkApplied.
-	assert.Nil(t, findCondition(ep.Status.Conditions, ConditionTrafficPolicy))
+	assert.Nil(t, findCondition(ep.Status.Conditions, ngrokv1.EndpointConditionTrafficPolicyApplied))
 }
 
 func TestResolve_TargetRef_ResolvesInEndpointNamespace(t *testing.T) {
@@ -160,8 +158,8 @@ func TestResolve_TargetRef_ResolvesInEndpointNamespace(t *testing.T) {
 	otherNs := newPolicy("shared", "policies", `{"on_http_request":[{"name":"other-ns"}]}`)
 	m, _ := newTestManager(t, otherNs)
 
-	ep := newAgentEndpoint("apps", &ngrokv1alpha1.TrafficPolicyCfg{
-		Reference: &ngrokv1alpha1.K8sObjectRef{Name: "shared"},
+	ep := newAgentEndpoint("apps", &ngrokv1.TrafficPolicyCfg{
+		Reference: &ngrokv1.K8sObjectRef{Name: "shared"},
 	})
 
 	res, err := m.Resolve(context.Background(), ep)
@@ -174,8 +172,8 @@ func TestResolve_TargetRef_ResolvesInEndpointNamespace(t *testing.T) {
 
 func TestResolve_TargetRef_Missing_SetsErrorCondition(t *testing.T) {
 	m, rec := newTestManager(t)
-	ep := newAgentEndpoint("ns", &ngrokv1alpha1.TrafficPolicyCfg{
-		Reference: &ngrokv1alpha1.K8sObjectRef{Name: "missing"},
+	ep := newAgentEndpoint("ns", &ngrokv1.TrafficPolicyCfg{
+		Reference: &ngrokv1.K8sObjectRef{Name: "missing"},
 	})
 
 	res, err := m.Resolve(context.Background(), ep)
@@ -187,10 +185,10 @@ func TestResolve_TargetRef_Missing_SetsErrorCondition(t *testing.T) {
 	assert.ErrorIs(t, err, ErrTrafficPolicyNotFound)
 	assert.Nil(t, res)
 
-	cond := findCondition(ep.Status.Conditions, ConditionTrafficPolicy)
+	cond := findCondition(ep.Status.Conditions, ngrokv1.EndpointConditionTrafficPolicyApplied)
 	require.NotNil(t, cond)
 	assert.Equal(t, metav1.ConditionFalse, cond.Status)
-	assert.Equal(t, ReasonTrafficPolicyError, cond.Reason)
+	assert.Equal(t, ngrokv1.EndpointReasonTrafficPolicyError, cond.Reason)
 
 	// Warning event recorded so users see the missing reference.
 	select {
@@ -207,8 +205,8 @@ func TestResolve_TargetRef_GetError_IsRetryable(t *testing.T) {
 	m, _ := newTestManager(t)
 	m.Client = errClient{Client: m.Client, err: errors.NewServiceUnavailable("apiserver down")}
 
-	ep := newAgentEndpoint("ns", &ngrokv1alpha1.TrafficPolicyCfg{
-		Reference: &ngrokv1alpha1.K8sObjectRef{Name: "whatever"},
+	ep := newAgentEndpoint("ns", &ngrokv1.TrafficPolicyCfg{
+		Reference: &ngrokv1.K8sObjectRef{Name: "whatever"},
 	})
 
 	res, err := m.Resolve(context.Background(), ep)
@@ -223,7 +221,7 @@ func TestResolve_Inline_MalformedJSON_TerminalError(t *testing.T) {
 	// Inline policy that bypassed admission with malformed JSON is a terminal
 	// configuration error, not an infinite requeue.
 	m, _ := newTestManager(t)
-	ep := newAgentEndpoint("ns", &ngrokv1alpha1.TrafficPolicyCfg{
+	ep := newAgentEndpoint("ns", &ngrokv1.TrafficPolicyCfg{
 		Inline: json.RawMessage(`{not valid json`),
 	})
 
@@ -233,17 +231,17 @@ func TestResolve_Inline_MalformedJSON_TerminalError(t *testing.T) {
 	assert.ErrorIs(t, err, ErrInvalidPolicyJSON)
 	assert.Nil(t, res)
 
-	cond := findCondition(ep.Status.Conditions, ConditionTrafficPolicy)
+	cond := findCondition(ep.Status.Conditions, ngrokv1.EndpointConditionTrafficPolicyApplied)
 	require.NotNil(t, cond)
 	assert.Equal(t, metav1.ConditionFalse, cond.Status)
-	assert.Equal(t, ReasonTrafficPolicyError, cond.Reason)
+	assert.Equal(t, ngrokv1.EndpointReasonTrafficPolicyError, cond.Reason)
 }
 
 func TestResolve_InvalidUnion_SetsErrorCondition(t *testing.T) {
 	m, _ := newTestManager(t)
-	ep := newAgentEndpoint("ns", &ngrokv1alpha1.TrafficPolicyCfg{
+	ep := newAgentEndpoint("ns", &ngrokv1.TrafficPolicyCfg{
 		Inline:    json.RawMessage(`{}`),
-		Reference: &ngrokv1alpha1.K8sObjectRef{Name: "x"},
+		Reference: &ngrokv1.K8sObjectRef{Name: "x"},
 	})
 
 	res, err := m.Resolve(context.Background(), ep)
@@ -251,28 +249,28 @@ func TestResolve_InvalidUnion_SetsErrorCondition(t *testing.T) {
 	require.ErrorIs(t, err, ErrInvalidConfig)
 	assert.Nil(t, res)
 
-	cond := findCondition(ep.Status.Conditions, ConditionTrafficPolicy)
+	cond := findCondition(ep.Status.Conditions, ngrokv1.EndpointConditionTrafficPolicyApplied)
 	require.NotNil(t, cond)
 	assert.Equal(t, metav1.ConditionFalse, cond.Status)
 }
 
 func TestMarkApplied_FlipsConditionTrueAfterResolve(t *testing.T) {
 	m, _ := newTestManager(t)
-	ep := newAgentEndpoint("ns", &ngrokv1alpha1.TrafficPolicyCfg{
+	ep := newAgentEndpoint("ns", &ngrokv1.TrafficPolicyCfg{
 		Inline: json.RawMessage(`{}`),
 	})
 
 	_, err := m.Resolve(context.Background(), ep)
 	require.NoError(t, err)
 	// Condition still unset right after Resolve.
-	assert.Nil(t, findCondition(ep.Status.Conditions, ConditionTrafficPolicy))
+	assert.Nil(t, findCondition(ep.Status.Conditions, ngrokv1.EndpointConditionTrafficPolicyApplied))
 
 	m.MarkApplied(ep)
 
-	cond := findCondition(ep.Status.Conditions, ConditionTrafficPolicy)
+	cond := findCondition(ep.Status.Conditions, ngrokv1.EndpointConditionTrafficPolicyApplied)
 	require.NotNil(t, cond)
 	assert.Equal(t, metav1.ConditionTrue, cond.Status)
-	assert.Equal(t, ReasonTrafficPolicyApplied, cond.Reason)
+	assert.Equal(t, ngrokv1.EndpointReasonTrafficPolicyApplied, cond.Reason)
 }
 
 func TestMarkApplied_Noop_WhenNoPolicyConfigured(t *testing.T) {
@@ -282,12 +280,12 @@ func TestMarkApplied_Noop_WhenNoPolicyConfigured(t *testing.T) {
 	m.MarkApplied(ep)
 
 	// No condition should be set because the endpoint has no policy.
-	assert.Nil(t, findCondition(ep.Status.Conditions, ConditionTrafficPolicy))
+	assert.Nil(t, findCondition(ep.Status.Conditions, ngrokv1.EndpointConditionTrafficPolicyApplied))
 }
 
 func TestSetError_FlipsConditionToFalse(t *testing.T) {
 	m, _ := newTestManager(t)
-	ep := newAgentEndpoint("ns", &ngrokv1alpha1.TrafficPolicyCfg{
+	ep := newAgentEndpoint("ns", &ngrokv1.TrafficPolicyCfg{
 		Inline: json.RawMessage(`{}`),
 	})
 
@@ -298,23 +296,23 @@ func TestSetError_FlipsConditionToFalse(t *testing.T) {
 	// SetError records a False condition with the downstream error message.
 	m.SetError(ep, "ngrok api rejected policy")
 
-	cond := findCondition(ep.Status.Conditions, ConditionTrafficPolicy)
+	cond := findCondition(ep.Status.Conditions, ngrokv1.EndpointConditionTrafficPolicyApplied)
 	require.NotNil(t, cond)
 	assert.Equal(t, metav1.ConditionFalse, cond.Status)
-	assert.Equal(t, ReasonTrafficPolicyError, cond.Reason)
+	assert.Equal(t, ngrokv1.EndpointReasonTrafficPolicyError, cond.Reason)
 	assert.Equal(t, "ngrok api rejected policy", cond.Message)
 }
 
 func TestResolve_Success_ClearsStalePriorFailure(t *testing.T) {
 	m, _ := newTestManager(t)
-	ep := newAgentEndpoint("ns", &ngrokv1alpha1.TrafficPolicyCfg{
+	ep := newAgentEndpoint("ns", &ngrokv1.TrafficPolicyCfg{
 		Inline: json.RawMessage(`{}`),
 	})
 	// Seed a False condition from a previous, now-resolved failure.
 	meta.SetStatusCondition(&ep.Status.Conditions, metav1.Condition{
-		Type:    ConditionTrafficPolicy,
+		Type:    ngrokv1.EndpointConditionTrafficPolicyApplied,
 		Status:  metav1.ConditionFalse,
-		Reason:  ReasonTrafficPolicyError,
+		Reason:  ngrokv1.EndpointReasonTrafficPolicyError,
 		Message: "stale error from a prior reconcile",
 	})
 
@@ -325,16 +323,16 @@ func TestResolve_Success_ClearsStalePriorFailure(t *testing.T) {
 	// than leaving it in place. Otherwise, if the downstream Create/Update
 	// then fails for an unrelated reason, the Ready condition would report
 	// this stale, already-resolved policy error instead of the real cause.
-	assert.Nil(t, findCondition(ep.Status.Conditions, ConditionTrafficPolicy))
+	assert.Nil(t, findCondition(ep.Status.Conditions, ngrokv1.EndpointConditionTrafficPolicyApplied))
 }
 
 func TestResolve_Success_LeavesTrueConditionUntouched(t *testing.T) {
 	m, _ := newTestManager(t)
-	ep := newAgentEndpoint("ns", &ngrokv1alpha1.TrafficPolicyCfg{
+	ep := newAgentEndpoint("ns", &ngrokv1.TrafficPolicyCfg{
 		Inline: json.RawMessage(`{}`),
 	})
 	m.MarkApplied(ep)
-	before := findCondition(ep.Status.Conditions, ConditionTrafficPolicy)
+	before := findCondition(ep.Status.Conditions, ngrokv1.EndpointConditionTrafficPolicyApplied)
 	require.NotNil(t, before)
 	beforeTransition := before.LastTransitionTime
 
@@ -345,7 +343,7 @@ func TestResolve_Success_LeavesTrueConditionUntouched(t *testing.T) {
 	// condition — only MarkApplied owns flipping it True, and re-writing it
 	// here would bump LastTransitionTime on every reconcile even when
 	// nothing changed.
-	after := findCondition(ep.Status.Conditions, ConditionTrafficPolicy)
+	after := findCondition(ep.Status.Conditions, ngrokv1.EndpointConditionTrafficPolicyApplied)
 	require.NotNil(t, after)
 	assert.Equal(t, metav1.ConditionTrue, after.Status)
 	assert.Equal(t, beforeTransition, after.LastTransitionTime)
@@ -354,14 +352,14 @@ func TestResolve_Success_LeavesTrueConditionUntouched(t *testing.T) {
 func TestIntendedSource(t *testing.T) {
 	cases := []struct {
 		name       string
-		cfg        *ngrokv1alpha1.TrafficPolicyCfg
+		cfg        *ngrokv1.TrafficPolicyCfg
 		wantSource string
 	}{
 		{name: "nil cfg", cfg: nil, wantSource: SourceNone},
-		{name: "inline", cfg: &ngrokv1alpha1.TrafficPolicyCfg{Inline: json.RawMessage(`{}`)}, wantSource: SourceInline},
+		{name: "inline", cfg: &ngrokv1.TrafficPolicyCfg{Inline: json.RawMessage(`{}`)}, wantSource: SourceInline},
 		{
 			name:       "ref",
-			cfg:        &ngrokv1alpha1.TrafficPolicyCfg{Reference: &ngrokv1alpha1.K8sObjectRef{Name: "p"}},
+			cfg:        &ngrokv1.TrafficPolicyCfg{Reference: &ngrokv1.K8sObjectRef{Name: "p"}},
 			wantSource: "p",
 		},
 	}

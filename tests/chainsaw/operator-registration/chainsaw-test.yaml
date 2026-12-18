@@ -9,7 +9,7 @@ spec:
     try:
     - assert:
         resource:
-          apiVersion: ngrok.k8s.ngrok.com/v1alpha1
+          apiVersion: ngrok.com/v1
           kind: KubernetesOperator
           metadata:
             name: ngrok-operator
@@ -20,25 +20,62 @@ spec:
               namespace: ngrok-operator
             enabledFeatures:
             - ingress
-            - bindings
-            binding:
-              tlsSecretName: ngrok-operator-default-tls
           status:
             "(length(to_array(conditions)[? type == 'Registered' && status == 'True']) > `0`)": true
             (id != null && starts_with(id, 'k8sop_')): true
             (uri != null): true
 
-  - name: assert Secret/ngrok-operator-default-tls exists (CSR is signed)
+
+  # The controller copies status.enabledFeatures from the ngrok API's response,
+  # so these asserts pass only if the API accepted each update. Removing a
+  # feature is what 1.0 does to a registration that had bindings enabled.
+  - name: update enabledFeatures on the live registration
     try:
+    - patch:
+        resource:
+          apiVersion: ngrok.com/v1
+          kind: KubernetesOperator
+          metadata:
+            name: ngrok-operator
+            namespace: ngrok-operator
+          spec:
+            enabledFeatures:
+            - ingress
+            - gateway
     - assert:
         resource:
-          apiVersion: v1
-          kind: Secret
+          apiVersion: ngrok.com/v1
+          kind: KubernetesOperator
           metadata:
-            name: ngrok-operator-default-tls
+            name: ngrok-operator
             namespace: ngrok-operator
-          type: kubernetes.io/tls
-          data:
-            ("tls.crt" != null && "tls.crt" != ""): true
-            ("tls.csr" != null && "tls.csr" != ""): true
-            ("tls.key" != null && "tls.key" != ""): true
+          status:
+            enabledFeatures:
+            - ingress
+            - gateway
+    - patch:
+        resource:
+          apiVersion: ngrok.com/v1
+          kind: KubernetesOperator
+          metadata:
+            name: ngrok-operator
+            namespace: ngrok-operator
+          spec:
+            enabledFeatures:
+            - ingress
+    - assert:
+        resource:
+          apiVersion: ngrok.com/v1
+          kind: KubernetesOperator
+          metadata:
+            name: ngrok-operator
+            namespace: ngrok-operator
+          status:
+            enabledFeatures:
+            - ingress
+    finally:
+    # Restore the feature list if a step above failed partway.
+    - script:
+        content: |
+          kubectl patch kubernetesoperators.ngrok.com ngrok-operator -n ngrok-operator \
+            --type=merge -p '{"spec":{"enabledFeatures":["ingress"]}}'

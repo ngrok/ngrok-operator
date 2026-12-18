@@ -12,9 +12,7 @@ tests:
       enabled: true # Deprecated poller setting; remote access takes precedence.
       remoteAccess:
         enabled: true
-    credentials:
-      apiKey: test-api-key
-      authtoken: test-authtoken
+    ngrok.credentials.accessToken: test-access-token
   asserts:
   - hasDocuments:
       count: 7
@@ -65,7 +63,11 @@ tests:
     documentIndex: 4
   - equal:
       path: spec.template.spec.containers[0].env[0].name
-      value: NGROK_AUTHTOKEN
+      value: NGROK_ACCESS_TOKEN
+    documentIndex: 4
+  - equal:
+      path: spec.template.spec.containers[0].env[0].valueFrom.secretKeyRef.key
+      value: AGENT_ACCESS_TOKEN
     documentIndex: 4
   - equal:
       path: spec.template.spec.volumes[0].configMap.name
@@ -165,9 +167,9 @@ tests:
     compute:
       remoteAccess:
         enabled: true
-    podAnnotations:
+    components.common.podAnnotations:
       shared: "annotation"
-    podLabels:
+    components.common.podLabels:
       team: infra
   asserts:
   - equal:
@@ -273,9 +275,7 @@ tests:
         enabled: true
     computeGateway:
       clusterResourceAccess: true
-    credentials:
-      apiKey: test-api-key
-      authtoken: test-authtoken
+    ngrok.credentials.accessToken: test-access-token
   asserts:
   - hasDocuments:
       count: 9
@@ -313,12 +313,10 @@ tests:
         enabled: true
     computeGateway:
       clusterResourceAccess: "false"
-    credentials:
-      apiKey: test-api-key
-      authtoken: test-authtoken
+    ngrok.credentials.accessToken: test-access-token
   asserts:
   - failedTemplate:
-      errorMessage: computeGateway.clusterResourceAccess must be a boolean
+      errorPattern: "at '/computeGateway/clusterResourceAccess': got string, want boolean"
 - it: Grants nothing cluster-wide without remote access
   set:
     computeGateway:

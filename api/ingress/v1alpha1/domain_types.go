@@ -26,9 +26,10 @@ package v1alpha1
 
 import (
 	"encoding/json"
-	"strings"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 )
 
 type DomainReclaimPolicy string
@@ -46,28 +47,27 @@ type DomainSpec struct {
 	// Metadata is arbitrary key/value data associated with the object in the
 	// ngrok API/Dashboard. A raw JSON string is also accepted for backward
 	// compatibility and is deprecated; use a map of string values instead.
-	// The ngrokMetadata Helm value is not merged into this field.
+	// The ngrok.metadata Helm value is not merged into this field.
 	//
 	// +kubebuilder:validation:Schemaless
 	// +kubebuilder:pruning:PreserveUnknownFields
 	// +kubebuilder:default:=`{"owned-by":"ngrok-operator"}`
 	Metadata json.RawMessage `json:"metadata,omitempty"`
 
-	// Domain is the domain name to reserve
+	// Domain is the domain name to reserve.
+	//
+	// Immutable: reserved domains cannot be renamed via the ngrok API, so
+	// changing this field would require releasing the existing reservation and
+	// reserving a new one. To reserve a different domain, create a new Domain
+	// resource for it — this one does not need to be deleted. Deleting it is a
+	// separate, optional step; spec.reclaimPolicy controls only what that
+	// delete does to the reservation in ngrok.
 	// +kubebuilder:validation:Required
+	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="spec.domain is immutable. Reserved domains cannot be renamed via the ngrok API; create a new Domain resource instead"
 	Domain string `json:"domain"`
 
 	// ResolvesTo is the list of resolving targets for the domain
 	ResolvesTo []DomainResolvesToEntry `json:"resolvesTo,omitempty"`
-
-	// LEGACY-FIELD-MIGRATION: BEGIN — delete the ResolvesToLegacy field in the
-	// cleanup release once users have migrated resolves_to -> resolvesTo. The
-	// blank line below keeps this marker out of the generated CRD description.
-
-	// Deprecated: use resolvesTo instead. Will be removed in a future release.
-	// +kubebuilder:validation:Optional
-	ResolvesToLegacy *[]DomainResolvesToEntry `json:"resolves_to,omitempty"`
-	// LEGACY-FIELD-MIGRATION: END
 
 	// DomainReclaimPolicy is the policy to use when the domain is deleted
 	// +kubebuilder:validation:Enum=Delete;Retain
@@ -75,21 +75,14 @@ type DomainSpec struct {
 	ReclaimPolicy DomainReclaimPolicy `json:"reclaimPolicy,omitempty"`
 }
 
-// GetResolvesTo returns ResolvesTo if set, falling back to the deprecated
-// ResolvesToLegacy (resolves_to) field.
+// GetResolvesTo returns ResolvesTo
 func (s *DomainSpec) GetResolvesTo() []DomainResolvesToEntry {
-	if s.ResolvesTo != nil {
-		return s.ResolvesTo
-	}
-	// LEGACY-FIELD-MIGRATION (read-side cleanup): drop this fallback and the
-	// deprecated ResolvesToLegacy field; collapse to `return s.ResolvesTo`.
-	if s.ResolvesToLegacy != nil {
-		return *s.ResolvesToLegacy
-	}
-	return nil
+	return s.ResolvesTo
 }
 
 // DomainStatus defines the observed state of Domain
+//
+// +kubebuilder:validation:XValidation:rule="!(has(self.id) && has(self.coveredByWildcardDomain))", message="status.id and status.coveredByWildcardDomain cannot both be set"
 type DomainStatus struct {
 
 	// ObservedGeneration is the most recent metadata.generation observed by the
@@ -101,8 +94,23 @@ type DomainStatus struct {
 	// ID is the unique identifier of the domain
 	ID string `json:"id,omitempty"`
 
-	// Domain is the domain that was reserved
+	// Domain is the hostname this Domain represents. It is the reserved domain
+	// when the operator holds a reservation for it, and this Domain's own
+	// hostname (never the wildcard's) when it is covered by a wildcard
+	// reservation; see coveredByWildcardDomain.
 	Domain string `json:"domain,omitempty"`
+
+	// CoveredByWildcardDomain is the wildcard reservation that already serves
+	// this hostname, e.g. "*.example.com" for "a.example.com". When set, the
+	// operator intentionally did not reserve this domain in the ngrok API
+	// because the wildcard's DNS record and certificate already cover it. It is
+	// unset when this Domain is not covered by a wildcard.
+	//
+	// status.id stays empty in this case: it is the handle the operator would
+	// delete, and the wildcard reservation is shared with every other subdomain
+	// under it. The wildcard's own ID is recorded here instead.
+	// +optional
+	CoveredByWildcardDomain *DomainStatusWildcardDomain `json:"coveredByWildcardDomain,omitempty"`
 
 	// ResolvesTo is the list of resolving targets for the domain
 	ResolvesTo []DomainResolvesToEntry `json:"resolvesTo,omitempty"`
@@ -127,6 +135,14 @@ type DomainStatus struct {
 	// +listMapKey=type
 	// +kubebuilder:validation:MaxItems=8
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
+}
+
+// DomainStatusWildcardDomain identifies the wildcard reservation covering a Domain
+type DomainStatusWildcardDomain struct {
+	// ID is the unique identifier of the wildcard reservation
+	ID string `json:"id"`
+	// Domain is the wildcard domain name, e.g. "*.example.com"
+	Domain string `json:"domain"`
 }
 
 // DomainStatusCertificateInfo contains information about the TLS certificate for the domain
@@ -169,18 +185,27 @@ type DomainStatusProvisioningJob struct {
 	RetriesAt *metav1.Time `json:"retriesAt,omitempty"`
 }
 
+// LEGACY-domain-kind: delete this type, DomainList and their specs in 1.1,
+// together with the legacy CRD.
+
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
+// +kubebuilder:deprecatedversion:warning="ingress.k8s.ngrok.com/v1alpha1 Domain is deprecated; use ngrok.com/v1 Domain instead. Re-stamp the manifest's apiVersion (spec.metadata must be a map, not a JSON string), apply it, wait for the new object to be Ready, then delete the old object."
 // +kubebuilder:printcolumn:name="ID",type=string,JSONPath=`.status.id`,description="Domain ID"
 // +kubebuilder:printcolumn:name="Domain",type=string,JSONPath=`.status.domain`,description="Domain"
 // +kubebuilder:printcolumn:name="Reclaim Policy",type=string,JSONPath=`.spec.reclaimPolicy`,description="Reclaim Policy"
 // +kubebuilder:printcolumn:name="Ready",type=string,JSONPath=`.status.conditions[?(@.type=='Ready')].status`,description="Domain Ready"
 // +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`,description="Age"
 // +kubebuilder:printcolumn:name="CNAME Target",type=string,JSONPath=`.status.cnameTarget`,description="CNAME Target",priority=2
+// +kubebuilder:printcolumn:name="Wildcard",type=string,JSONPath=`.status.coveredByWildcardDomain.domain`,description="Wildcard domain covering this domain",priority=1
 // +kubebuilder:printcolumn:name="Reason",type=string,JSONPath=`.status.conditions[?(@.type=='Ready')].reason`,description="Ready Reason",priority=1
 // +kubebuilder:printcolumn:name="Message",type=string,JSONPath=`.status.conditions[?(@.type=='Ready')].message`,description="Ready Message",priority=1
 
 // Domain is the Schema for the domains API
+//
+// Deprecated: use the canonical ngrok.com/v1 Domain. Since 1.0 this kind is
+// still served but no longer reconciled; see
+// docs/developer-guide/passivity-shims.md.
 type Domain struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
@@ -203,11 +228,10 @@ type DomainList struct {
 	Items           []Domain `json:"items"`
 }
 
-var domainNameForResourceNameReplacer = strings.NewReplacer(
-	".", "-", // replace dots with dashes
-	"*", "wildcard", // replace wildcard with the literal "wildcard"
-)
-
+// HyphenatedDomainNameFromURL returns the Kubernetes object name for the
+// Domain the operator creates for a hostname.
+//
+// LEGACY-domain-kind: delete in 1.1; use ngrokv1.HyphenatedDomainNameFromURL.
 func HyphenatedDomainNameFromURL(domain string) string {
-	return domainNameForResourceNameReplacer.Replace(domain)
+	return ngrokv1.HyphenatedDomainNameFromURL(domain)
 }

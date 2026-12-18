@@ -3,7 +3,7 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.21.0
+    controller-gen.kubebuilder.io/version: v0.23.0
   name: cloudendpoints.ngrok.k8s.ngrok.com
 spec:
   group: ngrok.k8s.ngrok.com
@@ -40,10 +40,18 @@ spec:
       name: Message
       priority: 1
       type: string
+    deprecated: true
+    deprecationWarning: ngrok.k8s.ngrok.com/v1alpha1 CloudEndpoint is no longer reconciled.
+      Use ngrok.com/v1 CloudEndpoint, and see the 1.0 upgrade guide for objects that
+      were not migrated on 0.25.
     name: v1alpha1
     schema:
       openAPIV3Schema:
-        description: CloudEndpoint is the Schema for the cloudendpoints API
+        description: |-
+          CloudEndpoint is the Schema for the cloudendpoints API
+
+          Deprecated: use the canonical ngrok.com/v1 CloudEndpoint. This kind is no
+          longer reconciled; see docs/upgrading-to-1.0.md.
         properties:
           apiVersion:
             description: |-
@@ -89,7 +97,7 @@ spec:
                   Metadata is arbitrary key/value data associated with the object in the
                   ngrok API/Dashboard. A raw JSON string is also accepted for backward
                   compatibility and is deprecated; use a map of string values instead.
-                  The ngrokMetadata Helm value is not merged into this field.
+                  The ngrok.metadata Helm value is not merged into this field.
                 x-kubernetes-preserve-unknown-fields: true
               poolingEnabled:
                 description: |-
@@ -105,21 +113,14 @@ spec:
                 properties:
                   inline:
                     description: |-
-                      Inline definition of a TrafficPolicy to attach to the CloudEndpoint.
+                      Inline definition of a TrafficPolicy to attach to the Endpoint.
                       The raw JSON-encoded policy that was applied to the ngrok API.
-                    type: object
-                    x-kubernetes-preserve-unknown-fields: true
-                  policy:
-                    description: |-
-                      Deprecated: use inline instead. This field remains readable during
-                      the migration window.
                     type: object
                     x-kubernetes-preserve-unknown-fields: true
                   targetRef:
                     description: |-
-                      Reference to a TrafficPolicy resource to attach to the CloudEndpoint. The
-                      referenced NgrokTrafficPolicy must live in the same namespace as the
-                      endpoint.
+                      Reference to a TrafficPolicy resource to attach to the Endpoint. The
+                      referenced TrafficPolicy must live in the same namespace as the endpoint.
                     properties:
                       name:
                         description: The name of the Kubernetes resource being referenced
@@ -129,14 +130,8 @@ spec:
                     type: object
                 type: object
                 x-kubernetes-validations:
-                - message: spec.trafficPolicy.inline and spec.trafficPolicy.targetRef
-                    cannot both be set
-                  rule: '!(has(self.inline) && has(self.targetRef))'
-              trafficPolicyName:
-                description: |-
-                  Deprecated: use spec.trafficPolicy.targetRef.name instead.
-                  This field remains readable during the migration window.
-                type: string
+                - message: exactly one of inline or targetRef must be set on trafficPolicy
+                  rule: '[has(self.inline), has(self.targetRef)].exists_one(x, x)'
               url:
                 description: |-
                   The unique URL for this cloud endpoint. This URL is the public address. The following formats are accepted

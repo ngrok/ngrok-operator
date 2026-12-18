@@ -39,10 +39,8 @@ rules:
   resources:
   - secrets
   verbs:
-  - create
   - get
   - list
-  - update
   - watch
 - apiGroups:
   - ""
@@ -69,18 +67,6 @@ rules:
   - get
   - list
   - patch
-  - update
-  - watch
-# --- apps ---
-- apiGroups:
-  - apps
-  resources:
-  - deployments
-  verbs:
-  - create
-  - delete
-  - get
-  - list
   - update
   - watch
 # --- networking.k8s.io ---
@@ -224,8 +210,104 @@ rules:
   - list
   - watch
 # --- ingress.k8s.ngrok.com ---
+# Legacy Domains are no longer reconciled. The legacy finalizer sweeper
+# (internal/legacy, K8SOP-365) still strips ngrok finalizers from them.
+# LEGACY-domain-kind: drop with the legacy CRD in 1.1.
 - apiGroups:
   - ingress.k8s.ngrok.com
+  resources:
+  - domains
+  verbs:
+  - get
+  - list
+  - patch
+  - watch
+# Legacy IPPolicies are no longer reconciled. The legacy finalizer sweeper
+# (internal/legacy, K8SOP-365) still strips ngrok finalizers from them.
+# LEGACY-ippolicy-kind: drop with the legacy CRD in 1.1.
+- apiGroups:
+  - ingress.k8s.ngrok.com
+  resources:
+  - ippolicies
+  verbs:
+  - get
+  - list
+  - patch
+  - watch
+# --- ngrok.k8s.ngrok.com ---
+# LEGACY-agentendpoint-kind: drop with the legacy CRD in 1.1.
+# Only internal/legacy reads these now, to strip ngrok finalizers (K8SOP-365).
+- apiGroups:
+  - ngrok.k8s.ngrok.com
+  resources:
+  - agentendpoints
+  verbs:
+  - get
+  - list
+  - patch
+  - watch
+# LEGACY-cloudendpoint-kind: drop with the legacy CRD in 1.1.
+# Only internal/legacy reads these now, to strip ngrok finalizers (K8SOP-365).
+- apiGroups:
+  - ngrok.k8s.ngrok.com
+  resources:
+  - cloudendpoints
+  verbs:
+  - get
+  - list
+  - patch
+  - watch
+# KubernetesOperator is intentionally NOT in this role. The KubernetesOperator
+# CR is the api-manager's own state singleton and always lives in the release
+# namespace, independent of `watchNamespace`. Its rules live in
+# release-namespace-role.yaml.
+
+# LEGACY-trafficpolicy-kind: drop with the NgrokTrafficPolicy CRD in 1.1.
+# Only internal/legacy reads these now, to strip ngrok finalizers (K8SOP-365).
+- apiGroups:
+  - ngrok.k8s.ngrok.com
+  resources:
+  - ngroktrafficpolicies
+  verbs:
+  - get
+  - list
+  - patch
+  - watch
+# --- ngrok.com ---
+# ngrok.com/v1 TrafficPolicy rules: read verbs on the resource itself, write
+# verbs only on the status subresource. The api-manager reads traffic policies
+# and reports conditions on them; it never creates or deletes them.
+#
+# list/watch are load-bearing — TrafficPolicyReconciler does For(&TrafficPolicy{}),
+# both endpoint controllers Watches() it, and driver.Seed lists it. Without them
+# the informer cache cannot start and traffic policies silently stop working.
+- apiGroups:
+  - ngrok.com
+  resources:
+  - trafficpolicies
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - ngrok.com
+  resources:
+  - trafficpolicies/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - ngrok.com
+  resources:
+  - trafficpolicies/status
+  verbs:
+  - get
+  - patch
+  - update
+# Canonical ngrok.com/v1 Domain rules. The operator creates Domains for
+# Ingress, Gateway, CloudEndpoint and AgentEndpoint hostnames, reconciles them
+# against reserved domains in ngrok, and deletes stale ones.
+- apiGroups:
+  - ngrok.com
   resources:
   - domains
   verbs:
@@ -237,22 +319,24 @@ rules:
   - update
   - watch
 - apiGroups:
-  - ingress.k8s.ngrok.com
+  - ngrok.com
   resources:
   - domains/finalizers
   verbs:
   - patch
   - update
 - apiGroups:
-  - ingress.k8s.ngrok.com
+  - ngrok.com
   resources:
   - domains/status
   verbs:
   - get
   - patch
   - update
+# ngrok.com/v1 IPPolicy rules: the api-manager owns these objects'
+# finalizers and status, and manages the remote policy they describe.
 - apiGroups:
-  - ingress.k8s.ngrok.com
+  - ngrok.com
   resources:
   - ippolicies
   verbs:
@@ -263,28 +347,24 @@ rules:
   - update
   - watch
 - apiGroups:
-  - ingress.k8s.ngrok.com
+  - ngrok.com
   resources:
   - ippolicies/finalizers
   verbs:
   - patch
   - update
 - apiGroups:
-  - ingress.k8s.ngrok.com
+  - ngrok.com
   resources:
   - ippolicies/status
   verbs:
   - get
   - patch
   - update
-# --- bindings.k8s.ngrok.com ---
-# BoundEndpoint rules require a ClusterRole (the binding poller reconciles
-# BoundEndpoints and creates Services in any namespace, independent of
-# `watchNamespace`), so they live in bindings-cluster-role.yaml rather than this
-# watchNamespace-following Role.
-# --- ngrok.k8s.ngrok.com ---
+# Canonical ngrok.com/v1 AgentEndpoint rules. The managerdriver and the Service
+# controller create and delete the operator's AgentEndpoints.
 - apiGroups:
-  - ngrok.k8s.ngrok.com
+  - ngrok.com
   resources:
   - agentendpoints
   verbs:
@@ -296,22 +376,23 @@ rules:
   - update
   - watch
 - apiGroups:
-  - ngrok.k8s.ngrok.com
+  - ngrok.com
   resources:
   - agentendpoints/finalizers
   verbs:
   - patch
   - update
 - apiGroups:
-  - ngrok.k8s.ngrok.com
+  - ngrok.com
   resources:
   - agentendpoints/status
   verbs:
   - get
   - patch
   - update
+# Canonical ngrok.com/v1 CloudEndpoint rules.
 - apiGroups:
-  - ngrok.k8s.ngrok.com
+  - ngrok.com
   resources:
   - cloudendpoints
   verbs:
@@ -323,36 +404,16 @@ rules:
   - update
   - watch
 - apiGroups:
-  - ngrok.k8s.ngrok.com
+  - ngrok.com
   resources:
   - cloudendpoints/finalizers
   verbs:
   - patch
   - update
 - apiGroups:
-  - ngrok.k8s.ngrok.com
+  - ngrok.com
   resources:
   - cloudendpoints/status
-  verbs:
-  - get
-  - patch
-  - update
-# KubernetesOperator is intentionally NOT in this role. The KubernetesOperator
-# CR is the api-manager's own state singleton and always lives in the release
-# namespace, independent of `watchNamespace`. Its rules live in
-# release-namespace-role.yaml.
-- apiGroups:
-  - ngrok.k8s.ngrok.com
-  resources:
-  - ngroktrafficpolicies
-  verbs:
-  - get
-  - list
-  - watch
-- apiGroups:
-  - ngrok.k8s.ngrok.com
-  resources:
-  - ngroktrafficpolicies/status
   verbs:
   - get
   - patch

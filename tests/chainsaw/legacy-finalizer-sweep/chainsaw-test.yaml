@@ -1,0 +1,79 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/kyverno/chainsaw/main/.schemas/json/test-chainsaw-v1alpha1.json
+# K8SOP-365: delete this test with internal/legacy in 1.1.
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: legacy-finalizer-sweep
+spec:
+  description: |
+    Verifies the api-manager's legacy finalizer sweeper: legacy v1alpha1
+    objects never get an ngrok finalizer, one re-added by hand (as a 0.25 pod
+    would during a rollout) is removed again, and a foreign finalizer is kept.
+    Since 1.0 the legacy IPPolicy isn't reconciled (K8SOP-361), so it must
+    never get an ID either.
+  steps:
+  # The legacy object is created by script, not tracked by chainsaw, so the
+  # cleanup below can strip the test's own finalizer before deleting it. It
+  # runs even when a later step fails.
+  - name: create legacy objects
+    try:
+    - script:
+        content: kubectl create -n "$NAMESPACE" -f legacy-objects.yaml
+    cleanup:
+    - script:
+        timeout: 2m
+        content: |
+          rc=0
+          # LEGACY-ippolicy-kind: the legacy IPPolicy has no remote policy, so
+          # deleting it makes no ngrok call.
+          kubectl patch ippolicies.ingress.k8s.ngrok.com sweep -n "$NAMESPACE" --type=merge -p '{"metadata":{"finalizers":null}}' || true
+          kubectl delete ippolicies.ingress.k8s.ngrok.com sweep -n "$NAMESPACE" --ignore-not-found --timeout=60s || rc=1
+          exit $rc
+
+  - name: legacy objects carry no ngrok finalizer
+    try:
+    - script:
+        timeout: 30s
+        content: |
+          for res in ippolicies.ingress.k8s.ngrok.com; do
+            f=$(kubectl get "$res" sweep -n "$NAMESPACE" -o jsonpath='{.metadata.finalizers}') || exit 1
+            if [ -n "$f" ]; then
+              echo "ERROR: $res/sweep has finalizers $f"
+              exit 1
+            fi
+          done
+          echo "PASS: no finalizers"
+
+  - name: a re-added ngrok finalizer is removed and a foreign one kept
+    try:
+    - script:
+        timeout: 90s
+        content: |
+          set -e
+          for res in ippolicies.ingress.k8s.ngrok.com; do
+            kubectl patch "$res" sweep -n "$NAMESPACE" --type=merge \
+              -p '{"metadata":{"finalizers":["ngrok.com/finalizer","k8s.ngrok.com/finalizer","example.com/keep"]}}'
+            for i in $(seq 1 60); do
+              f=$(kubectl get "$res" sweep -n "$NAMESPACE" -o jsonpath='{.metadata.finalizers}')
+              [ "$f" = '["example.com/keep"]' ] && break
+              sleep 1
+            done
+            if [ "$f" != '["example.com/keep"]' ]; then
+              echo "ERROR: $res/sweep finalizers are $f"
+              exit 1
+            fi
+            # 1.0 doesn't reconcile the legacy IPPolicy, so it must have no ID.
+            id=$(kubectl get "$res" sweep -n "$NAMESPACE" -o jsonpath='{.status.id}')
+            if [ -n "$id" ]; then
+              echo "ERROR: $res/sweep got status.id $id, but 1.0 doesn't reconcile it"
+              exit 1
+            fi
+            echo "PASS: $res/sweep swept, no ID"
+          done
+    finally:
+    # Remove the test's own finalizer even when the check fails.
+    - script:
+        content: |
+          for res in ippolicies.ingress.k8s.ngrok.com; do
+            kubectl patch "$res" sweep -n "$NAMESPACE" --type=merge -p '{"metadata":{"finalizers":null}}'
+          done

@@ -46,10 +46,14 @@ var (
 
 func addKnownTypes(s *runtime.Scheme) error {
 	s.AddKnownTypes(GroupVersion,
+		// LEGACY-domain-kind: BEGIN — drop the two Domain entries in 1.1.
 		&Domain{},
 		&DomainList{},
+		// LEGACY-domain-kind: END
+		// LEGACY-ippolicy-kind: BEGIN — drop the two IPPolicy entries in 1.1.
 		&IPPolicy{},
 		&IPPolicyList{},
+		// LEGACY-ippolicy-kind: END
 	)
 	metav1.AddToGroupVersion(s, GroupVersion)
 	return nil

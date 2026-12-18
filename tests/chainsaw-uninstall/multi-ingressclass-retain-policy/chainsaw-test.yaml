@@ -33,7 +33,7 @@ spec:
     - name: cleanup conflicting CRDs and helm releases
       try:
         - script:
-            timeout: 60s
+            timeout: 2m
             content: |
               ../_fixtures/cleanup-cluster.sh namespace-a namespace-b
 
@@ -75,8 +75,7 @@ spec:
                  \
                 --values ../_fixtures/values-base.yaml \
                 --values ./values-operator-a.yaml \
-                --set credentials.apiKey=${NGROK_API_KEY} \
-                --set credentials.authtoken=${NGROK_AUTHTOKEN} \
+                --set ngrok.credentials.accessToken=${NGROK_ACCESS_TOKEN} \
                 --wait --timeout 2m
 
     - name: deploy operator-b (watches namespace-b, ingress class ngrok-b)
@@ -89,8 +88,7 @@ spec:
                  \
                 --values ../_fixtures/values-base.yaml \
                 --values ./values-operator-b.yaml \
-                --set credentials.apiKey=${NGROK_API_KEY} \
-                --set credentials.authtoken=${NGROK_AUTHTOKEN} \
+                --set ngrok.credentials.accessToken=${NGROK_ACCESS_TOKEN} \
                 --wait --timeout 2m
 
     - name: wait for both KubernetesOperators to be registered
@@ -98,7 +96,7 @@ spec:
         - assert:
             timeout: 2m
             resource:
-              apiVersion: ngrok.k8s.ngrok.com/v1alpha1
+              apiVersion: ngrok.com/v1
               kind: KubernetesOperator
               metadata:
                 namespace: namespace-a
@@ -108,7 +106,7 @@ spec:
         - assert:
             timeout: 2m
             resource:
-              apiVersion: ngrok.k8s.ngrok.com/v1alpha1
+              apiVersion: ngrok.com/v1
               kind: KubernetesOperator
               metadata:
                 namespace: namespace-b
@@ -121,8 +119,8 @@ spec:
         - script:
             timeout: 30s
             content: |
-              KO_ID_A=$(kubectl get kubernetesoperator ngrok-operator-a -n namespace-a -o jsonpath='{.status.id}')
-              KO_ID_B=$(kubectl get kubernetesoperator ngrok-operator-b -n namespace-b -o jsonpath='{.status.id}')
+              KO_ID_A=$(kubectl get kubernetesoperators.ngrok.com ngrok-operator-a -n namespace-a -o jsonpath='{.status.id}')
+              KO_ID_B=$(kubectl get kubernetesoperators.ngrok.com ngrok-operator-b -n namespace-b -o jsonpath='{.status.id}')
               echo "KubernetesOperator A ID: $KO_ID_A"
               echo "KubernetesOperator B ID: $KO_ID_B"
               echo "$KO_ID_A" > /tmp/ko-id-ingclass-a.txt
@@ -157,7 +155,7 @@ spec:
                 name: uninstall-test-ingress-a
                 namespace: namespace-a
                 finalizers:
-                  - k8s.ngrok.com/finalizer
+                  - ngrok.com/finalizer
         - assert:
             timeout: 2m
             resource:
@@ -167,7 +165,7 @@ spec:
                 name: uninstall-test-ingress-b
                 namespace: namespace-b
                 finalizers:
-                  - k8s.ngrok.com/finalizer
+                  - ngrok.com/finalizer
 
     - name: verify Ingresses created CloudEndpoints and AgentEndpoints
       try:
@@ -180,7 +178,7 @@ spec:
               # Check CloudEndpoint URLs (more reliable than names which may have hashes)
               
               # Verify operator-a created CloudEndpoint in namespace-a
-              CLOUD_EP_URLS_A=$(kubectl get cloudendpoint -n namespace-a -o jsonpath='{.items[*].spec.url}')
+              CLOUD_EP_URLS_A=$(kubectl get cloudendpoints.ngrok.com -n namespace-a -o jsonpath='{.items[*].spec.url}')
               if echo "$CLOUD_EP_URLS_A" | grep -q "uninstall-test-ingress-a.internal"; then
                 echo "✓ Ingress A created CloudEndpoint for uninstall-test-ingress-a.internal"
               else
@@ -198,7 +196,7 @@ spec:
               echo "✓ Found AgentEndpoint(s) in namespace-a: $AGENT_EPS_A"
               
               # Verify operator-b created CloudEndpoint in namespace-b
-              CLOUD_EP_URLS_B=$(kubectl get cloudendpoint -n namespace-b -o jsonpath='{.items[*].spec.url}')
+              CLOUD_EP_URLS_B=$(kubectl get cloudendpoints.ngrok.com -n namespace-b -o jsonpath='{.items[*].spec.url}')
               if echo "$CLOUD_EP_URLS_B" | grep -q "uninstall-test-ingress-b.internal"; then
                 echo "✓ Ingress B created CloudEndpoint for uninstall-test-ingress-b.internal"
               else
@@ -302,7 +300,7 @@ spec:
                 name: uninstall-test-ingress-b
                 namespace: namespace-b
                 finalizers:
-                  - k8s.ngrok.com/finalizer
+                  - ngrok.com/finalizer
 
     - name: verify operator-b's endpoint STILL EXISTS in ngrok API
       try:

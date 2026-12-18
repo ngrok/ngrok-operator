@@ -1,18 +1,12 @@
 {
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
-    # Go 1.26.10 only (eMudhra CA compromise, IR-88). nixpkgs-unstable is
-    # still on 1.26.9, and bumping the main nixpkgs input would also upgrade
-    # golangci-lint and controller-gen on this branch. Drop this input and use
-    # pkgs.go_1_26 again once unstable has 1.26.10.
-    nixpkgs-go.url = "github:NixOS/nixpkgs/67c4421ad610753e77809d6c423010c953d14117";
     flake-utils.url = "github:numtide/flake-utils";
   };
   outputs =
     {
       self,
       nixpkgs,
-      nixpkgs-go,
       flake-utils,
     }:
     (flake-utils.lib.eachDefaultSystem (
@@ -23,6 +17,25 @@
           config = {
             allowUnfreePredicate = pkg: pkg.pname == "ngrok";
           };
+        };
+
+        # Tools that parse our source with their own embedded go/types must be
+        # built with the same Go toolchain we target. A tool built with go1.26
+        # rejects go1.27 source outright ("method must have no type parameters"
+        # for generic methods; golangci-lint refuses to start at all). Drop
+        # these overrides once nixpkgs builds them with go 1.27 by default.
+        goVersion = pkgs.go_1_27;
+
+        kubernetes-controller-tools = pkgs.kubernetes-controller-tools.override {
+          buildGoModule = pkgs.buildGo127Module;
+        };
+        # goimports parses our source too, and `go` here is the toolchain it
+        # wraps itself with. Note: go-tools (staticcheck) is deliberately NOT
+        # rebuilt against go 1.27 -- its own test suite fails under 1.27 for the
+        # same reason golangci-lint's vendored copy does (see .golangci.yml).
+        gotools = pkgs.gotools.override {
+          buildGoModule = pkgs.buildGo127Module;
+          go = pkgs.go_1_27;
         };
 
         readmeGeneratorForHelm = pkgs.buildNpmPackage {
@@ -53,10 +66,9 @@
 
             Welcome to the ngrok-operator development environment!
 
-            Please make sure you have the following environment variables set:
+            Please make sure you have the following environment variable set:
 
-              NGROK_API_KEY      - Your ngrok API key
-              NGROK_AUTHTOKEN    - Your ngrok authtoken
+              NGROK_ACCESS_TOKEN    - Your ngrok access token
 
             If you are using GitHub Codespaces, a kind cluster should
             already be running. You can verify this by running:
@@ -86,8 +98,7 @@
             with pkgs;
             [
               bashInteractive
-              git
-              nixpkgs-go.legacyPackages.${system}.go_1_26
+              goVersion
               go-tools
               golangci-lint
               gotools
@@ -120,7 +131,8 @@
 
           shellHook = ''
             export KUBEBUILDER_ASSETS="$(setup-envtest use $ENVTEST_K8S_VERSION -p path)"
-            devhelp
+            # Only greet people; keep scripted and agent shells quiet.
+            if [[ $- == *i* ]]; then devhelp; fi
           '';
         };
       }

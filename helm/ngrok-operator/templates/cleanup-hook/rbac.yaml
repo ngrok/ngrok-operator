@@ -1,4 +1,4 @@
-{{- if .Values.cleanupHook.enabled }}
+{{- if .Values.ngrok.features.cleanup.enabled }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -24,7 +24,7 @@ metadata:
     "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 rules:
   - apiGroups:
-      - ngrok.k8s.ngrok.com
+      - ngrok.com
     resources:
       - kubernetesoperators
     verbs:

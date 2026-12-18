@@ -14,15 +14,14 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/ngrok/ngrok-operator/internal/controller/labels"
 )
 
-// LEGACY-PREFIX-MIGRATION: an existing Domain stamped with only the legacy
-// controller labels by a previous operator version must get the new label pair
-// backfilled by applyDomains. CreateOrPatch's Get overwrites the object
-// initializer, so the backfill has to happen inside the mutate function.
-func TestApplyDomains_BackfillsLegacyOnlyDomain(t *testing.T) {
+// An existing Domain without the controller labels gets them backfilled by
+// applyDomains. CreateOrPatch's Get overwrites the object initializer, so the
+// backfill has to happen inside the mutate function.
+func TestApplyDomains_BackfillsControllerLabels(t *testing.T) {
 	const (
 		controllerNamespace = "ngrok-system"
 		controllerName      = "ngrok-operator"
@@ -31,18 +30,13 @@ func TestApplyDomains_BackfillsLegacyOnlyDomain(t *testing.T) {
 
 	scheme := runtime.NewScheme()
 	require.NoError(t, clientgoscheme.AddToScheme(scheme))
-	require.NoError(t, ingressv1alpha1.AddToScheme(scheme))
+	require.NoError(t, ngrokv1.AddToScheme(scheme))
 
-	existing := &ingressv1alpha1.Domain{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      domainName,
-			Namespace: "default",
-			Labels: map[string]string{
-				labels.LegacyControllerName:      controllerName,
-				labels.LegacyControllerNamespace: controllerNamespace,
-			},
-		},
-		Spec: ingressv1alpha1.DomainSpec{Domain: "example.com"},
+	existing := &ngrokv1.Domain{
+		Name:      domainName,
+		Namespace: "default",
+		Labels:    map[string]string{"custom-label": "custom-value"},
+		Spec:      ngrokv1.DomainSpec{Domain: "example.com"},
 	}
 
 	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(existing).Build()
@@ -54,21 +48,20 @@ func TestApplyDomains_BackfillsLegacyOnlyDomain(t *testing.T) {
 		types.NamespacedName{Namespace: controllerNamespace, Name: controllerName},
 	)
 
-	desired := map[string]ingressv1alpha1.Domain{
+	desired := map[string]ngrokv1.Domain{
 		"example.com": {
 			ObjectMeta: metav1.ObjectMeta{Name: domainName, Namespace: "default"},
-			Spec:       ingressv1alpha1.DomainSpec{Domain: "example.com"},
+			Spec:       ngrokv1.DomainSpec{Domain: "example.com"},
 		},
 	}
 
 	require.NoError(t, d.applyDomains(context.Background(), c, desired))
 
-	got := &ingressv1alpha1.Domain{}
+	got := &ngrokv1.Domain{}
 	require.NoError(t, c.Get(context.Background(), client.ObjectKeyFromObject(existing), got))
 
 	gotLabels := got.GetLabels()
-	assert.Equal(t, controllerName, gotLabels[labels.ControllerName], "new controller-name label backfilled")
-	assert.Equal(t, controllerNamespace, gotLabels[labels.ControllerNamespace], "new controller-namespace label backfilled")
-	assert.Equal(t, controllerName, gotLabels[labels.LegacyControllerName], "legacy controller-name label retained")
-	assert.Equal(t, controllerNamespace, gotLabels[labels.LegacyControllerNamespace], "legacy controller-namespace label retained")
+	assert.Equal(t, controllerName, gotLabels[labels.ControllerName], "controller-name label backfilled")
+	assert.Equal(t, controllerNamespace, gotLabels[labels.ControllerNamespace], "controller-namespace label backfilled")
+	assert.Equal(t, "custom-value", gotLabels["custom-label"], "existing labels kept")
 }

@@ -33,3 +33,6 @@ e2e-fixtures/*/config*.yaml
 
 # Ignore local scripts and utilities
 local/*
+
+# Amp orb portal state
+.amp/portals/*

@@ -1,9 +1,6 @@
 dependencies:
-- name: common
-  repository: oci://registry-1.docker.io/bitnamicharts
-  version: 2.41.0
 - name: ngrok-crds
   repository: file://../ngrok-crds
-  version: 0.4.0-rc.2
-digest: sha256:9eb05477d5dc5f41c981c1ad164e299f7e495d897d58319fb0de0c6afecf20bf
-generated: "2026-08-04T18:28:33.166182414Z"
+  version: 0.5.0
+digest: sha256:459ad9fc7c19e9910018615acfa1d2844d31469f79ffdfbb0b69932e723c4378
+generated: "2026-12-16T20:43:05.234420546Z"

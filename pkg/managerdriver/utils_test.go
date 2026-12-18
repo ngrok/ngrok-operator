@@ -5,13 +5,12 @@ import (
 
 	"github.com/go-logr/logr"
 	common "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/ngrok/ngrok-operator/internal/ir"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	netv1 "k8s.io/api/networking/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func TestSanitizeStringForURL(t *testing.T) {
@@ -441,38 +440,19 @@ func TestGetProtoForServicePort(t *testing.T) {
 			want:        ir.IRProtocol_HTTPS,
 		},
 		{
-			name:        "legacy only falls back",
+			name:        "legacy k8s.ngrok.com key is ignored",
 			annotations: map[string]string{"k8s.ngrok.com/app-protocols": `{"p":"TLS"}`},
-			want:        ir.IRProtocol_TLS,
+			want:        ir.IRProtocol_HTTP,
 		},
 		{
-			name: "both present canonical wins",
-			annotations: map[string]string{
-				"ngrok.com/app-protocols":     `{"p":"HTTPS"}`,
-				"k8s.ngrok.com/app-protocols": `{"p":"TCP"}`,
-			},
-			want: ir.IRProtocol_HTTPS,
+			name:        "invalid canonical value errors",
+			annotations: map[string]string{"ngrok.com/app-protocols": `not-json`},
+			wantErr:     true,
 		},
 		{
-			name: "canonical present but invalid does not fall back",
-			annotations: map[string]string{
-				"ngrok.com/app-protocols":     `not-json`,
-				"k8s.ngrok.com/app-protocols": `{"p":"TCP"}`,
-			},
-			wantErr: true,
-		},
-		{
-			// Empty-as-unset is the pre-existing semantic (the current code
-			// ignores an empty legacy annotation); making empty error would
-			// break upgrades for anyone carrying an empty legacy key. An
-			// empty canonical key still shadows the legacy key (presence
-			// wins), it just resolves to "unset" → default protocol.
-			name: "canonical present but empty shadows legacy and means unset",
-			annotations: map[string]string{
-				"ngrok.com/app-protocols":     "",
-				"k8s.ngrok.com/app-protocols": `{"p":"TCP"}`,
-			},
-			want: ir.IRProtocol_HTTP,
+			name:        "empty canonical value means unset",
+			annotations: map[string]string{"ngrok.com/app-protocols": ""},
+			want:        ir.IRProtocol_HTTP,
 		},
 		{
 			name:        "neither present uses default",
@@ -483,9 +463,8 @@ func TestGetProtoForServicePort(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			svc := &corev1.Service{ObjectMeta: metav1.ObjectMeta{
-				Name: "svc", Namespace: "ns", Annotations: tc.annotations,
-			}}
+			svc := &corev1.Service{
+				Name: "svc", Namespace: "ns", Annotations: tc.annotations}
 			got, err := getProtoForServicePort(logr.Discard(), svc, "p", ir.IRProtocol_HTTP)
 			if tc.wantErr {
 				assert.Error(t, err)
@@ -505,14 +484,14 @@ func TestGetPortAppProtocol(t *testing.T) {
 	}{
 		{name: "nil", appProtocol: nil, want: nil},
 		{name: "canonical http2", appProtocol: new("ngrok.com/http2"), want: new(common.ApplicationProtocol_HTTP2)},
-		{name: "legacy http2", appProtocol: new("k8s.ngrok.com/http2"), want: new(common.ApplicationProtocol_HTTP2)},
+		{name: "legacy k8s.ngrok.com/http2 ignored", appProtocol: new("k8s.ngrok.com/http2"), want: nil},
 		{name: "h2c", appProtocol: new("kubernetes.io/h2c"), want: new(common.ApplicationProtocol_HTTP2)},
 		{name: "unknown ignored", appProtocol: new("grpc"), want: nil},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			svc := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: "svc", Namespace: "ns"}}
+			svc := &corev1.Service{Name: "svc", Namespace: "ns"}
 			port := &corev1.ServicePort{Name: "p", AppProtocol: tc.appProtocol}
 			assert.Equal(t, tc.want, getPortAppProtocol(logr.Discard(), svc, port))
 		})
@@ -530,19 +509,19 @@ func TestCalculateIngressLoadBalancerIPStatus_DeterministicOrder(t *testing.T) {
 		},
 	}
 
-	domains := map[string]ingressv1alpha1.Domain{
+	domains := map[string]ngrokv1.Domain{
 		"charlie.example.com": {
-			Status: ingressv1alpha1.DomainStatus{
+			Status: ngrokv1.DomainStatus{
 				CNAMETarget: new("charlie.cname.ngrok.io"),
 			},
 		},
 		"alpha.example.com": {
-			Status: ingressv1alpha1.DomainStatus{
+			Status: ngrokv1.DomainStatus{
 				CNAMETarget: new("alpha.cname.ngrok.io"),
 			},
 		},
 		"bravo.example.com": {
-			Status: ingressv1alpha1.DomainStatus{
+			Status: ngrokv1.DomainStatus{
 				CNAMETarget: new("bravo.cname.ngrok.io"),
 			},
 		},

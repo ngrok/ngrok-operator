@@ -28,9 +28,9 @@ import (
 	"time"
 
 	testutils "github.com/ngrok/ngrok-operator/internal/testutils"
+	"github.com/ngrok/ngrok-operator/internal/util"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
@@ -67,10 +67,8 @@ var _ = Describe("TCPRoute controller", Ordered, func() {
 				CreateGatewayAndWaitForAcceptance(ctx, gw, timeout, interval)
 
 				route = &gatewayv1alpha2.TCPRoute{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      testutils.RandomName("tcproute"),
-						Namespace: "default",
-					},
+					Name:      testutils.RandomName("tcproute"),
+					Namespace: "default",
 					Spec: gatewayv1alpha2.TCPRouteSpec{
 						CommonRouteSpec: gatewayv1.CommonRouteSpec{
 							ParentRefs: []gatewayv1.ParentReference{{
@@ -79,10 +77,8 @@ var _ = Describe("TCPRoute controller", Ordered, func() {
 						},
 						Rules: []gatewayv1alpha2.TCPRouteRule{{
 							BackendRefs: []gatewayv1alpha2.BackendRef{{
-								BackendObjectReference: gatewayv1.BackendObjectReference{
-									Name: gatewayv1.ObjectName("example-svc"),
-									Port: ptr.To[int32](8080),
-								},
+								Name: gatewayv1.ObjectName("example-svc"),
+								Port: ptr.To[int32](8080),
 							}},
 						}},
 					},
@@ -99,7 +95,7 @@ var _ = Describe("TCPRoute controller", Ordered, func() {
 				Eventually(func(g Gomega) {
 					obj := &gatewayv1alpha2.TCPRoute{}
 					g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(route), obj)).To(Succeed())
-					g.Expect(obj.Finalizers).To(ContainElement("k8s.ngrok.com/finalizer"))
+					g.Expect(obj.Finalizers).To(ContainElement(util.FinalizerName))
 
 					routes := driver.GetStore().ListTCPRoutes()
 					g.Expect(routes).To(HaveLen(1))
@@ -143,10 +139,8 @@ var _ = Describe("TCPRoute controller", Ordered, func() {
 				Expect(k8sClient.Create(ctx, unmanagedGateway)).To(Succeed())
 
 				route = &gatewayv1alpha2.TCPRoute{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      testutils.RandomName("tcproute"),
-						Namespace: "default",
-					},
+					Name:      testutils.RandomName("tcproute"),
+					Namespace: "default",
 					Spec: gatewayv1alpha2.TCPRouteSpec{
 						CommonRouteSpec: gatewayv1.CommonRouteSpec{
 							ParentRefs: []gatewayv1.ParentReference{{
@@ -155,10 +149,8 @@ var _ = Describe("TCPRoute controller", Ordered, func() {
 						},
 						Rules: []gatewayv1alpha2.TCPRouteRule{{
 							BackendRefs: []gatewayv1alpha2.BackendRef{{
-								BackendObjectReference: gatewayv1.BackendObjectReference{
-									Name: gatewayv1.ObjectName("example-svc"),
-									Port: ptr.To[int32](8080),
-								},
+								Name: gatewayv1.ObjectName("example-svc"),
+								Port: ptr.To[int32](8080),
 							}},
 						}},
 					},
@@ -175,7 +167,7 @@ var _ = Describe("TCPRoute controller", Ordered, func() {
 				Consistently(func(g Gomega) {
 					obj := &gatewayv1alpha2.TCPRoute{}
 					g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(route), obj)).To(Succeed())
-					g.Expect(obj.Finalizers).NotTo(ContainElement("k8s.ngrok.com/finalizer"))
+					g.Expect(util.HasFinalizer(obj)).To(BeFalse())
 
 					routes := driver.GetStore().ListTCPRoutes()
 					g.Expect(routes).To(BeEmpty())

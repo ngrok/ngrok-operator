@@ -7,26 +7,24 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	domainpkg "github.com/ngrok/ngrok-operator/internal/domain"
 )
 
 // Helper function to create a test CloudEndpoint
-func createTestCloudEndpoint(name, namespace string) *ngrokv1alpha1.CloudEndpoint {
-	return &ngrokv1alpha1.CloudEndpoint{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:       name,
-			Namespace:  namespace,
-			Generation: 1,
-		},
-		Status: ngrokv1alpha1.CloudEndpointStatus{
+func createTestCloudEndpoint(name, namespace string) *ngrokv1.CloudEndpoint {
+	return &ngrokv1.CloudEndpoint{
+		Name:       name,
+		Namespace:  namespace,
+		Generation: 1,
+		Status: ngrokv1.CloudEndpointStatus{
 			Conditions: []metav1.Condition{},
 		},
 	}
 }
 
 // Helper function to create a test CloudEndpoint with conditions
-func createTestCloudEndpointWithConditions(name, namespace string, conditions []metav1.Condition) *ngrokv1alpha1.CloudEndpoint {
+func createTestCloudEndpointWithConditions(name, namespace string, conditions []metav1.Condition) *ngrokv1.CloudEndpoint {
 	endpoint := createTestCloudEndpoint(name, namespace)
 	endpoint.Status.Conditions = conditions
 	return endpoint
@@ -53,35 +51,35 @@ func createNotReadyDomainResult(reason, message string) *domainpkg.DomainResult 
 func TestCalculateCloudEndpointReadyCondition_AllReady(t *testing.T) {
 	endpoint := createTestCloudEndpointWithConditions("test-endpoint", "default", []metav1.Condition{
 		{
-			Type:   ConditionCloudEndpointCreated,
+			Type:   ngrokv1.CloudEndpointConditionCreated,
 			Status: metav1.ConditionTrue,
-			Reason: ReasonCloudEndpointCreated,
+			Reason: ngrokv1.CloudEndpointReasonCreated,
 		},
 	})
 	domainResult := createReadyDomainResult()
 
 	calculateCloudEndpointReadyCondition(endpoint, domainResult)
 
-	readyCondition := meta.FindStatusCondition(endpoint.Status.Conditions, ConditionCloudEndpointReady)
+	readyCondition := meta.FindStatusCondition(endpoint.Status.Conditions, ngrokv1.CloudEndpointConditionReady)
 	assert.NotNil(t, readyCondition)
 	assert.Equal(t, metav1.ConditionTrue, readyCondition.Status)
-	assert.Equal(t, ReasonCloudEndpointActive, readyCondition.Reason)
+	assert.Equal(t, ngrokv1.CloudEndpointReasonActive, readyCondition.Reason)
 	assert.Equal(t, "CloudEndpoint is active and ready", readyCondition.Message)
 }
 
 func TestCalculateCloudEndpointReadyCondition_DomainNotReady(t *testing.T) {
 	endpoint := createTestCloudEndpointWithConditions("test-endpoint", "default", []metav1.Condition{
 		{
-			Type:   ConditionCloudEndpointCreated,
+			Type:   ngrokv1.CloudEndpointConditionCreated,
 			Status: metav1.ConditionTrue,
-			Reason: ReasonCloudEndpointCreated,
+			Reason: ngrokv1.CloudEndpointReasonCreated,
 		},
 	})
 	domainResult := createNotReadyDomainResult("ProvisioningError", "Certificate provisioning in progress")
 
 	calculateCloudEndpointReadyCondition(endpoint, domainResult)
 
-	readyCondition := meta.FindStatusCondition(endpoint.Status.Conditions, ConditionCloudEndpointReady)
+	readyCondition := meta.FindStatusCondition(endpoint.Status.Conditions, ngrokv1.CloudEndpointConditionReady)
 	assert.NotNil(t, readyCondition)
 	assert.Equal(t, metav1.ConditionFalse, readyCondition.Status)
 	assert.Equal(t, "ProvisioningError", readyCondition.Reason)
@@ -91,9 +89,9 @@ func TestCalculateCloudEndpointReadyCondition_DomainNotReady(t *testing.T) {
 func TestCalculateCloudEndpointReadyCondition_DomainNotReadyNoReason(t *testing.T) {
 	endpoint := createTestCloudEndpointWithConditions("test-endpoint", "default", []metav1.Condition{
 		{
-			Type:   ConditionCloudEndpointCreated,
+			Type:   ngrokv1.CloudEndpointConditionCreated,
 			Status: metav1.ConditionTrue,
-			Reason: ReasonCloudEndpointCreated,
+			Reason: ngrokv1.CloudEndpointReasonCreated,
 		},
 	})
 	domainResult := &domainpkg.DomainResult{
@@ -103,7 +101,7 @@ func TestCalculateCloudEndpointReadyCondition_DomainNotReadyNoReason(t *testing.
 
 	calculateCloudEndpointReadyCondition(endpoint, domainResult)
 
-	readyCondition := meta.FindStatusCondition(endpoint.Status.Conditions, ConditionCloudEndpointReady)
+	readyCondition := meta.FindStatusCondition(endpoint.Status.Conditions, ngrokv1.CloudEndpointConditionReady)
 	assert.NotNil(t, readyCondition)
 	assert.Equal(t, metav1.ConditionFalse, readyCondition.Status)
 	assert.Equal(t, "DomainNotReady", readyCondition.Reason)
@@ -113,9 +111,9 @@ func TestCalculateCloudEndpointReadyCondition_DomainNotReadyNoReason(t *testing.
 func TestCalculateCloudEndpointReadyCondition_CloudEndpointNotCreated(t *testing.T) {
 	endpoint := createTestCloudEndpointWithConditions("test-endpoint", "default", []metav1.Condition{
 		{
-			Type:    ConditionCloudEndpointCreated,
+			Type:    ngrokv1.CloudEndpointConditionCreated,
 			Status:  metav1.ConditionFalse,
-			Reason:  ReasonCloudEndpointCreationFailed,
+			Reason:  ngrokv1.CloudEndpointReasonCreationFailed,
 			Message: "Failed to create CloudEndpoint",
 		},
 	})
@@ -123,10 +121,10 @@ func TestCalculateCloudEndpointReadyCondition_CloudEndpointNotCreated(t *testing
 
 	calculateCloudEndpointReadyCondition(endpoint, domainResult)
 
-	readyCondition := meta.FindStatusCondition(endpoint.Status.Conditions, ConditionCloudEndpointReady)
+	readyCondition := meta.FindStatusCondition(endpoint.Status.Conditions, ngrokv1.CloudEndpointConditionReady)
 	assert.NotNil(t, readyCondition)
 	assert.Equal(t, metav1.ConditionFalse, readyCondition.Status)
-	assert.Equal(t, ReasonCloudEndpointCreationFailed, readyCondition.Reason)
+	assert.Equal(t, ngrokv1.CloudEndpointReasonCreationFailed, readyCondition.Reason)
 	assert.Equal(t, "Failed to create CloudEndpoint", readyCondition.Message)
 }
 
@@ -138,7 +136,7 @@ func TestCalculateCloudEndpointReadyCondition_CloudEndpointNotCreatedNoCondition
 
 	calculateCloudEndpointReadyCondition(endpoint, domainResult)
 
-	readyCondition := meta.FindStatusCondition(endpoint.Status.Conditions, ConditionCloudEndpointReady)
+	readyCondition := meta.FindStatusCondition(endpoint.Status.Conditions, ngrokv1.CloudEndpointConditionReady)
 	assert.NotNil(t, readyCondition)
 	assert.Equal(t, metav1.ConditionFalse, readyCondition.Status)
 	assert.Equal(t, "Pending", readyCondition.Reason)
@@ -149,9 +147,9 @@ func TestCalculateCloudEndpointReadyCondition_MultipleIssues(t *testing.T) {
 	// Domain not ready should take precedence over other issues
 	endpoint := createTestCloudEndpointWithConditions("test-endpoint", "default", []metav1.Condition{
 		{
-			Type:    ConditionCloudEndpointCreated,
+			Type:    ngrokv1.CloudEndpointConditionCreated,
 			Status:  metav1.ConditionFalse,
-			Reason:  ReasonCloudEndpointCreationFailed,
+			Reason:  ngrokv1.CloudEndpointReasonCreationFailed,
 			Message: "Failed to create CloudEndpoint",
 		},
 	})
@@ -159,31 +157,29 @@ func TestCalculateCloudEndpointReadyCondition_MultipleIssues(t *testing.T) {
 
 	calculateCloudEndpointReadyCondition(endpoint, domainResult)
 
-	readyCondition := meta.FindStatusCondition(endpoint.Status.Conditions, ConditionCloudEndpointReady)
+	readyCondition := meta.FindStatusCondition(endpoint.Status.Conditions, ngrokv1.CloudEndpointConditionReady)
 	assert.NotNil(t, readyCondition)
 	assert.Equal(t, metav1.ConditionFalse, readyCondition.Status)
 	assert.Equal(t, "ProvisioningError", readyCondition.Reason)
 	assert.Equal(t, "Certificate provisioning in progress", readyCondition.Message)
 }
 
-func TestCalculateCloudEndpointReadyCondition_UnknownState(t *testing.T) {
-	// This should not happen in practice, but test the default case
+func TestCalculateCloudEndpointReadyCondition_TrafficPolicyFailure(t *testing.T) {
 	endpoint := createTestCloudEndpointWithConditions("test-endpoint", "default", []metav1.Condition{
 		{
-			Type:   ConditionCloudEndpointCreated,
-			Status: metav1.ConditionTrue,
-			Reason: ReasonCloudEndpointCreated,
+			Type:    ngrokv1.EndpointConditionTrafficPolicyApplied,
+			Status:  metav1.ConditionFalse,
+			Reason:  "TrafficPolicyNotFound",
+			Message: "policy missing",
 		},
 	})
 	domainResult := createReadyDomainResult()
 
-	// Manually set a condition that would cause the switch to hit default case
-	// This is a bit artificial but tests the default branch
 	calculateCloudEndpointReadyCondition(endpoint, domainResult)
 
-	readyCondition := meta.FindStatusCondition(endpoint.Status.Conditions, ConditionCloudEndpointReady)
+	readyCondition := meta.FindStatusCondition(endpoint.Status.Conditions, ngrokv1.CloudEndpointConditionReady)
 	assert.NotNil(t, readyCondition)
-	assert.Equal(t, metav1.ConditionTrue, readyCondition.Status)
-	assert.Equal(t, ReasonCloudEndpointActive, readyCondition.Reason)
-	assert.Equal(t, "CloudEndpoint is active and ready", readyCondition.Message)
+	assert.Equal(t, metav1.ConditionFalse, readyCondition.Status)
+	assert.Equal(t, "TrafficPolicyNotFound", readyCondition.Reason)
+	assert.Equal(t, "policy missing", readyCondition.Message)
 }

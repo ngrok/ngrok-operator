@@ -6,7 +6,7 @@ All ngrok-operator CRDs belong to a single API group `ngrok.com` at version `v1`
 
 | API Group   | Version | CRDs                                                                             |
 |-------------|---------|----------------------------------------------------------------------------------|
-| `ngrok.com` | `v1`    | AgentEndpoint, CloudEndpoint, KubernetesOperator, TrafficPolicy, Domain, IPPolicy, BoundEndpoint |
+| `ngrok.com` | `v1`    | AgentEndpoint, CloudEndpoint, KubernetesOperator, TrafficPolicy, Domain, IPPolicy |
 
 See [migration-v1.md](../migration-v1.md) for the upgrade path from `v1alpha1` to `v1`.
 
@@ -82,7 +82,7 @@ Controllers set owner references on child resources they create. For example, th
 
 ## Status Reflects ngrok API State
 
-For CRDs that correspond to ngrok API resources (AgentEndpoint, CloudEndpoint, Domain, IPPolicy, KubernetesOperator, BoundEndpoint), status fields reflect the state returned by the ngrok API after reconciliation. `TrafficPolicy` is an exception — it has no corresponding ngrok API resource and its status reflects local validation only.
+For CRDs that correspond to ngrok API resources (AgentEndpoint, CloudEndpoint, Domain, IPPolicy, KubernetesOperator), status fields reflect the state returned by the ngrok API after reconciliation. `TrafficPolicy` is an exception — it has no corresponding ngrok API resource and its status reflects local validation only.
 
 ## Default Field Values
 
@@ -93,14 +93,9 @@ Most CRDs that correspond to ngrok API resources include:
 | `description` | `"Created by the ngrok-operator"`     |
 | `metadata`    | `{"owned-by": "ngrok-operator"}`      |
 
-> The `metadata` default shows the logical key/value content. During the
-> migration window (0.24) it is written in the **JSON-string** form
-> (`'{"owned-by":"ngrok-operator"}'`) for rollback safety; it flips to the object
-> form at the cleanup release. See [`metadata` format](#metadata-format) below.
-
 ### `metadata` format
 
-**End goal:** `metadata` is a map of string key/value pairs
+`metadata` is a map of string key/value pairs
 (`map[string]string`) on every ngrok-backed CRD (`Domain`, `IPPolicy` and its
 `rules[]`, `KubernetesOperator`, `CloudEndpoint`, `AgentEndpoint`). Users express
 metadata as native YAML:
@@ -127,12 +122,6 @@ against the string ngrok has stored to decide whether an update is needed
 to the same bytes — without a stable order the comparison would flap and the
 operator would issue redundant API updates on every reconcile.
 
-A value that is neither a string nor a **flat** `string → string` object (for
-example an object with nested values) is passed through to the ngrok API
-verbatim rather than re-serialized, since the sorting normalization only applies
-to flat maps. Nested metadata is outside the intended contract but is not
-rejected.
-
 #### Sources and precedence
 
 The metadata on a resource comes from one of several layers depending on how the
@@ -143,9 +132,8 @@ resource was created:
    directly, and also the `CloudEndpoint`/`AgentEndpoint` objects the
    **Service (LoadBalancer)** controller generates — that path does not set
    `spec.metadata`, so those objects take the default.
-2. **Global operator metadata (`ngrokMetadata`).** The Helm value `ngrokMetadata`
-   (a `key=value,key=value` map; deprecated alias: `metaData`) is passed to the
-   operator as the `--ngrokMetadata` flag and applied to the resources the
+2. **Global operator metadata (`ngrok.metadata`).** The Helm value `ngrok.metadata`
+   (a key/value map) reaches the operator via its config file and is applied to the resources the
    operator **generates from Ingress and Gateway** translation
    (`CloudEndpoint`/`AgentEndpoint`/`Domain`). It does **not** apply to
    user-authored CRs or to the Service-generated or `KubernetesOperator`
@@ -158,7 +146,7 @@ The map is not always exactly what the user (or Helm value) supplied — the
 operator injects keys in two places:
 
 - **`owned-by`** — for Ingress/Gateway-generated resources, the operator merges
-  `ngrokMetadata` and injects `owned-by` if the user did not already set it
+  `ngrok.metadata` and injects `owned-by` if the user did not already set it
   (`pkg/managerdriver/driver.go::setNgrokMetadataOwner`). The injected owner
   identifies the generating subsystem: `ngrok-operator` for the Ingress path,
   `kubernetes-gateway-api` for the Gateway path. This is the programmatic source
@@ -169,29 +157,6 @@ operator injects keys in two places:
   it back to detect cluster identity. See
   [KubernetesOperator: Cluster Identity and Deduplication](../controllers/kubernetesoperator.md#cluster-identity-and-deduplication)
   and [multi-install](../features/multi-install.md).
-
-#### Backward compatibility (migration window)
-
-For backward compatibility the field currently also accepts a raw JSON string —
-the form the operator previously required, where the object was hand-rolled into
-a string (`metadata: '{"owned-by":"ngrok-operator"}'`). The string form is
-**deprecated** and documented for removal at the cleanup release. Both forms
-carry the same key/value data, so switching a manifest from the JSON-object
-string to the equivalent map is semantically equivalent — though because the map
-form is sent with sorted keys, a legacy string with unsorted keys may trigger one
-normalization update against the API.
-
-During the migration window the CRD field is schemaless
-(`x-kubernetes-preserve-unknown-fields`) so the API server accepts either shape;
-the operator normalizes both to the same ngrok API string. The default value is still written in the
-**string** form so objects that take the default remain readable by a rolled-back
-prior release. In the cleanup release the field collapses to a real
-`map[string]string` (`additionalProperties: {type: string}`) and the default
-flips to the object form — the CRD default is preserved across the change, only
-its representation changes. See
-[`docs/developer-guide/passivity-shims.md`](../../docs/developer-guide/passivity-shims.md)
-for the migration mechanics and [`docs/v1-migration-guide.md`](../../docs/v1-migration-guide.md)
-for the user-facing timeline.
 
 ## Shared Types
 

@@ -18,8 +18,7 @@ import (
 	"sort"
 	"strings"
 
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	gatewayv1alpha2 "sigs.k8s.io/gateway-api/apis/v1alpha2"
 	gatewayv1beta1 "sigs.k8s.io/gateway-api/apis/v1beta1"
@@ -52,7 +51,7 @@ type Storer interface {
 	GetNamespaceV1(name string) (*corev1.Namespace, error)
 	GetConfigMapV1(name, namespace string) (*corev1.ConfigMap, error)
 	GetNgrokIngressV1(name, namespace string) (*netv1.Ingress, error)
-	GetNgrokTrafficPolicyV1(name, namespace string) (*ngrokv1alpha1.NgrokTrafficPolicy, error)
+	GetTrafficPolicyV1(name, namespace string) (*ngrokv1.TrafficPolicy, error)
 	GetGateway(name string, namespace string) (*gatewayv1.Gateway, error)
 	GetGatewayClass(name string) (*gatewayv1.GatewayClass, error)
 	GetHTTPRoute(name string, namespace string) (*gatewayv1.HTTPRoute, error)
@@ -70,8 +69,6 @@ type Storer interface {
 	ListTCPRoutes() []*gatewayv1alpha2.TCPRoute
 	ListTLSRoutes() []*gatewayv1alpha2.TLSRoute
 	ListReferenceGrants() []*gatewayv1beta1.ReferenceGrant
-
-	ListDomainsV1() []*ingressv1alpha1.Domain
 }
 
 // Store implements Storer and can be used to list Ingress, Services
@@ -170,8 +167,10 @@ func (s Store) GetNgrokIngressV1(name, namespace string) (*netv1.Ingress, error)
 	return ing, nil
 }
 
-func (s Store) GetNgrokTrafficPolicyV1(name, namespace string) (*ngrokv1alpha1.NgrokTrafficPolicy, error) {
-	return genericGetByKey[ngrokv1alpha1.NgrokTrafficPolicy](s.stores.NgrokTrafficPolicyV1, getKey(name, namespace))
+// GetTrafficPolicyV1 returns the canonical ngrok.com/v1 TrafficPolicy by name
+// and namespace, if one is cached.
+func (s Store) GetTrafficPolicyV1(name, namespace string) (*ngrokv1.TrafficPolicy, error) {
+	return genericGetByKey[ngrokv1.TrafficPolicy](s.stores.TrafficPolicyV1, getKey(name, namespace))
 }
 
 func (s Store) GetGateway(name string, namespace string) (*gatewayv1.Gateway, error) {
@@ -224,19 +223,15 @@ func (s Store) ListIngressClassesV1() []*netv1.IngressClass {
 	return genericListSorted[netv1.IngressClass](s.log, s.stores.IngressClassV1)
 }
 
-const defaultIngressControllerName = "ngrok.com/ingress-controller"
+const defaultIngressControllerName = "k8s.ngrok.com/ingress-controller"
 
-// LEGACY-PREFIX-MIGRATION: BEGIN
-// legacyDefaultIngressControllerName is matched as a one-release migration
-// affordance whenever the operator is running on either well-known stock
-// default — we cannot distinguish "default" from "explicitly set to the
-// default value", and nobody sets the legacy default explicitly to mean
-// "exact-match legacy only", so treating both stock defaults symmetrically
-// is the least surprising behavior. Delete this const and the dual-match
-// branch in ListNgrokIngressClassesV1 in the release immediately before 1.0.
-const legacyDefaultIngressControllerName = "k8s.ngrok.com/ingress-controller"
-
-// LEGACY-PREFIX-MIGRATION: END
+// aliasIngressControllerName is a permanent alias for the stock default.
+// Every other user-facing ngrok key uses the ngrok.com/ prefix, so this is
+// the value users naturally write on a hand-authored IngressClass. It also
+// covers IngressClasses created under the 0.24 upgrade guide, which advised
+// switching to it before the default move was abandoned (IngressClass
+// spec.controller is immutable, so the chart can't change it in place).
+const aliasIngressControllerName = "ngrok.com/ingress-controller"
 
 // ListNgrokIngressClassesV1 returns IngressClasses whose spec.controller
 // matches the configured controller name. Custom controller names get
@@ -244,10 +239,9 @@ const legacyDefaultIngressControllerName = "k8s.ngrok.com/ingress-controller"
 // IngressClasses, which would break multi-instance isolation.
 func (s Store) ListNgrokIngressClassesV1() []*netv1.IngressClass {
 	accepted := map[string]bool{s.controllerName: true}
-	// LEGACY-PREFIX-MIGRATION: drop this branch in 1.0
-	if s.controllerName == defaultIngressControllerName || s.controllerName == legacyDefaultIngressControllerName {
+	if s.controllerName == defaultIngressControllerName || s.controllerName == aliasIngressControllerName {
 		accepted[defaultIngressControllerName] = true
-		accepted[legacyDefaultIngressControllerName] = true
+		accepted[aliasIngressControllerName] = true
 	}
 
 	filteredClasses := []*netv1.IngressClass{}
@@ -331,11 +325,6 @@ func (s Store) ListNgrokIngressesV1() []*netv1.Ingress {
 		}
 	}
 	return ingresses
-}
-
-// ListDomainsV1 returns the list of Domains in the Domain v1 store.
-func (s Store) ListDomainsV1() []*ingressv1alpha1.Domain {
-	return genericListSorted[ingressv1alpha1.Domain](s.log, s.stores.DomainV1)
 }
 
 func genericList[T any, PT interface {

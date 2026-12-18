@@ -18,7 +18,7 @@ spec:
     - name: cleanup conflicting CRDs and helm releases
       try:
         - script:
-            timeout: 60s
+            timeout: 2m
             content: |
               ../_fixtures/cleanup-cluster.sh uninstall-test
 
@@ -52,8 +52,7 @@ spec:
                 --create-namespace \
                 --values ../_fixtures/values-base.yaml \
                 --values ./values.yaml \
-                --set credentials.apiKey=${NGROK_API_KEY} \
-                --set credentials.authtoken=${NGROK_AUTHTOKEN} \
+                --set ngrok.credentials.accessToken=${NGROK_ACCESS_TOKEN} \
                 --wait \
                 --timeout 2m
 
@@ -62,7 +61,7 @@ spec:
         - assert:
             timeout: 2m
             resource:
-              apiVersion: ngrok.k8s.ngrok.com/v1alpha1
+              apiVersion: ngrok.com/v1
               kind: KubernetesOperator
               metadata:
                 namespace: uninstall-test
@@ -75,7 +74,7 @@ spec:
         - script:
             timeout: 30s
             content: |
-              KO_ID=$(kubectl get kubernetesoperator -n uninstall-test -o jsonpath='{.items[0].status.id}')
+              KO_ID=$(kubectl get kubernetesoperators.ngrok.com -n uninstall-test -o jsonpath='{.items[0].status.id}')
               echo "KubernetesOperator ID: $KO_ID"
               echo "$KO_ID" > /tmp/ko-id-retain-bundled.txt
 
@@ -105,13 +104,13 @@ spec:
         - assert:
             timeout: 2m
             resource:
-              apiVersion: ngrok.k8s.ngrok.com/v1alpha1
+              apiVersion: ngrok.com/v1
               kind: CloudEndpoint
               metadata:
                 name: uninstall-test-cloud-ep
                 namespace: uninstall-test
                 finalizers:
-                  - k8s.ngrok.com/finalizer
+                  - ngrok.com/finalizer
               status:
                 (id != null): true
 
@@ -120,13 +119,13 @@ spec:
         - assert:
             timeout: 2m
             resource:
-              apiVersion: ngrok.k8s.ngrok.com/v1alpha1
+              apiVersion: ngrok.com/v1
               kind: AgentEndpoint
               metadata:
                 name: uninstall-test-agent-ep
                 namespace: uninstall-test
                 finalizers:
-                  - k8s.ngrok.com/finalizer
+                  - ngrok.com/finalizer
               status:
                 (conditions[?type == 'Ready'] | [0].status): "True"
 
@@ -141,7 +140,7 @@ spec:
                 name: uninstall-test-ingress
                 namespace: uninstall-test
                 finalizers:
-                  - k8s.ngrok.com/finalizer
+                  - ngrok.com/finalizer
 
     - name: verify HTTPRoute has finalizer
       try:
@@ -154,7 +153,7 @@ spec:
                 name: uninstall-test-httproute
                 namespace: uninstall-test
                 finalizers:
-                  - k8s.ngrok.com/finalizer
+                  - ngrok.com/finalizer
 
     - name: verify Gateway has finalizer
       try:
@@ -167,7 +166,7 @@ spec:
                 name: uninstall-test-gateway
                 namespace: uninstall-test
                 finalizers:
-                  - k8s.ngrok.com/finalizer
+                  - ngrok.com/finalizer
 
     - name: verify Ingress and Gateway created CloudEndpoints and AgentEndpoints
       try:
@@ -179,7 +178,7 @@ spec:
               # - An internal AgentEndpoint for the backend service (hashed name)
               
               # Check CloudEndpoint URLs (more reliable than names which may have hashes)
-              CLOUD_EP_URLS=$(kubectl get cloudendpoint -n uninstall-test -o jsonpath='{.items[*].spec.url}')
+              CLOUD_EP_URLS=$(kubectl get cloudendpoints.ngrok.com -n uninstall-test -o jsonpath='{.items[*].spec.url}')
               echo "Found CloudEndpoint URLs: $CLOUD_EP_URLS"
               
               # Verify Ingress CloudEndpoint exists
@@ -304,16 +303,9 @@ spec:
     - name: verify CRDs removed with operator (bundled CRDs)
       try:
         - script:
-            timeout: 30s
+            timeout: 90s
             content: |
-              # With bundled CRDs, they should be removed when operator is uninstalled
-              if kubectl get crds 2>/dev/null | grep -q "ngrok"; then
-                echo "✗ ngrok CRDs still exist:"
-                kubectl get crds | grep ngrok
-                exit 1
-              else
-                echo "✓ All ngrok CRDs removed"
-              fi
+              ../_fixtures/assert-crds-removed.sh
 
     - name: verify KubernetesOperator deregistered from ngrok API
       try:

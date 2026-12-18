@@ -9,10 +9,28 @@ should match snapshot with defaults:
         app.kubernetes.io/managed-by: Helm
         app.kubernetes.io/name: ngrok-operator
         app.kubernetes.io/part-of: ngrok-operator
-        app.kubernetes.io/version: 0.22.0-rc.2
-        helm.sh/chart: ngrok-operator-0.24.0-rc.2
+        app.kubernetes.io/version: 0.23.0
+        helm.sh/chart: ngrok-operator-0.25.0
       name: RELEASE-NAME-ngrok-operator-agentendpoint-editor-role
     rules:
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - agentendpoints
+        verbs:
+          - create
+          - delete
+          - get
+          - list
+          - patch
+          - update
+          - watch
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - agentendpoints/status
+        verbs:
+          - get
       - apiGroups:
           - ngrok.k8s.ngrok.com
         resources:
@@ -41,10 +59,24 @@ should match snapshot with defaults:
         app.kubernetes.io/managed-by: Helm
         app.kubernetes.io/name: ngrok-operator
         app.kubernetes.io/part-of: ngrok-operator
-        app.kubernetes.io/version: 0.22.0-rc.2
-        helm.sh/chart: ngrok-operator-0.24.0-rc.2
+        app.kubernetes.io/version: 0.23.0
+        helm.sh/chart: ngrok-operator-0.25.0
       name: RELEASE-NAME-ngrok-operator-agentendpoint-viewer-role
     rules:
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - agentendpoints
+        verbs:
+          - get
+          - list
+          - watch
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - agentendpoints/status
+        verbs:
+          - get
       - apiGroups:
           - ngrok.k8s.ngrok.com
         resources:
@@ -69,8 +101,8 @@ should match snapshot with defaults:
         app.kubernetes.io/managed-by: Helm
         app.kubernetes.io/name: ngrok-operator
         app.kubernetes.io/part-of: ngrok-operator
-        app.kubernetes.io/version: 0.22.0-rc.2
-        helm.sh/chart: ngrok-operator-0.24.0-rc.2
+        app.kubernetes.io/version: 0.23.0
+        helm.sh/chart: ngrok-operator-0.25.0
       name: RELEASE-NAME-ngrok-operator-boundendpoint-editor-role
     rules:
       - apiGroups:
@@ -101,8 +133,8 @@ should match snapshot with defaults:
         app.kubernetes.io/managed-by: Helm
         app.kubernetes.io/name: ngrok-operator
         app.kubernetes.io/part-of: ngrok-operator
-        app.kubernetes.io/version: 0.22.0-rc.2
-        helm.sh/chart: ngrok-operator-0.24.0-rc.2
+        app.kubernetes.io/version: 0.23.0
+        helm.sh/chart: ngrok-operator-0.25.0
       name: RELEASE-NAME-ngrok-operator-boundendpoint-viewer-role
     rules:
       - apiGroups:
@@ -129,10 +161,28 @@ should match snapshot with defaults:
         app.kubernetes.io/managed-by: Helm
         app.kubernetes.io/name: ngrok-operator
         app.kubernetes.io/part-of: ngrok-operator
-        app.kubernetes.io/version: 0.22.0-rc.2
-        helm.sh/chart: ngrok-operator-0.24.0-rc.2
+        app.kubernetes.io/version: 0.23.0
+        helm.sh/chart: ngrok-operator-0.25.0
       name: RELEASE-NAME-ngrok-operator-cloudendpoint-editor-role
     rules:
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - cloudendpoints
+        verbs:
+          - create
+          - delete
+          - get
+          - list
+          - patch
+          - update
+          - watch
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - cloudendpoints/status
+        verbs:
+          - get
       - apiGroups:
           - ngrok.k8s.ngrok.com
         resources:
@@ -161,10 +211,24 @@ should match snapshot with defaults:
         app.kubernetes.io/managed-by: Helm
         app.kubernetes.io/name: ngrok-operator
         app.kubernetes.io/part-of: ngrok-operator
-        app.kubernetes.io/version: 0.22.0-rc.2
-        helm.sh/chart: ngrok-operator-0.24.0-rc.2
+        app.kubernetes.io/version: 0.23.0
+        helm.sh/chart: ngrok-operator-0.25.0
       name: RELEASE-NAME-ngrok-operator-cloudendpoint-viewer-role
     rules:
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - cloudendpoints
+        verbs:
+          - get
+          - list
+          - watch
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - cloudendpoints/status
+        verbs:
+          - get
       - apiGroups:
           - ngrok.k8s.ngrok.com
         resources:
@@ -189,10 +253,28 @@ should match snapshot with defaults:
         app.kubernetes.io/managed-by: Helm
         app.kubernetes.io/name: ngrok-operator
         app.kubernetes.io/part-of: ngrok-operator
-        app.kubernetes.io/version: 0.22.0-rc.2
-        helm.sh/chart: ngrok-operator-0.24.0-rc.2
+        app.kubernetes.io/version: 0.23.0
+        helm.sh/chart: ngrok-operator-0.25.0
       name: RELEASE-NAME-ngrok-operator-domain-editor-role
     rules:
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - domains
+        verbs:
+          - create
+          - delete
+          - get
+          - list
+          - patch
+          - update
+          - watch
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - domains/status
+        verbs:
+          - get
       - apiGroups:
           - ingress.k8s.ngrok.com
         resources:
@@ -221,10 +303,24 @@ should match snapshot with defaults:
         app.kubernetes.io/managed-by: Helm
         app.kubernetes.io/name: ngrok-operator
         app.kubernetes.io/part-of: ngrok-operator
-        app.kubernetes.io/version: 0.22.0-rc.2
-        helm.sh/chart: ngrok-operator-0.24.0-rc.2
+        app.kubernetes.io/version: 0.23.0
+        helm.sh/chart: ngrok-operator-0.25.0
       name: RELEASE-NAME-ngrok-operator-domain-viewer-role
     rules:
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - domains
+        verbs:
+          - get
+          - list
+          - watch
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - domains/status
+        verbs:
+          - get
       - apiGroups:
           - ingress.k8s.ngrok.com
         resources:
@@ -249,10 +345,28 @@ should match snapshot with defaults:
         app.kubernetes.io/managed-by: Helm
         app.kubernetes.io/name: ngrok-operator
         app.kubernetes.io/part-of: ngrok-operator
-        app.kubernetes.io/version: 0.22.0-rc.2
-        helm.sh/chart: ngrok-operator-0.24.0-rc.2
+        app.kubernetes.io/version: 0.23.0
+        helm.sh/chart: ngrok-operator-0.25.0
       name: RELEASE-NAME-ngrok-operator-ippolicy-editor-role
     rules:
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - ippolicies
+        verbs:
+          - create
+          - delete
+          - get
+          - list
+          - patch
+          - update
+          - watch
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - ippolicies/status
+        verbs:
+          - get
       - apiGroups:
           - ingress.k8s.ngrok.com
         resources:
@@ -281,10 +395,24 @@ should match snapshot with defaults:
         app.kubernetes.io/managed-by: Helm
         app.kubernetes.io/name: ngrok-operator
         app.kubernetes.io/part-of: ngrok-operator
-        app.kubernetes.io/version: 0.22.0-rc.2
-        helm.sh/chart: ngrok-operator-0.24.0-rc.2
+        app.kubernetes.io/version: 0.23.0
+        helm.sh/chart: ngrok-operator-0.25.0
       name: RELEASE-NAME-ngrok-operator-ippolicy-viewer-role
     rules:
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - ippolicies
+        verbs:
+          - get
+          - list
+          - watch
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - ippolicies/status
+        verbs:
+          - get
       - apiGroups:
           - ingress.k8s.ngrok.com
         resources:
@@ -309,10 +437,28 @@ should match snapshot with defaults:
         app.kubernetes.io/managed-by: Helm
         app.kubernetes.io/name: ngrok-operator
         app.kubernetes.io/part-of: ngrok-operator
-        app.kubernetes.io/version: 0.22.0-rc.2
-        helm.sh/chart: ngrok-operator-0.24.0-rc.2
+        app.kubernetes.io/version: 0.23.0
+        helm.sh/chart: ngrok-operator-0.25.0
       name: RELEASE-NAME-ngrok-operator-kubernetesoperator-editor-role
     rules:
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - kubernetesoperators
+        verbs:
+          - create
+          - delete
+          - get
+          - list
+          - patch
+          - update
+          - watch
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - kubernetesoperators/status
+        verbs:
+          - get
       - apiGroups:
           - ngrok.k8s.ngrok.com
         resources:
@@ -341,10 +487,24 @@ should match snapshot with defaults:
         app.kubernetes.io/managed-by: Helm
         app.kubernetes.io/name: ngrok-operator
         app.kubernetes.io/part-of: ngrok-operator
-        app.kubernetes.io/version: 0.22.0-rc.2
-        helm.sh/chart: ngrok-operator-0.24.0-rc.2
+        app.kubernetes.io/version: 0.23.0
+        helm.sh/chart: ngrok-operator-0.25.0
       name: RELEASE-NAME-ngrok-operator-kubernetesoperator-viewer-role
     rules:
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - kubernetesoperators
+        verbs:
+          - get
+          - list
+          - watch
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - kubernetesoperators/status
+        verbs:
+          - get
       - apiGroups:
           - ngrok.k8s.ngrok.com
         resources:
@@ -369,8 +529,8 @@ should match snapshot with defaults:
         app.kubernetes.io/managed-by: Helm
         app.kubernetes.io/name: ngrok-operator
         app.kubernetes.io/part-of: ngrok-operator
-        app.kubernetes.io/version: 0.22.0-rc.2
-        helm.sh/chart: ngrok-operator-0.24.0-rc.2
+        app.kubernetes.io/version: 0.23.0
+        helm.sh/chart: ngrok-operator-0.25.0
       name: RELEASE-NAME-ngrok-operator-ngroktrafficpolicy-editor-role
     rules:
       - apiGroups:
@@ -401,8 +561,8 @@ should match snapshot with defaults:
         app.kubernetes.io/managed-by: Helm
         app.kubernetes.io/name: ngrok-operator
         app.kubernetes.io/part-of: ngrok-operator
-        app.kubernetes.io/version: 0.22.0-rc.2
-        helm.sh/chart: ngrok-operator-0.24.0-rc.2
+        app.kubernetes.io/version: 0.23.0
+        helm.sh/chart: ngrok-operator-0.25.0
       name: RELEASE-NAME-ngrok-operator-ngroktrafficpolicy-viewer-role
     rules:
       - apiGroups:
@@ -417,5 +577,125 @@ should match snapshot with defaults:
           - ngrok.k8s.ngrok.com
         resources:
           - ngroktrafficpolicies/status
+        verbs:
+          - get
+  15: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata:
+      labels:
+        app.kubernetes.io/component: rbac
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: ngrok-operator
+        app.kubernetes.io/part-of: ngrok-operator
+        app.kubernetes.io/version: 0.23.0
+        helm.sh/chart: ngrok-operator-0.25.0
+      name: RELEASE-NAME-ngrok-operator-privateendpoint-editor-role
+    rules:
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - privateendpoints
+        verbs:
+          - create
+          - delete
+          - get
+          - list
+          - patch
+          - update
+          - watch
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - privateendpoints/status
+        verbs:
+          - get
+  16: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata:
+      labels:
+        app.kubernetes.io/component: rbac
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: ngrok-operator
+        app.kubernetes.io/part-of: ngrok-operator
+        app.kubernetes.io/version: 0.23.0
+        helm.sh/chart: ngrok-operator-0.25.0
+      name: RELEASE-NAME-ngrok-operator-privateendpoint-viewer-role
+    rules:
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - privateendpoints
+        verbs:
+          - get
+          - list
+          - watch
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - privateendpoints/status
+        verbs:
+          - get
+  17: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata:
+      labels:
+        app.kubernetes.io/component: rbac
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: ngrok-operator
+        app.kubernetes.io/part-of: ngrok-operator
+        app.kubernetes.io/version: 0.23.0
+        helm.sh/chart: ngrok-operator-0.25.0
+      name: RELEASE-NAME-ngrok-operator-trafficpolicy-editor-role
+    rules:
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - trafficpolicies
+        verbs:
+          - create
+          - delete
+          - get
+          - list
+          - patch
+          - update
+          - watch
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - trafficpolicies/status
+        verbs:
+          - get
+  18: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata:
+      labels:
+        app.kubernetes.io/component: rbac
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: ngrok-operator
+        app.kubernetes.io/part-of: ngrok-operator
+        app.kubernetes.io/version: 0.23.0
+        helm.sh/chart: ngrok-operator-0.25.0
+      name: RELEASE-NAME-ngrok-operator-trafficpolicy-viewer-role
+    rules:
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - trafficpolicies
+        verbs:
+          - get
+          - list
+          - watch
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - trafficpolicies/status
         verbs:
           - get

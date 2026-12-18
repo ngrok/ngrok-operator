@@ -57,7 +57,7 @@ func computeAPIGatewayCmd() *cobra.Command {
 			}()
 
 			listener, err := computeapi.Listen(ctx, computeapi.EndpointConfig{
-				URLFile: endpointFile, Authtoken: os.Getenv("NGROK_AUTHTOKEN"),
+				URLFile: endpointFile, Authtoken: os.Getenv("NGROK_ACCESS_TOKEN"),
 				ConnectURL: serverAddr, RootCAs: rootCAs,
 				Logger: slog.New(logr.ToSlogHandler(ctrl.Log.WithName("compute-api").WithName("agent"))),
 			})

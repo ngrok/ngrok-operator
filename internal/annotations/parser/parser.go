@@ -32,14 +32,6 @@ import (
 // objects (Ingress, Gateway, Service).
 const CanonicalAnnotationsPrefix = "ngrok.com"
 
-// LEGACY-PREFIX-MIGRATION: BEGIN
-// LegacyAnnotationsPrefix is the deprecated user-annotation prefix. Every
-// Get* helper falls back to it when the canonical key is absent — see
-// annotationKeyFor. Read-side cleanup deletes this const and the fallback.
-const LegacyAnnotationsPrefix = "k8s.ngrok.com"
-
-// LEGACY-PREFIX-MIGRATION: END
-
 // Annotation has a method to parse annotations located in client.Object
 type Annotation interface {
 	Parse(obj client.Object) (any, error)
@@ -141,31 +133,12 @@ func checkAnnotation(name string, obj client.Object) error {
 	return nil
 }
 
-// annotationKeyFor resolves which prefixed key to read for the given suffix.
-// The canonical key wins on presence alone, so a canonical key with invalid
-// content surfaces a parse error instead of silently deferring to the legacy
-// value.
-func annotationKeyFor(suffix string, obj client.Object) string {
-	canonical := GetAnnotationWithPrefix(suffix)
-	anns := obj.GetAnnotations()
-	if _, ok := anns[canonical]; ok {
-		return canonical
-	}
-	// LEGACY-PREFIX-MIGRATION (read-side cleanup): drop the fallback below;
-	// this function collapses to `return GetAnnotationWithPrefix(suffix)`.
-	legacy := fmt.Sprintf("%v/%v", LegacyAnnotationsPrefix, suffix)
-	if _, ok := anns[legacy]; ok {
-		return legacy
-	}
-	return canonical
-}
-
 // GetBoolAnnotation extracts a boolean from a client.Object annotation
 func GetBoolAnnotation(name string, obj client.Object) (bool, error) {
 	if err := checkAnnotation(name, obj); err != nil {
 		return false, err
 	}
-	v := annotationKeyFor(name, obj)
+	v := GetAnnotationWithPrefix(name)
 	return annotations(obj.GetAnnotations()).parseBool(v)
 }
 
@@ -174,7 +147,7 @@ func GetStringAnnotation(name string, obj client.Object) (string, error) {
 	if err := checkAnnotation(name, obj); err != nil {
 		return "", err
 	}
-	v := annotationKeyFor(name, obj)
+	v := GetAnnotationWithPrefix(name)
 	return annotations(obj.GetAnnotations()).parseString(v)
 }
 
@@ -182,7 +155,7 @@ func GetStringSliceAnnotation(name string, obj client.Object) ([]string, error) 
 	if err := checkAnnotation(name, obj); err != nil {
 		return []string{}, err
 	}
-	v := annotationKeyFor(name, obj)
+	v := GetAnnotationWithPrefix(name)
 	return annotations(obj.GetAnnotations()).parseStringSlice(v)
 }
 
@@ -190,7 +163,7 @@ func GetStringMapAnnotation(name string, obj client.Object) (map[string]string, 
 	if err := checkAnnotation(name, obj); err != nil {
 		return nil, err
 	}
-	v := annotationKeyFor(name, obj)
+	v := GetAnnotationWithPrefix(name)
 	return annotations(obj.GetAnnotations()).parseStringMap(v)
 }
 
@@ -199,7 +172,7 @@ func GetIntAnnotation(name string, obj client.Object) (int, error) {
 	if err := checkAnnotation(name, obj); err != nil {
 		return 0, err
 	}
-	v := annotationKeyFor(name, obj)
+	v := GetAnnotationWithPrefix(name)
 	return annotations(obj.GetAnnotations()).parseInt(v)
 }
 
@@ -208,7 +181,7 @@ func GetFloatAnnotation(name string, obj client.Object) (float32, error) {
 	if err := checkAnnotation(name, obj); err != nil {
 		return 0, err
 	}
-	v := annotationKeyFor(name, obj)
+	v := GetAnnotationWithPrefix(name)
 	return annotations(obj.GetAnnotations()).parseFloat32(v)
 }
 
@@ -253,7 +226,7 @@ func AnnotationsReferencesConfigmap(obj client.Object) bool {
 func StringToURL(input string) (*url.URL, error) {
 	parsedURL, err := url.Parse(input)
 	if err != nil {
-		return nil, fmt.Errorf("%v is not a valid URL: %v", input, err)
+		return nil, fmt.Errorf("%v is not a valid URL: %w", input, err)
 	}
 
 	switch {

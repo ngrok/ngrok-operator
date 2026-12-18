@@ -15,165 +15,324 @@ tests:
   - matchSnapshot: {}
 - it: Should match all-options snapshot
   set:
-    extraEnv:
-      TEST_ENV_VAR: test
-      SECRET_ENV_VAR:
-        secretKeyRef:
-          key: test-key
-        value: test-value
-    extraVolumes:
-    - name: test-volume
-      emptyDir: {}
-    extraVolumeMounts:
-    - name: test-volume
-      mountPath: /test-volume
+    components.common:
+      extraEnv:
+        TEST_ENV_VAR: test
+        SECRET_ENV_VAR:
+          secretKeyRef:
+            key: test-key
+          value: test-value
+    components.apiManager:
+      extraVolumes:
+      - name: test-volume
+        emptyDir: {}
+      extraVolumeMounts:
+      - name: test-volume
+        mountPath: /test-volume
   asserts:
   - matchSnapshot: {}
-- it: Uses the new gateway.enabled value
-  set:
-    gateway.enabled: true
-  template: api-manager/deployment.yaml
-  documentIndex: 0 # Document 0 is the deployment since its the first template
-  asserts:
-  - contains:
-      path: spec.template.spec.containers[0].args
-      content: --enable-feature-gateway=true
-- it: Disables ReferenceGrants with GatewayAPI
-  set:
-    gateway.enabled: true
-    gateway.disableReferenceGrants: true
-  template: api-manager/deployment.yaml
-  documentIndex: 0 # Document 0 is the deployment since its the first template
-  asserts:
-  - contains:
-      path: spec.template.spec.containers[0].args
-      content: --enable-feature-gateway=true
-  - contains:
-      path: spec.template.spec.containers[0].args
-      content: --disable-reference-grants=true
-- it: Disables the gateway feature when gateway.enabled is false
-  set:
-    gateway.enabled: false
-  template: api-manager/deployment.yaml
-  documentIndex: 0 # Document 0 is the deployment since its the first template
-  asserts:
-  - contains:
-      path: spec.template.spec.containers[0].args
-      content: --enable-feature-gateway=false
-- it: Should use the specified cluster domain name
-  set:
-    clusterDomain: svc.example.com
-  template: api-manager/deployment.yaml
-  documentIndex: 0 # Document 0 is the deployment since its the first template
-  asserts:
-  - contains:
-      path: spec.template.spec.containers[0].args
-      content: --cluster-domain=svc.example.com
 - it: Should use the specified secret name for the credentials secret
   set:
-    credentials.secret.name: test-secret-name
+    ngrok.credentials.secret.name: test-secret-name
   template: api-manager/deployment.yaml
   documentIndex: 0 # Document 0 is the deployment since its the first template
   asserts:
   - matchRegex:
       path: spec.template.spec.containers[0].env[0].valueFrom.secretKeyRef.name
       pattern: test-secret-name
-- it: Sets --ingress-watch-namespace
+- it: Should pass through extra volumes and extra volume mounts
   set:
-    ingress.enabled: true
-    ingress.watchNamespace: test-namespace
+    components.apiManager:
+      extraVolumes:
+      - name: test-volume
+        emptyDir: {}
+      extraVolumeMounts:
+      - name: test-volume
+        mountPath: /test-volume
   template: api-manager/deployment.yaml
   documentIndex: 0 # Document 0 is the deployment since its the first template
   asserts:
   - contains:
-      path: spec.template.spec.containers[0].args
-      content: --ingress-watch-namespace=test-namespace
-- it: Sets --ingress-watch-namespace when the old value is set
-  set:
-    watchNamespace: "test-namespace"
-    ingress.watchNamespace: "" # unset on purpose
+      path: spec.template.spec.volumes
+      content:
+        name: test-volume
+        emptyDir: {}
+  - matchRegex:
+      path: spec.template.spec.containers[0].volumeMounts[0].name
+      pattern: test-volume
+  - matchRegex:
+      path: spec.template.spec.containers[0].volumeMounts[0].mountPath
+      pattern: /test-volume
+- it: Defaults to having "soft" pod anti-affinity
   template: api-manager/deployment.yaml
   documentIndex: 0 # Document 0 is the deployment since its the first template
+  asserts:
+  - equal:
+      path: spec.template.spec.affinity.podAntiAffinity
+      value:
+        preferredDuringSchedulingIgnoredDuringExecution:
+        - podAffinityTerm:
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/component: controller
+                app.kubernetes.io/instance: RELEASE-NAME
+                app.kubernetes.io/name: ngrok-operator
+            topologyKey: kubernetes.io/hostname
+          weight: 1
+- it: Easily allows for setting a "hard" pod anti-affinity
+  template: api-manager/deployment.yaml
+  documentIndex: 0 # Document 0 is the deployment since its the first template
+  set:
+    components.common:
+      podAntiAffinityPreset: "hard"
+  asserts:
+  - equal:
+      path: spec.template.spec.affinity.podAntiAffinity
+      value:
+        requiredDuringSchedulingIgnoredDuringExecution:
+        - labelSelector:
+            matchLabels:
+              app.kubernetes.io/component: controller
+              app.kubernetes.io/instance: RELEASE-NAME
+              app.kubernetes.io/name: ngrok-operator
+          topologyKey: kubernetes.io/hostname
+- it: Allows overriding the full affinity
+  template: api-manager/deployment.yaml
+  documentIndex: 0 # Document 0 is the deployment since its the first template
+  set:
+    components.common:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: topology.kubernetes.io/zone
+                operator: In
+                values:
+                - antarctica-east1
+                - antarctica-west1
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 1
+            preference:
+              matchExpressions:
+              - key: another-node-label-key
+                operator: In
+                values:
+                - another-node-label-value
+  asserts:
+  - equal:
+      path: spec.template.spec.affinity
+      value:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: topology.kubernetes.io/zone
+                operator: In
+                values:
+                - antarctica-east1
+                - antarctica-west1
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 1
+            preference:
+              matchExpressions:
+              - key: another-node-label-key
+                operator: In
+                values:
+                - another-node-label-value
+- it: Defaults to not specifying a priority class
+  template: api-manager/deployment.yaml
+  documentIndex: 0 # Document 0 is the deployment since its the first template
+  asserts:
+  - notExists:
+      path: spec.template.spec.priorityClassName
+- it: Allows setting a priority class
+  template: api-manager/deployment.yaml
+  documentIndex: 0 # Document 0 is the deployment since its the first template
+  set:
+    components.apiManager:
+      priorityClassName: "high-priority"
+  asserts:
+  - equal:
+      path: spec.template.spec.priorityClassName
+      value: high-priority
+- it: Leaves terminationGracePeriodSeconds to Kubernetes by default
+  template: api-manager/deployment.yaml
+  documentIndex: 0 # Document 0 is the deployment since its the first template
+  asserts:
+  - notExists:
+      path: spec.template.spec.terminationGracePeriodSeconds
+- it: Allows overriding terminationGracePeriodSeconds
+  template: api-manager/deployment.yaml
+  documentIndex: 0 # Document 0 is the deployment since its the first template
+  set:
+    components.apiManager:
+      terminationGracePeriodSeconds: 120
+  asserts:
+  - equal:
+      path: spec.template.spec.terminationGracePeriodSeconds
+      value: 120
+- it: Adds .Values.components.common.podLabels to the controller deployment podspec
+  set:
+    components.common:
+      podLabels:
+        labelKey1: labelValue1
+        labelKey2: labelValue2
+  template: api-manager/deployment.yaml
+  documentIndex: 0 # Document 0 is the deployment since its the first template
+  asserts:
+  - isSubset:
+      path: spec.template.metadata.labels
+      content:
+        labelKey1: labelValue1
+        labelKey2: labelValue2
+- it: Does not add .Values.components.common.podLabels to the controller deployment's selector
+  set:
+    components.common:
+      podLabels:
+        labelKey1: labelValue1
+        labelKey2: labelValue2
+  template: api-manager/deployment.yaml
+  documentIndex: 0 # Document 0 is the deployment since its the first template
+  asserts:
+  - isNotSubset:
+      path: spec.selector.matchLabels
+      content:
+        labelKey1: labelValue1
+        labelKey2: labelValue2
+- it: Supports selecting which nodes the manager should run on with node selectors
+  set:
+    components.apiManager:
+      nodeSelector: &nodeSelector
+        disktype: ssd
+  template: api-manager/deployment.yaml
+  asserts:
+  - equal:
+      path: spec.template.spec.nodeSelector
+      value: *nodeSelector
+- it: Supports setting tolerations on the manager pods
+  set:
+    components.apiManager:
+      tolerations:
+      - &toleration
+        key: "key1"
+        operator: "Equal"
+        value: "value1"
+        effect: "NoSchedule"
+  template: api-manager/deployment.yaml
   asserts:
   - contains:
-      path: spec.template.spec.containers[0].args
-      content: --ingress-watch-namespace=test-namespace
-- it: Sets --ingress-controller-name
+      path: spec.template.spec.tolerations
+      content: *toleration
+- it: Supports setting topologySpreadConstraints on the manager pods
   set:
-    ingress.enabled: true
-    ingress.controllerName: "my-controller"
+    components.apiManager:
+      topologySpreadConstraints:
+      - &tsc
+        maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: DoNotSchedule
+        labelSelector:
+          matchLabels:
+            app: foo
+        matchLabelKeys:
+          - pod-template-hash
   template: api-manager/deployment.yaml
-  documentIndex: 0 # Document 0 is the deployment since its the first template
   asserts:
   - contains:
-      path: spec.template.spec.containers[0].args
-      content: --ingress-controller-name=my-controller
-- it: Sets --ingress-controller-name when the old value is set
-  set:
-    controllerName: "my-controller"
-    ingress.controllerName: "" # unset on purpose
+      path: spec.template.spec.topologySpreadConstraints
+      content: *tsc
+- it: passes operator configuration as env, not as flags
   template: api-manager/deployment.yaml
-  documentIndex: 0 # Document 0 is the deployment since its the first template
+  documentIndex: 0
   asserts:
+  - notMatchRegex:
+      path: spec.template.spec.containers[0].args[*]
+      pattern: '^--(region|root-cas|features-|log-)'
   - contains:
-      path: spec.template.spec.containers[0].args
-      content: --ingress-controller-name=my-controller
-- it: Should pass the region via container args to the controller if specified
+      path: spec.template.spec.containers[0].env
+      content:
+        name: NGROK_OPERATOR__FEATURES__GATEWAY__ENABLED
+      any: true
+- it: deep-merges pod into the component, with the component winning
+  template: api-manager/deployment.yaml
+  documentIndex: 0
   set:
-    region: eu
-  template: api-manager/deployment.yaml
-  documentIndex: 0 # Document 0 is the deployment since its the first template
+    components.common:
+      podAnnotations:
+        shared: "from-pod"
+        overridden: "from-pod"
+      tolerations:
+        - key: shared-toleration
+    components.apiManager:
+      podAnnotations:
+        overridden: "from-apiManager"
+        apiManagerOnly: "from-apiManager"
+      tolerations:
+        - key: apiManager-toleration
   asserts:
-  - contains:
-      path: spec.template.spec.containers[0].args
-      content: --region=eu
-- it: Should not pass the region via container args to the controller if not specified
+    # map keys merge, component wins on collision
+    - equal:
+        path: spec.template.metadata.annotations.shared
+        value: from-pod
+    - equal:
+        path: spec.template.metadata.annotations.overridden
+        value: from-apiManager
+    - equal:
+        path: spec.template.metadata.annotations.apiManagerOnly
+        value: from-apiManager
+    # arrays replace wholesale rather than appending
+    - equal:
+        path: spec.template.spec.tolerations
+        value:
+          - key: apiManager-toleration
+- it: Should not mount the access token in one-click-demo mode
+  set:
+    ngrok.features:
+      oneClickDemoMode:
+        enabled: true
   template: api-manager/deployment.yaml
-  documentIndex: 0 # Document 0 is the deployment since its the first template
+  documentIndex: 0
   asserts:
+  # One-click-demo mode never reaches the ngrok API, and no credentials Secret is
+  # rendered without a token, so a secretKeyRef here would keep the pod from starting.
   - notContains:
-      path: spec.template.spec.containers[0].args
-      content: --region=eu
-- it: Should pass description
+      path: spec.template.spec.containers[0].env
+      content:
+        name: NGROK_ACCESS_TOKEN
+      any: true
+- it: Should mount the access token when not in one-click-demo mode
   set:
-    description: "test description"
+    ngrok.credentials:
+      accessToken: "test-token"
   template: api-manager/deployment.yaml
-  documentIndex: 0 # Document 0 is the deployment since its the first template
+  documentIndex: 0
   asserts:
   - contains:
-      path: spec.template.spec.containers[0].args
-      content: --description=test description
-- it: Should pass description when description has special characters
-  set:
-    description: 'lets-go: with spaces'
+      path: spec.template.spec.containers[0].env
+      content:
+        name: NGROK_ACCESS_TOKEN
+        valueFrom:
+          secretKeyRef:
+            key: API_MANAGER_ACCESS_TOKEN
+            name: RELEASE-NAME-ngrok-operator-credentials
+- it: renders components.apiManager.updateStrategy as the Deployment strategy
   template: api-manager/deployment.yaml
-  documentIndex: 0 # Document 0 is the deployment since its the first template
-  asserts:
-  - contains:
-      path: spec.template.spec.containers[0].args
-      content: '--description=lets-go: with spaces'
-- it: Should support deprecated metaData to the deployment
   set:
-    metaData:
-      metaDataKey1: metaDataValue1
-      metaDataKey2: metaDataValue2
-  template: api-manager/deployment.yaml
-  documentIndex: 0 # Document 0 is the deployment since its the first template
+    components.apiManager:
+      updateStrategy:
+        type: Recreate
   asserts:
-  - contains:
-      path: spec.template.spec.containers[0].args
-      content: --ngrokMetadata=metaDataKey1=metaDataValue1,metaDataKey2=metaDataValue2
-- it: Should pass extra ngrokMetadata to the deployment
-  set:
-    ngrokMetadata:
-      metaDataKey1: metaDataValue1
-      metaDataKey2: metaDataValue2
+    - equal:
+        path: spec.strategy.type
+        value: Recreate
+- it: turns on leader election, which the operator leaves off unless --election-id is set
   template: api-manager/deployment.yaml
-  documentIndex: 0 # Document 0 is the deployment since its the first template
+  documentIndex: 0
   asserts:
-  - contains:
-      path: spec.template.spec.containers[0].args
-      content: --ngrokMetadata=metaDataKey1=metaDataValue1,metaDataKey2=metaDataValue2
+    - contains:
+        path: spec.template.spec.containers[0].args
+        content: --election-id=RELEASE-NAME-ngrok-operator-leader
 - it: Passes the explicit Compute poller mode
   set:
     compute:
@@ -218,274 +377,19 @@ tests:
   - contains:
       path: spec.template.spec.containers[0].args
       content: '--compute-metadata={"remoteAccess":{"enabled":true}}'
-- it: Should pass bindings.serviceAnnotations and bindings.serviceLabels to the controller
+- it: Rejects an obsolete Ship namespace setting before granting cluster-wide access
   set:
-    bindings:
-      enabled: true
-      serviceAnnotations:
-        serviceAnnotationKey1: serviceAnnotationValue1
-        serviceAnnotationKey2: serviceAnnotationValue2
-      serviceLabels:
-        serviceLabelKey1: serviceLabelValue1
-        serviceLabelKey2: serviceLabelValue2
+    compute.enabled: false
+    ingress.watchNamespace: ship-test
   template: api-manager/deployment.yaml
-  documentIndex: 0 # Document 0 is the deployment since its the first template
   asserts:
-  - contains:
-      path: spec.template.spec.containers[0].args
-      content: --bindings-service-annotations=serviceAnnotationKey1=serviceAnnotationValue1,serviceAnnotationKey2=serviceAnnotationValue2
-  - contains:
-      path: spec.template.spec.containers[0].args
-      content: --bindings-service-labels=serviceLabelKey1=serviceLabelValue1,serviceLabelKey2=serviceLabelValue2
-- it: Should pass through extra volumes and extra volume mounts
+  - failedTemplate:
+      errorPattern: "ngrok.features.ingress.watchNamespace"
+- it: Rejects Ship credentials that would leave the operator without a Secret
   set:
-    extraVolumes:
-    - name: test-volume
-      emptyDir: {}
-    extraVolumeMounts:
-    - name: test-volume
-      mountPath: /test-volume
-  template: api-manager/deployment.yaml
-  documentIndex: 0 # Document 0 is the deployment since its the first template
-  asserts:
-  - matchRegex:
-      path: spec.template.spec.volumes[0].name
-      pattern: test-volume
-  - matchRegex:
-      path: spec.template.spec.containers[0].volumeMounts[0].name
-      pattern: test-volume
-  - matchRegex:
-      path: spec.template.spec.containers[0].volumeMounts[0].mountPath
-      pattern: /test-volume
-- it: Should pass log level argument if set
-  set:
-    log:
-      level: error
-  template: api-manager/deployment.yaml
-  documentIndex: 0 # Document 0 is the deployment since its the first template
-  asserts:
-  - contains:
-      path: spec.template.spec.containers[0].args
-      content: --zap-log-level=error
-- it: Should pass endpoint selectors if set
-  set:
-    bindings:
-      enabled: true
-      endpointSelectors:
-      - "true"
-      - "false"
-  template: api-manager/deployment.yaml
-  documentIndex: 0 # Document 0 is the deployment since its the first template
-  asserts:
-  - contains:
-      path: spec.template.spec.containers[0].args
-      content: --bindings-endpoint-selectors=true,false
-- it: Should pass one-click-demo mode if set
-  set:
-    oneClickDemoMode: true
-  template: api-manager/deployment.yaml
-  documentIndex: 0 # Document 0 is the deployment since its the first template
-  asserts:
-  - contains:
-      path: spec.template.spec.containers[0].args
-      content: --one-click-demo-mode
-- it: Should pass log format argument if set
-  set:
-    log:
-      format: console
-  template: api-manager/deployment.yaml
-  documentIndex: 0 # Document 0 is the deployment since its the first template
-  asserts:
-  - contains:
-      path: spec.template.spec.containers[0].args
-      content: --zap-encoder=console
-- it: Should pass stacktrace log level argument if set
-  set:
-    log:
-      stacktraceLevel: error
-  template: api-manager/deployment.yaml
-  documentIndex: 0 # Document 0 is the deployment since its the first template
-  asserts:
-  - contains:
-      path: spec.template.spec.containers[0].args
-      content: --zap-stacktrace-level=error
-- it: Should set the default domain reclaim policy arg
-  set:
-    defaultDomainReclaimPolicy: "Retain"
-  template: api-manager/deployment.yaml
-  documentIndex: 0 # Document 0 is the deployment since its the first template
-  asserts:
-  - contains:
-      path: spec.template.spec.containers[0].args
-      content: --default-domain-reclaim-policy=Retain
-- it: Defaults to having "soft" pod anti-affinity
-  template: api-manager/deployment.yaml
-  documentIndex: 0 # Document 0 is the deployment since its the first template
-  asserts:
-  - equal:
-      path: spec.template.spec.affinity.podAntiAffinity
-      value:
-        preferredDuringSchedulingIgnoredDuringExecution:
-        - podAffinityTerm:
-            labelSelector:
-              matchLabels:
-                app.kubernetes.io/component: controller
-                app.kubernetes.io/instance: RELEASE-NAME
-                app.kubernetes.io/name: ngrok-operator
-            topologyKey: kubernetes.io/hostname
-          weight: 1
-- it: Easily allows for setting a "hard" pod anti-affinity
-  template: api-manager/deployment.yaml
-  documentIndex: 0 # Document 0 is the deployment since its the first template
-  set:
-    podAntiAffinityPreset: "hard"
-  asserts:
-  - equal:
-      path: spec.template.spec.affinity.podAntiAffinity
-      value:
-        requiredDuringSchedulingIgnoredDuringExecution:
-        - labelSelector:
-            matchLabels:
-              app.kubernetes.io/component: controller
-              app.kubernetes.io/instance: RELEASE-NAME
-              app.kubernetes.io/name: ngrok-operator
-          topologyKey: kubernetes.io/hostname
-- it: Allows overriding the full affinity
-  template: api-manager/deployment.yaml
-  documentIndex: 0 # Document 0 is the deployment since its the first template
-  set:
-    affinity:
-      nodeAffinity:
-        requiredDuringSchedulingIgnoredDuringExecution:
-          nodeSelectorTerms:
-          - matchExpressions:
-            - key: topology.kubernetes.io/zone
-              operator: In
-              values:
-              - antarctica-east1
-              - antarctica-west1
-        preferredDuringSchedulingIgnoredDuringExecution:
-        - weight: 1
-          preference:
-            matchExpressions:
-            - key: another-node-label-key
-              operator: In
-              values:
-              - another-node-label-value
-  asserts:
-  - equal:
-      path: spec.template.spec.affinity
-      value:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-            - matchExpressions:
-              - key: topology.kubernetes.io/zone
-                operator: In
-                values:
-                - antarctica-east1
-                - antarctica-west1
-          preferredDuringSchedulingIgnoredDuringExecution:
-          - weight: 1
-            preference:
-              matchExpressions:
-              - key: another-node-label-key
-                operator: In
-                values:
-                - another-node-label-value
-- it: Defaults to not specifying a priority class
-  template: api-manager/deployment.yaml
-  documentIndex: 0 # Document 0 is the deployment since its the first template
-  asserts:
-  - notExists:
-      path: spec.template.spec.priorityClassName
-- it: Allows setting a priority class
-  template: api-manager/deployment.yaml
-  documentIndex: 0 # Document 0 is the deployment since its the first template
-  set:
-    priorityClassName: "high-priority"
-  asserts:
-  - equal:
-      path: spec.template.spec.priorityClassName
-      value: high-priority
-- it: Sets terminationGracePeriodSeconds by default
-  template: api-manager/deployment.yaml
-  documentIndex: 0 # Document 0 is the deployment since its the first template
-  asserts:
-  - equal:
-      path: spec.template.spec.terminationGracePeriodSeconds
-      value: 30
-- it: Allows overriding terminationGracePeriodSeconds
-  template: api-manager/deployment.yaml
-  documentIndex: 0 # Document 0 is the deployment since its the first template
-  set:
-    terminationGracePeriodSeconds: 120
-  asserts:
-  - equal:
-      path: spec.template.spec.terminationGracePeriodSeconds
-      value: 120
-- it: Adds .Values.podLabels to the controller deployment podspec
-  set:
-    podLabels:
-      labelKey1: labelValue1
-      labelKey2: labelValue2
-  template: api-manager/deployment.yaml
-  documentIndex: 0 # Document 0 is the deployment since its the first template
-  asserts:
-  - isSubset:
-      path: spec.template.metadata.labels
-      content:
-        labelKey1: labelValue1
-        labelKey2: labelValue2
-- it: Does not add .Values.podLabels to the controller deployment's selector
-  set:
-    podLabels:
-      labelKey1: labelValue1
-      labelKey2: labelValue2
-  template: api-manager/deployment.yaml
-  documentIndex: 0 # Document 0 is the deployment since its the first template
-  asserts:
-  - isNotSubset:
-      path: spec.selector.matchLabels
-      content:
-        labelKey1: labelValue1
-        labelKey2: labelValue2
-- it: Supports selecting which nodes the manager should run on with node selectors
-  set:
-    nodeSelector: &nodeSelector
-      disktype: ssd
+    compute.remoteAccess.enabled: true
+    credentials.secret.name: existing
   template: api-manager/deployment.yaml
   asserts:
-  - equal:
-      path: spec.template.spec.nodeSelector
-      value: *nodeSelector
-- it: Supports setting tolerations on the manager pods
-  set:
-    tolerations:
-    - &toleration
-      key: "key1"
-      operator: "Equal"
-      value: "value1"
-      effect: "NoSchedule"
-  template: api-manager/deployment.yaml
-  asserts:
-  - contains:
-      path: spec.template.spec.tolerations
-      content: *toleration
-- it: Supports setting topologySpreadConstraints on the manager pods
-  set:
-    topologySpreadConstraints:
-    - &tsc
-      maxSkew: 1
-      topologyKey: kubernetes.io/hostname
-      whenUnsatisfiable: DoNotSchedule
-      labelSelector:
-        matchLabels:
-          app: foo
-      matchLabelKeys:
-        - pod-template-hash
-  template: api-manager/deployment.yaml
-  asserts:
-  - contains:
-      path: spec.template.spec.topologySpreadConstraints
-      content: *tsc
+  - failedTemplate:
+      errorPattern: "ngrok.credentials.secret.name"

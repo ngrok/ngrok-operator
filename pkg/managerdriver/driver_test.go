@@ -27,6 +27,7 @@ import (
 
 	common "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
 	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/controller"
 	"github.com/ngrok/ngrok-operator/internal/errors"
@@ -50,6 +51,7 @@ var _ = Describe("Driver", func() {
 	utilruntime.Must(gatewayv1alpha2.Install(scheme))
 	utilruntime.Must(gatewayv1beta1.Install(scheme))
 	utilruntime.Must(ngrokv1alpha1.AddToScheme(scheme))
+	utilruntime.Must(ngrokv1.AddToScheme(scheme))
 
 	BeforeEach(func() {
 		driver = NewDriver(
@@ -177,18 +179,18 @@ var _ = Describe("Driver", func() {
 				err := driver.Sync(GinkgoT().Context(), c)
 				Expect(err).ToNot(HaveOccurred())
 
-				domains := &ingressv1alpha1.DomainList{}
-				err = c.List(GinkgoT().Context(), &ingressv1alpha1.DomainList{})
+				domains := &ngrokv1.DomainList{}
+				err = c.List(GinkgoT().Context(), &ngrokv1.DomainList{})
 				Expect(err).ToNot(HaveOccurred())
 				Expect(domains.Items).To(HaveLen(0))
 
-				agentendpoints := &ngrokv1alpha1.AgentEndpointList{}
-				err = c.List(GinkgoT().Context(), &ngrokv1alpha1.AgentEndpointList{})
+				agentendpoints := &ngrokv1.AgentEndpointList{}
+				err = c.List(GinkgoT().Context(), &ngrokv1.AgentEndpointList{})
 				Expect(err).ToNot(HaveOccurred())
 				Expect(agentendpoints.Items).To(HaveLen(0))
 
-				cloudendpoints := &ngrokv1alpha1.CloudEndpointList{}
-				err = c.List(GinkgoT().Context(), &ngrokv1alpha1.CloudEndpointList{})
+				cloudendpoints := &ngrokv1.CloudEndpointList{}
+				err = c.List(GinkgoT().Context(), &ngrokv1.CloudEndpointList{})
 				Expect(err).ToNot(HaveOccurred())
 				Expect(cloudendpoints.Items).To(HaveLen(0))
 			})
@@ -199,12 +201,12 @@ var _ = Describe("Driver", func() {
 				if i1.Annotations == nil {
 					i1.Annotations = map[string]string{}
 				}
-				i1.Annotations["k8s.ngrok.com/mapping-strategy"] = "edges"
+				i1.Annotations["ngrok.com/mapping-strategy"] = "edges"
 				i2 := testutils.NewTestIngressV1("test-ingress-2", "test-namespace")
 				if i2.Annotations == nil {
 					i2.Annotations = map[string]string{}
 				}
-				i2.Annotations["k8s.ngrok.com/mapping-strategy"] = "edges"
+				i2.Annotations["ngrok.com/mapping-strategy"] = "edges"
 
 				ic1 := testutils.NewTestIngressClass("test-ingress-class", true, true)
 				ic2 := testutils.NewTestIngressClass("test-ingress-class-2", true, true)
@@ -222,7 +224,7 @@ var _ = Describe("Driver", func() {
 				err = driver.Sync(GinkgoT().Context(), c)
 				Expect(err).ToNot(HaveOccurred())
 
-				foundDomain := &ingressv1alpha1.Domain{}
+				foundDomain := &ngrokv1.Domain{}
 				err = c.Get(GinkgoT().Context(), types.NamespacedName{
 					Namespace: "test-namespace",
 					Name:      "example-com",
@@ -230,12 +232,83 @@ var _ = Describe("Driver", func() {
 				Expect(err).ToNot(HaveOccurred())
 				Expect(foundDomain.Spec.Domain).To(Equal(i1.Spec.Rules[0].Host))
 
-				agentEndpoints := &ngrokv1alpha1.AgentEndpointList{}
+				agentEndpoints := &ngrokv1.AgentEndpointList{}
 				err = c.List(GinkgoT().Context(), agentEndpoints, client.InNamespace("test-namespace"))
 				Expect(err).ToNot(HaveOccurred())
 				Expect(len(agentEndpoints.Items)).To(Equal(1))
 				agentEndpoint := agentEndpoints.Items[0]
 				Expect(agentEndpoint.Spec.URL).To(Equal("https://" + i1.Spec.Rules[0].Host))
+			})
+		})
+
+		Context("When a CloudEndpoint the operator doesn't manage has a generated name", func() {
+			It("Leaves it alone and finishes the sync", func(ctx SpecContext) {
+				// "example" serves three hosts, so none can collapse into an
+				// AgentEndpoint and each host gets a CloudEndpoint.
+				i1 := testutils.NewTestIngressV1WithHosts("test-ingress", "test-namespace", "a.example.com", "b.example.com", "c.example.com")
+				ic1 := testutils.NewTestIngressClass("test-ingress-class", true, true)
+				s := testutils.NewTestServiceV1("example", "test-namespace")
+				obs := []runtime.Object{ic1, i1, s}
+				for _, obj := range obs {
+					Expect(driver.store.Update(obj)).To(Succeed())
+				}
+
+				By("learning the names of the generated CloudEndpoints")
+				probe := fake.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(obs...).Build()
+				Expect(driver.Seed(ctx, probe)).To(Succeed())
+				Expect(driver.Sync(ctx, probe)).To(Succeed())
+				generated := &ngrokv1.CloudEndpointList{}
+				Expect(probe.List(ctx, generated, client.InNamespace("test-namespace"))).To(Succeed())
+				Expect(generated.Items).To(HaveLen(3))
+
+				user := &ngrokv1.CloudEndpoint{
+					Name:      generated.Items[0].Name,
+					Namespace: "test-namespace",
+					Spec:      ngrokv1.CloudEndpointSpec{URL: "https://user.example.com"},
+				}
+				c := fake.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(append(obs, user)...).Build()
+				Expect(driver.Seed(ctx, c)).To(Succeed())
+
+				Expect(driver.Sync(ctx, c)).To(Succeed())
+				got := &ngrokv1.CloudEndpoint{}
+				Expect(c.Get(ctx, client.ObjectKeyFromObject(user), got)).To(Succeed())
+				Expect(got.Spec.URL).To(Equal("https://user.example.com"))
+				all := &ngrokv1.CloudEndpointList{}
+				Expect(c.List(ctx, all, client.InNamespace("test-namespace"))).To(Succeed())
+				Expect(all.Items).To(HaveLen(3), "the other generated CloudEndpoints are still created")
+			})
+		})
+
+		Context("When an AgentEndpoint the operator doesn't manage has the generated name", func() {
+			It("Leaves it alone and finishes the sync", func(ctx SpecContext) {
+				i1 := testutils.NewTestIngressV1("test-ingress", "test-namespace")
+				ic1 := testutils.NewTestIngressClass("test-ingress-class", true, true)
+				s := testutils.NewTestServiceV1("example", "test-namespace")
+				obs := []runtime.Object{ic1, i1, s}
+				for _, obj := range obs {
+					Expect(driver.store.Update(obj)).To(Succeed())
+				}
+
+				By("learning the name of the generated AgentEndpoint")
+				probe := fake.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(obs...).Build()
+				Expect(driver.Seed(ctx, probe)).To(Succeed())
+				Expect(driver.Sync(ctx, probe)).To(Succeed())
+				generated := &ngrokv1.AgentEndpointList{}
+				Expect(probe.List(ctx, generated, client.InNamespace("test-namespace"))).To(Succeed())
+				Expect(generated.Items).To(HaveLen(1))
+
+				user := &ngrokv1.AgentEndpoint{
+					Name:      generated.Items[0].Name,
+					Namespace: "test-namespace",
+					Spec:      ngrokv1.AgentEndpointSpec{URL: "https://user.example.com"},
+				}
+				c := fake.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(append(obs, user)...).Build()
+				Expect(driver.Seed(ctx, c)).To(Succeed())
+
+				Expect(driver.Sync(ctx, c)).To(Succeed())
+				got := &ngrokv1.AgentEndpoint{}
+				Expect(c.Get(ctx, client.ObjectKeyFromObject(user), got)).To(Succeed())
+				Expect(got.Spec.URL).To(Equal("https://user.example.com"))
 			})
 		})
 
@@ -246,26 +319,24 @@ var _ = Describe("Driver", func() {
 				ingress                 *netv1.Ingress
 				c                       client.WithWatch
 				namespace               = "app-proto-namespace"
-				agentEndpoints          *ngrokv1alpha1.AgentEndpointList
-				cloudEndpoints          *ngrokv1alpha1.CloudEndpointList
+				agentEndpoints          *ngrokv1.AgentEndpointList
+				cloudEndpoints          *ngrokv1.CloudEndpointList
 				ic                      = testutils.NewTestIngressClass("app-proto-ingress-class", true, true)
 				setIngressTargetService = func(i *netv1.Ingress, s *v1.Service) {
 					// Modify the ingress to include the service
 					i.Spec.Rules = []netv1.IngressRule{
 						{
 							Host: "foo.ngrok.io",
-							IngressRuleValue: netv1.IngressRuleValue{
-								HTTP: &netv1.HTTPIngressRuleValue{
-									Paths: []netv1.HTTPIngressPath{
-										{
-											Path:     "/",
-											PathType: ptr.To(netv1.PathTypePrefix),
-											Backend: netv1.IngressBackend{
-												Service: &netv1.IngressServiceBackend{
-													Name: s.Name,
-													Port: netv1.ServiceBackendPort{
-														Name: s.Spec.Ports[0].Name,
-													},
+							HTTP: &netv1.HTTPIngressRuleValue{
+								Paths: []netv1.HTTPIngressPath{
+									{
+										Path:     "/",
+										PathType: ptr.To(netv1.PathTypePrefix),
+										Backend: netv1.IngressBackend{
+											Service: &netv1.IngressServiceBackend{
+												Name: s.Name,
+												Port: netv1.ServiceBackendPort{
+													Name: s.Spec.Ports[0].Name,
 												},
 											},
 										},
@@ -279,10 +350,8 @@ var _ = Describe("Driver", func() {
 
 			BeforeEach(func() {
 				httpService = &v1.Service{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "http-service",
-						Namespace: namespace,
-					},
+					Name:      "http-service",
+					Namespace: namespace,
 					Spec: v1.ServiceSpec{
 						Ports: []v1.ServicePort{
 							{
@@ -294,12 +363,10 @@ var _ = Describe("Driver", func() {
 					},
 				}
 				httpsService = &v1.Service{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "https-service",
-						Namespace: namespace,
-						Annotations: map[string]string{
-							"k8s.ngrok.com/app-protocols": `{"https": "https"}`,
-						},
+					Name:      "https-service",
+					Namespace: namespace,
+					Annotations: map[string]string{
+						"ngrok.com/app-protocols": `{"https": "https"}`,
 					},
 					Spec: v1.ServiceSpec{
 						Ports: []v1.ServicePort{
@@ -312,11 +379,9 @@ var _ = Describe("Driver", func() {
 					},
 				}
 				ingress = &netv1.Ingress{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:        "test-ingress",
-						Namespace:   namespace,
-						Annotations: map[string]string{"k8s.ngrok.com/mapping-strategy": "edges"},
-					},
+					Name:        "test-ingress",
+					Namespace:   namespace,
+					Annotations: map[string]string{"ngrok.com/mapping-strategy": "edges"},
 					Spec: netv1.IngressSpec{
 						IngressClassName: &ic.Name,
 						Rules:            []netv1.IngressRule{},
@@ -338,12 +403,12 @@ var _ = Describe("Driver", func() {
 				Expect(driver.Sync(GinkgoT().Context(), c)).To(BeNil())
 
 				// Find the agent endpoints in this namespace
-				agentEndpoints = &ngrokv1alpha1.AgentEndpointList{}
+				agentEndpoints = &ngrokv1.AgentEndpointList{}
 				err := c.List(GinkgoT().Context(), agentEndpoints, client.InNamespace(namespace))
 				Expect(err).ToNot(HaveOccurred())
 
 				// Find the cloud endpoints in this namespace
-				cloudEndpoints = &ngrokv1alpha1.CloudEndpointList{}
+				cloudEndpoints = &ngrokv1.CloudEndpointList{}
 				err = c.List(GinkgoT().Context(), cloudEndpoints, client.InNamespace(namespace))
 				Expect(err).ToNot(HaveOccurred())
 			})
@@ -391,26 +456,6 @@ var _ = Describe("Driver", func() {
 				BeforeEach(func() {
 					// Set the appProtocol on the httpsService
 					httpsService.Spec.Ports[0].AppProtocol = new("ngrok.com/http2")
-
-					// Modify the ingress to include the httpsService
-					setIngressTargetService(ingress, httpsService)
-				})
-
-				It("Should create an AgentEndpoint with an upstream protocol of http2", func() {
-					// We expect one AgentEndpoint to be created
-					Expect(len(agentEndpoints.Items)).To(Equal(1))
-
-					By("Creating an AgentEndpoint with appProtocol http2")
-					foundAgentEndpoint := agentEndpoints.Items[0]
-					Expect(foundAgentEndpoint.Spec.Upstream.Protocol).To(Equal(ptr.To(common.ApplicationProtocol_HTTP2)))
-					Expect(foundAgentEndpoint.Spec.Upstream.URL).To(Equal("https://https-service.app-proto-namespace:443"))
-				})
-			})
-
-			When("The appProtocol is k8s.ngrok.com/http2", func() {
-				BeforeEach(func() {
-					// Set the appProtocol on the httpService
-					httpsService.Spec.Ports[0].AppProtocol = new("k8s.ngrok.com/http2")
 
 					// Modify the ingress to include the httpsService
 					setIngressTargetService(ingress, httpsService)
@@ -475,9 +520,9 @@ var _ = Describe("Driver", func() {
 				namespace           = "edge-tp-test-namespace"
 				httpService         *v1.Service
 				ingress             *netv1.Ingress
-				trafficPolicy       *ngrokv1alpha1.NgrokTrafficPolicy
-				foundAgentEndpoints *ngrokv1alpha1.AgentEndpointList
-				foundCloudEndpoints *ngrokv1alpha1.CloudEndpointList
+				trafficPolicy       *ngrokv1.TrafficPolicy
+				foundAgentEndpoints *ngrokv1.AgentEndpointList
+				foundCloudEndpoints *ngrokv1.CloudEndpointList
 				ic                  = testutils.NewTestIngressClass("edge-tp-ingress-class", true, true)
 			)
 
@@ -492,21 +537,17 @@ var _ = Describe("Driver", func() {
 				rawPolicy, err := json.Marshal(pol)
 				Expect(err).ToNot(HaveOccurred())
 
-				trafficPolicy = &ngrokv1alpha1.NgrokTrafficPolicy{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "test-policy",
-						Namespace: namespace,
-					},
-					Spec: ngrokv1alpha1.NgrokTrafficPolicySpec{
+				trafficPolicy = &ngrokv1.TrafficPolicy{
+					Name:      "test-policy",
+					Namespace: namespace,
+					Spec: ngrokv1.TrafficPolicySpec{
 
 						Policy: rawPolicy,
 					},
 				}
 				httpService = &v1.Service{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "http-service",
-						Namespace: namespace,
-					},
+					Name:      "http-service",
+					Namespace: namespace,
 					Spec: v1.ServiceSpec{
 						Ports: []v1.ServicePort{
 							{
@@ -518,27 +559,23 @@ var _ = Describe("Driver", func() {
 					},
 				}
 				ingress = &netv1.Ingress{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "test-ingress",
-						Namespace: namespace,
-					},
+					Name:      "test-ingress",
+					Namespace: namespace,
 					Spec: netv1.IngressSpec{
 						IngressClassName: &ic.Name,
 						Rules: []netv1.IngressRule{
 							{
 								Host: "foo.ngrok.io",
-								IngressRuleValue: netv1.IngressRuleValue{
-									HTTP: &netv1.HTTPIngressRuleValue{
-										Paths: []netv1.HTTPIngressPath{
-											{
-												Path:     "/",
-												PathType: ptr.To(netv1.PathTypePrefix),
-												Backend: netv1.IngressBackend{
-													Service: &netv1.IngressServiceBackend{
-														Name: httpService.Name,
-														Port: netv1.ServiceBackendPort{
-															Name: httpService.Spec.Ports[0].Name,
-														},
+								HTTP: &netv1.HTTPIngressRuleValue{
+									Paths: []netv1.HTTPIngressPath{
+										{
+											Path:     "/",
+											PathType: ptr.To(netv1.PathTypePrefix),
+											Backend: netv1.IngressBackend{
+												Service: &netv1.IngressServiceBackend{
+													Name: httpService.Name,
+													Port: netv1.ServiceBackendPort{
+														Name: httpService.Spec.Ports[0].Name,
 													},
 												},
 											},
@@ -565,18 +602,18 @@ var _ = Describe("Driver", func() {
 				Expect(driver.Sync(GinkgoT().Context(), c)).To(Succeed())
 
 				// Find the AgentEndpoints in this namespace
-				foundAgentEndpoints = &ngrokv1alpha1.AgentEndpointList{}
+				foundAgentEndpoints = &ngrokv1.AgentEndpointList{}
 				Expect(c.List(GinkgoT().Context(), foundAgentEndpoints, client.InNamespace(namespace))).To(Succeed())
 
 				// Find the CloudEndpoints in this namespace
-				foundCloudEndpoints = &ngrokv1alpha1.CloudEndpointList{}
+				foundCloudEndpoints = &ngrokv1.CloudEndpointList{}
 				Expect(c.List(GinkgoT().Context(), foundCloudEndpoints, client.InNamespace(namespace))).To(Succeed())
 			})
 
 			When("The the ingress is using the old edges mapping strategy", func() {
 				BeforeEach(func() {
 					controller.AddAnnotations(ingress, map[string]string{
-						"k8s.ngrok.com/mapping-strategy": "edges",
+						"ngrok.com/mapping-strategy": "edges",
 					})
 				})
 
@@ -588,7 +625,7 @@ var _ = Describe("Driver", func() {
 				When("The traffic policy exists", func() {
 					BeforeEach(func() {
 						controller.AddAnnotations(ingress, map[string]string{
-							"k8s.ngrok.com/traffic-policy": trafficPolicy.Name,
+							"ngrok.com/traffic-policy": trafficPolicy.Name,
 						})
 					})
 
@@ -625,7 +662,7 @@ var _ = Describe("Driver", func() {
 				When("The traffic policy exists", func() {
 					BeforeEach(func() {
 						controller.AddAnnotations(ingress, map[string]string{
-							"k8s.ngrok.com/traffic-policy": trafficPolicy.Name,
+							"ngrok.com/traffic-policy": trafficPolicy.Name,
 						})
 					})
 
@@ -653,7 +690,7 @@ var _ = Describe("Driver", func() {
 
 		When("The defaultDomainReclaimPolicy is set", func() {
 			var (
-				defaultDomainReclaimPolicy ingressv1alpha1.DomainReclaimPolicy
+				defaultDomainReclaimPolicy ngrokv1.DomainReclaimPolicy
 				objs                       []runtime.Object
 				c                          client.WithWatch
 			)
@@ -683,15 +720,15 @@ var _ = Describe("Driver", func() {
 
 			When("policy is Delete", func() {
 				BeforeEach(func() {
-					defaultDomainReclaimPolicy = ingressv1alpha1.DomainReclaimPolicyDelete
+					defaultDomainReclaimPolicy = ngrokv1.DomainReclaimPolicyDelete
 				})
 
 				When("no domains exist", func() {
 					It("should create new domains with ReclaimPolicy set to Delete", func(ctx SpecContext) {
-						domains := &ingressv1alpha1.DomainList{}
+						domains := &ngrokv1.DomainList{}
 						Expect(c.List(ctx, domains)).To(Succeed())
 						Expect(domains.Items).To(HaveLen(1))
-						Expect(domains.Items[0].Spec.ReclaimPolicy).To(Equal(ingressv1alpha1.DomainReclaimPolicyDelete))
+						Expect(domains.Items[0].Spec.ReclaimPolicy).To(Equal(ngrokv1.DomainReclaimPolicyDelete))
 					})
 				})
 
@@ -699,31 +736,31 @@ var _ = Describe("Driver", func() {
 					BeforeEach(func() {
 						d := testutils.NewDomainV1("example.com", "test-namespace")
 						d.ObjectMeta.SetCreationTimestamp(metav1.Now())
-						d.Spec.ReclaimPolicy = ingressv1alpha1.DomainReclaimPolicyRetain
+						d.Spec.ReclaimPolicy = ngrokv1.DomainReclaimPolicyRetain
 
 						objs = append(objs, d)
 					})
 
 					It("should not modify the reclaim policy of existing domains", func(ctx SpecContext) {
-						domains := &ingressv1alpha1.DomainList{}
+						domains := &ngrokv1.DomainList{}
 						Expect(c.List(ctx, domains)).To(Succeed())
 						Expect(domains.Items).To(HaveLen(1))
-						Expect(domains.Items[0].Spec.ReclaimPolicy).To(Equal(ingressv1alpha1.DomainReclaimPolicyRetain))
+						Expect(domains.Items[0].Spec.ReclaimPolicy).To(Equal(ngrokv1.DomainReclaimPolicyRetain))
 					})
 				})
 			})
 
 			When("policy is Retain", func() {
 				BeforeEach(func() {
-					defaultDomainReclaimPolicy = ingressv1alpha1.DomainReclaimPolicyRetain
+					defaultDomainReclaimPolicy = ngrokv1.DomainReclaimPolicyRetain
 				})
 
 				When("no domains exist", func() {
 					It("should create new domains with ReclaimPolicy set to Retain", func(ctx SpecContext) {
-						domains := &ingressv1alpha1.DomainList{}
+						domains := &ngrokv1.DomainList{}
 						Expect(c.List(ctx, domains)).To(Succeed())
 						Expect(domains.Items).To(HaveLen(1))
-						Expect(domains.Items[0].Spec.ReclaimPolicy).To(Equal(ingressv1alpha1.DomainReclaimPolicyRetain))
+						Expect(domains.Items[0].Spec.ReclaimPolicy).To(Equal(ngrokv1.DomainReclaimPolicyRetain))
 					})
 				})
 
@@ -731,16 +768,16 @@ var _ = Describe("Driver", func() {
 					BeforeEach(func() {
 						d := testutils.NewDomainV1("example.com", "test-namespace")
 						d.ObjectMeta.SetCreationTimestamp(metav1.Now())
-						d.Spec.ReclaimPolicy = ingressv1alpha1.DomainReclaimPolicyDelete
+						d.Spec.ReclaimPolicy = ngrokv1.DomainReclaimPolicyDelete
 
 						objs = append(objs, d)
 					})
 
 					It("should not modify the reclaim policy of existing domains", func(ctx SpecContext) {
-						domains := &ingressv1alpha1.DomainList{}
+						domains := &ngrokv1.DomainList{}
 						Expect(c.List(ctx, domains)).To(Succeed())
 						Expect(domains.Items).To(HaveLen(1))
-						Expect(domains.Items[0].Spec.ReclaimPolicy).To(Equal(ingressv1alpha1.DomainReclaimPolicyDelete))
+						Expect(domains.Items[0].Spec.ReclaimPolicy).To(Equal(ngrokv1.DomainReclaimPolicyDelete))
 					})
 				})
 			})
@@ -753,16 +790,14 @@ var _ = Describe("Driver", func() {
 				ingress.Spec.Rules = []netv1.IngressRule{
 					{
 						Host: "app.example.com",
-						IngressRuleValue: netv1.IngressRuleValue{
-							HTTP: &netv1.HTTPIngressRuleValue{
-								Paths: []netv1.HTTPIngressPath{
-									{
-										Path: "/",
-										Backend: netv1.IngressBackend{
-											Service: &netv1.IngressServiceBackend{
-												Name: "example",
-												Port: netv1.ServiceBackendPort{Number: 80},
-											},
+						HTTP: &netv1.HTTPIngressRuleValue{
+							Paths: []netv1.HTTPIngressPath{
+								{
+									Path: "/",
+									Backend: netv1.IngressBackend{
+										Service: &netv1.IngressServiceBackend{
+											Name: "example",
+											Port: netv1.ServiceBackendPort{Number: 80},
 										},
 									},
 								},
@@ -771,16 +806,14 @@ var _ = Describe("Driver", func() {
 					},
 					{
 						Host: "service.namespace.internal",
-						IngressRuleValue: netv1.IngressRuleValue{
-							HTTP: &netv1.HTTPIngressRuleValue{
-								Paths: []netv1.HTTPIngressPath{
-									{
-										Path: "/",
-										Backend: netv1.IngressBackend{
-											Service: &netv1.IngressServiceBackend{
-												Name: "example",
-												Port: netv1.ServiceBackendPort{Number: 80},
-											},
+						HTTP: &netv1.HTTPIngressRuleValue{
+							Paths: []netv1.HTTPIngressPath{
+								{
+									Path: "/",
+									Backend: netv1.IngressBackend{
+										Service: &netv1.IngressServiceBackend{
+											Name: "example",
+											Port: netv1.ServiceBackendPort{Number: 80},
 										},
 									},
 								},
@@ -798,13 +831,13 @@ var _ = Describe("Driver", func() {
 				Expect(driver.Sync(ctx, c)).To(Succeed())
 
 				// Verify only the non-internal domain was created
-				domains := &ingressv1alpha1.DomainList{}
+				domains := &ngrokv1.DomainList{}
 				Expect(c.List(ctx, domains)).To(Succeed())
 				Expect(domains.Items).To(HaveLen(1))
 				Expect(domains.Items[0].Spec.Domain).To(Equal("app.example.com"))
 
 				// Verify no domain was created for the internal hostname
-				internalDomain := &ingressv1alpha1.Domain{}
+				internalDomain := &ngrokv1.Domain{}
 				err := c.Get(ctx, types.NamespacedName{
 					Namespace: "test-namespace",
 					Name:      "service-namespace-internal",
@@ -819,16 +852,14 @@ var _ = Describe("Driver", func() {
 				ingress.Spec.Rules = []netv1.IngressRule{
 					{
 						Host: "foo.internal",
-						IngressRuleValue: netv1.IngressRuleValue{
-							HTTP: &netv1.HTTPIngressRuleValue{
-								Paths: []netv1.HTTPIngressPath{
-									{
-										Path: "/",
-										Backend: netv1.IngressBackend{
-											Service: &netv1.IngressServiceBackend{
-												Name: "example",
-												Port: netv1.ServiceBackendPort{Number: 80},
-											},
+						HTTP: &netv1.HTTPIngressRuleValue{
+							Paths: []netv1.HTTPIngressPath{
+								{
+									Path: "/",
+									Backend: netv1.IngressBackend{
+										Service: &netv1.IngressServiceBackend{
+											Name: "example",
+											Port: netv1.ServiceBackendPort{Number: 80},
 										},
 									},
 								},
@@ -837,16 +868,14 @@ var _ = Describe("Driver", func() {
 					},
 					{
 						Host: "bar.internal",
-						IngressRuleValue: netv1.IngressRuleValue{
-							HTTP: &netv1.HTTPIngressRuleValue{
-								Paths: []netv1.HTTPIngressPath{
-									{
-										Path: "/",
-										Backend: netv1.IngressBackend{
-											Service: &netv1.IngressServiceBackend{
-												Name: "example",
-												Port: netv1.ServiceBackendPort{Number: 80},
-											},
+						HTTP: &netv1.HTTPIngressRuleValue{
+							Paths: []netv1.HTTPIngressPath{
+								{
+									Path: "/",
+									Backend: netv1.IngressBackend{
+										Service: &netv1.IngressServiceBackend{
+											Name: "example",
+											Port: netv1.ServiceBackendPort{Number: 80},
 										},
 									},
 								},
@@ -875,7 +904,7 @@ var _ = Describe("Driver", func() {
 				Expect(driver.Sync(ctx, c)).To(Succeed())
 
 				// Verify no domains were created
-				domains := &ingressv1alpha1.DomainList{}
+				domains := &ngrokv1.DomainList{}
 				Expect(c.List(ctx, domains)).To(Succeed())
 				Expect(domains.Items).To(HaveLen(0))
 			})
@@ -883,7 +912,7 @@ var _ = Describe("Driver", func() {
 	})
 
 	Describe("calculateIngressLoadBalancerIPStatus", func() {
-		var domains []ingressv1alpha1.Domain
+		var domains []ngrokv1.Domain
 		var ingress *netv1.Ingress
 		var c client.WithWatch
 		var status []netv1.IngressLoadBalancerIngress
@@ -891,7 +920,7 @@ var _ = Describe("Driver", func() {
 		JustBeforeEach(func() {
 			c = fake.NewClientBuilder().
 				WithLists(
-					&ingressv1alpha1.DomainList{
+					&ngrokv1.DomainList{
 						Items: domains,
 					},
 				).
@@ -910,21 +939,19 @@ var _ = Describe("Driver", func() {
 				Host: hostname,
 			})
 		}
-		newTestDomain := func(name, domain string, cnameTarget *string) ingressv1alpha1.Domain {
-			return ingressv1alpha1.Domain{
-				ObjectMeta: metav1.ObjectMeta{
-					Name: name,
-				},
-				Spec: ingressv1alpha1.DomainSpec{
+		newTestDomain := func(name, domain string, cnameTarget *string) ngrokv1.Domain {
+			return ngrokv1.Domain{
+				Name: name,
+				Spec: ngrokv1.DomainSpec{
 					Domain: domain,
 				},
-				Status: ingressv1alpha1.DomainStatus{
+				Status: ngrokv1.DomainStatus{
 					Domain:      domain,
 					CNAMETarget: cnameTarget,
 				},
 			}
 		}
-		newTestDomainList := func(domains ...ingressv1alpha1.Domain) []ingressv1alpha1.Domain {
+		newTestDomainList := func(domains ...ngrokv1.Domain) []ngrokv1.Domain {
 			return domains
 		}
 
@@ -967,14 +994,12 @@ var _ = Describe("Driver", func() {
 			BeforeEach(func() {
 				ingress = testutils.NewTestIngressV1("test-ingress", "test-namespace")
 				domains = newTestDomainList(
-					ingressv1alpha1.Domain{
-						ObjectMeta: metav1.ObjectMeta{
-							Name: "example-com",
-						},
-						Spec: ingressv1alpha1.DomainSpec{
+					ngrokv1.Domain{
+						Name: "example-com",
+						Spec: ngrokv1.DomainSpec{
 							Domain: "example.com",
 						},
-						Status: ingressv1alpha1.DomainStatus{},
+						Status: ngrokv1.DomainStatus{},
 					},
 				)
 			})
@@ -1006,6 +1031,29 @@ var _ = Describe("Driver", func() {
 			It("should have a status hostname matching the domain", func() {
 				Expect(len(status)).To(Equal(1))
 				Expect(status[0].Hostname).To(Equal("example.ngrok.io"))
+			})
+		})
+
+		When("the domain's reservation was skipped in favor of a wildcard", func() {
+			BeforeEach(func() {
+				ingress = testutils.NewTestIngressV1("test-ingress", "test-namespace")
+				ingress.Spec = netv1.IngressSpec{
+					Rules: []netv1.IngressRule{
+						{
+							Host: "a.example.ngrok.io",
+						},
+					},
+				}
+				// A covered Domain holds no reservation of its own, so status.id
+				// is empty and status.domain is the fallback the LB status reads.
+				covered := newTestDomain("a-example-ngrok-io", "a.example.ngrok.io", nil)
+				covered.Status.CoveredByWildcardDomain = &ngrokv1.DomainStatusWildcardDomain{ID: "rd_wildcard", Domain: "*.example.ngrok.io"}
+				domains = newTestDomainList(covered)
+			})
+
+			It("should still advertise its own hostname", func() {
+				Expect(len(status)).To(Equal(1))
+				Expect(status[0].Hostname).To(Equal("a.example.ngrok.io"))
 			})
 		})
 
@@ -1097,30 +1145,41 @@ var _ = Describe("Driver", func() {
 	Describe("createEndpointPolicyForGateway", func() {
 		var rule *gatewayv1.HTTPRouteRule
 		var namespace string
-		var policyCrd *ngrokv1alpha1.NgrokTrafficPolicy
-		var legacyPolicyCrd *ngrokv1alpha1.NgrokTrafficPolicy
+		var policyCrd *ngrokv1.TrafficPolicy
+		var legacyPolicyCrd *ngrokv1.TrafficPolicy
+
+		// extensionRefFilter builds the single-filter rule used by the
+		// extensionRef resolution tests below.
+		extensionRefFilter := func(name, kind, group string) []gatewayv1.HTTPRouteFilter {
+			return []gatewayv1.HTTPRouteFilter{
+				{
+					Type: "ExtensionRef",
+					ExtensionRef: &gatewayv1.LocalObjectReference{
+						Name:  gatewayv1.ObjectName(name),
+						Kind:  gatewayv1.Kind(kind),
+						Group: gatewayv1.Group(group),
+					},
+				},
+			}
+		}
 
 		BeforeEach(func() {
 			rule = &gatewayv1.HTTPRouteRule{}
 			namespace = "test"
 
-			policyCrd = &ngrokv1alpha1.NgrokTrafficPolicy{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-policy",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.NgrokTrafficPolicySpec{
+			policyCrd = &ngrokv1.TrafficPolicy{
+				Name:      "test-policy",
+				Namespace: namespace,
+				Spec: ngrokv1.TrafficPolicySpec{
 					Policy: []byte(`{"on_http_request": [{"name":"t","actions":[{"type":"deny"}]}]}`),
 				},
 			}
 			Expect(driver.store.Add(policyCrd)).To(BeNil())
 
-			legacyPolicyCrd = &ngrokv1alpha1.NgrokTrafficPolicy{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "legacy-test-policy",
-					Namespace: namespace,
-				},
-				Spec: ngrokv1alpha1.NgrokTrafficPolicySpec{
+			legacyPolicyCrd = &ngrokv1.TrafficPolicy{
+				Name:      "legacy-test-policy",
+				Namespace: namespace,
+				Spec: ngrokv1.TrafficPolicySpec{
 					Policy: []byte(`{"inbound": [{"name":"t","actions":[{"type":"deny"}]}], "outbound": []}`),
 				},
 			}
@@ -1153,8 +1212,8 @@ var _ = Describe("Driver", func() {
 					Type: "ExtensionRef",
 					ExtensionRef: &gatewayv1.LocalObjectReference{
 						Name:  "test-policy",
-						Kind:  "NgrokTrafficPolicy",
-						Group: "ngrok.k8s.ngrok.com",
+						Kind:  "TrafficPolicy",
+						Group: "ngrok.com",
 					},
 				},
 				{
@@ -1200,8 +1259,8 @@ var _ = Describe("Driver", func() {
 					Type: "ExtensionRef",
 					ExtensionRef: &gatewayv1.LocalObjectReference{
 						Name:  "legacy-test-policy",
-						Kind:  "NgrokTrafficPolicy",
-						Group: "ngrok.k8s.ngrok.com",
+						Kind:  "TrafficPolicy",
+						Group: "ngrok.com",
 					},
 				},
 				{
@@ -1225,6 +1284,55 @@ var _ = Describe("Driver", func() {
 			jsonString, err := json.Marshal(policy)
 			Expect(err).To(BeNil())
 			Expect(string(jsonString)).To(Equal(expectedPolicy))
+		})
+
+		Context("extensionRef resolution", func() {
+			const canonicalBody = `{"on_http_request":[{"name":"canonical","actions":[{"type":"deny"}]}]}`
+			expectedRuleName := func(name string) string {
+				return `{"on_http_request":[{"actions":[{"type":"deny"}],"name":"` + name + `"}]}`
+			}
+
+			resolve := func(name, kind, group string) string {
+				rule.Filters = extensionRefFilter(name, kind, group)
+				policy, err := driver.createEndpointPolicyForGateway(rule, namespace)
+				Expect(err).To(BeNil())
+				Expect(policy).ToNot(BeNil())
+				jsonString, err := json.Marshal(policy)
+				Expect(err).To(BeNil())
+				return string(jsonString)
+			}
+
+			BeforeEach(func() {
+				Expect(driver.store.Add(&ngrokv1.TrafficPolicy{
+					Name:      "canonical-policy",
+					Namespace: namespace,
+					Spec:      ngrokv1.TrafficPolicySpec{Policy: []byte(canonicalBody)},
+				})).To(BeNil())
+			})
+
+			It("resolves a canonical TrafficPolicy named by kind TrafficPolicy", func() {
+				Expect(resolve("canonical-policy", "TrafficPolicy", "ngrok.com")).
+					To(Equal(expectedRuleName("canonical")))
+			})
+
+			It("rejects the removed NgrokTrafficPolicy kind", func() {
+				rule.Filters = extensionRefFilter("canonical-policy", "NgrokTrafficPolicy", "ngrok.k8s.ngrok.com")
+				_, err := driver.createEndpointPolicyForGateway(rule, namespace)
+				Expect(err).To(HaveOccurred())
+			})
+
+			It("errors when the named policy does not exist", func() {
+				rule.Filters = extensionRefFilter("nowhere", "TrafficPolicy", "ngrok.com")
+				_, err := driver.createEndpointPolicyForGateway(rule, namespace)
+				Expect(err).To(HaveOccurred())
+				Expect(errors.IsErrorNotFound(err)).To(BeTrue())
+			})
+
+			It("rejects an unknown extensionRef kind", func() {
+				rule.Filters = extensionRefFilter("canonical-policy", "SomethingElse", "ngrok.com")
+				_, err := driver.createEndpointPolicyForGateway(rule, namespace)
+				Expect(err).To(HaveOccurred())
+			})
 		})
 	})
 
@@ -1320,32 +1428,30 @@ var _ = Describe("Driver", func() {
 			if i1.Annotations == nil {
 				i1.Annotations = map[string]string{}
 			}
-			i1.Annotations["k8s.ngrok.com/mapping-strategy"] = "edges"
+			i1.Annotations["ngrok.com/mapping-strategy"] = "edges"
 			i1.Spec.Rules = []netv1.IngressRule{
 				{
 					Host: "a.customdomain.com",
-					IngressRuleValue: netv1.IngressRuleValue{
-						HTTP: &netv1.HTTPIngressRuleValue{
-							Paths: []netv1.HTTPIngressPath{
-								{
-									Path: "/",
-									Backend: netv1.IngressBackend{
-										Service: &netv1.IngressServiceBackend{
-											Name: "test-service",
-											Port: netv1.ServiceBackendPort{
-												Number: 80,
-											},
+					HTTP: &netv1.HTTPIngressRuleValue{
+						Paths: []netv1.HTTPIngressPath{
+							{
+								Path: "/",
+								Backend: netv1.IngressBackend{
+									Service: &netv1.IngressServiceBackend{
+										Name: "test-service",
+										Port: netv1.ServiceBackendPort{
+											Number: 80,
 										},
 									},
 								},
-								{
-									Path: "/api",
-									Backend: netv1.IngressBackend{
-										Service: &netv1.IngressServiceBackend{
-											Name: "api-service",
-											Port: netv1.ServiceBackendPort{
-												Number: 80,
-											},
+							},
+							{
+								Path: "/api",
+								Backend: netv1.IngressBackend{
+									Service: &netv1.IngressServiceBackend{
+										Name: "api-service",
+										Port: netv1.ServiceBackendPort{
+											Number: 80,
 										},
 									},
 								},
@@ -1355,17 +1461,15 @@ var _ = Describe("Driver", func() {
 				},
 				{
 					Host: "b.customdomain.com",
-					IngressRuleValue: netv1.IngressRuleValue{
-						HTTP: &netv1.HTTPIngressRuleValue{
-							Paths: []netv1.HTTPIngressPath{
-								{
-									Path: "/b/",
-									Backend: netv1.IngressBackend{
-										Service: &netv1.IngressServiceBackend{
-											Name: "b-service",
-											Port: netv1.ServiceBackendPort{
-												Number: 80,
-											},
+					HTTP: &netv1.HTTPIngressRuleValue{
+						Paths: []netv1.HTTPIngressPath{
+							{
+								Path: "/b/",
+								Backend: netv1.IngressBackend{
+									Service: &netv1.IngressServiceBackend{
+										Name: "b-service",
+										Port: netv1.ServiceBackendPort{
+											Number: 80,
 										},
 									},
 								},
@@ -1378,21 +1482,19 @@ var _ = Describe("Driver", func() {
 			if i2.Annotations == nil {
 				i2.Annotations = map[string]string{}
 			}
-			i2.Annotations["k8s.ngrok.com/mapping-strategy"] = "edges"
+			i2.Annotations["ngrok.com/mapping-strategy"] = "edges"
 			i2.Spec.Rules = []netv1.IngressRule{
 				{
 					Host: "c.customdomain.com",
-					IngressRuleValue: netv1.IngressRuleValue{
-						HTTP: &netv1.HTTPIngressRuleValue{
-							Paths: []netv1.HTTPIngressPath{
-								{
-									Path: "/",
-									Backend: netv1.IngressBackend{
-										Service: &netv1.IngressServiceBackend{
-											Name: "test-service",
-											Port: netv1.ServiceBackendPort{
-												Number: 80,
-											},
+					HTTP: &netv1.HTTPIngressRuleValue{
+						Paths: []netv1.HTTPIngressPath{
+							{
+								Path: "/",
+								Backend: netv1.IngressBackend{
+									Service: &netv1.IngressServiceBackend{
+										Name: "test-service",
+										Port: netv1.ServiceBackendPort{
+											Number: 80,
 										},
 									},
 								},
@@ -1402,17 +1504,15 @@ var _ = Describe("Driver", func() {
 				},
 				{
 					Host: "d.customdomain.com",
-					IngressRuleValue: netv1.IngressRuleValue{
-						HTTP: &netv1.HTTPIngressRuleValue{
-							Paths: []netv1.HTTPIngressPath{
-								{
-									Path: "/",
-									Backend: netv1.IngressBackend{
-										Service: &netv1.IngressServiceBackend{
-											Name: "test-service",
-											Port: netv1.ServiceBackendPort{
-												Number: 80,
-											},
+					HTTP: &netv1.HTTPIngressRuleValue{
+						Paths: []netv1.HTTPIngressPath{
+							{
+								Path: "/",
+								Backend: netv1.IngressBackend{
+									Service: &netv1.IngressServiceBackend{
+										Name: "test-service",
+										Port: netv1.ServiceBackendPort{
+											Number: 80,
 										},
 									},
 								},
@@ -1619,12 +1719,8 @@ var _ = Describe("Driver", func() {
 				{
 					BackendRefs: []gatewayv1.HTTPBackendRef{
 						{
-							BackendRef: gatewayv1.BackendRef{
-								BackendObjectReference: gatewayv1.BackendObjectReference{
-									Name: "example",
-									Port: ptr.To(gatewayv1.PortNumber(80)),
-								},
-							},
+							Name: "example",
+							Port: ptr.To(gatewayv1.PortNumber(80)),
 						},
 					},
 				},
@@ -1674,16 +1770,14 @@ var _ = Describe("Driver", func() {
 			albIngress.Spec.Rules = []netv1.IngressRule{
 				{
 					Host: "alb.example.com",
-					IngressRuleValue: netv1.IngressRuleValue{
-						HTTP: &netv1.HTTPIngressRuleValue{
-							Paths: []netv1.HTTPIngressPath{
-								{
-									Path: "/",
-									Backend: netv1.IngressBackend{
-										Service: &netv1.IngressServiceBackend{
-											Name: "alb-service",
-											Port: netv1.ServiceBackendPort{Number: 80},
-										},
+					HTTP: &netv1.HTTPIngressRuleValue{
+						Paths: []netv1.HTTPIngressPath{
+							{
+								Path: "/",
+								Backend: netv1.IngressBackend{
+									Service: &netv1.IngressServiceBackend{
+										Name: "alb-service",
+										Port: netv1.ServiceBackendPort{Number: 80},
 									},
 								},
 							},

@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/go-logr/logr"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -73,7 +73,7 @@ func (r *RemoteAccess) Start(ctx context.Context) error {
 }
 
 func (r *RemoteAccess) reconcile(ctx context.Context) error {
-	var ko ngrokv1alpha1.KubernetesOperator
+	var ko ngrokv1.KubernetesOperator
 	if err := r.Get(ctx, client.ObjectKey{Namespace: r.Namespace, Name: r.K8sOpName}, &ko); err != nil {
 		return client.IgnoreNotFound(err)
 	}

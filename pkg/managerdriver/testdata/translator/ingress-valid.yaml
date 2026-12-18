@@ -17,8 +17,8 @@ input:
     kind: Ingress
     metadata:
       annotations:
-        k8s.ngrok.com/traffic-policy: response-503
-        k8s.ngrok.com/mapping-strategy: "endpoints-verbose"
+        ngrok.com/traffic-policy: response-503
+        ngrok.com/mapping-strategy: "endpoints-verbose"
       name: test-ingress-1
       namespace: default
     spec:
@@ -43,8 +43,8 @@ input:
     kind: Ingress
     metadata:
       annotations:
-        k8s.ngrok.com/traffic-policy: response-503
-        k8s.ngrok.com/mapping-strategy: "endpoints-verbose"
+        ngrok.com/traffic-policy: response-503
+        ngrok.com/mapping-strategy: "endpoints-verbose"
       name: test-ingress-2
       namespace: default
     spec:
@@ -91,8 +91,8 @@ input:
         targetPort: http
       type: ClusterIP
   trafficPolicies:
-  - apiVersion: ngrok.k8s.ngrok.com/v1alpha1
-    kind: NgrokTrafficPolicy
+  - apiVersion: ngrok.com/v1
+    kind: TrafficPolicy
     metadata:
       name: response-503
       namespace: default
@@ -113,13 +113,11 @@ expected:
   # Generated cloud endpoint should have the first traffic policy, but the second ingress will not be processed due to the
   # traffic policy conflict
   cloudEndpoints:
-  - apiVersion: ngrok.k8s.ngrok.com/v1alpha1
+  - apiVersion: ngrok.com/v1
     kind: CloudEndpoint
     metadata:
       labels:
-        k8s.ngrok.com/controller-name: test-manager-name
         ngrok.com/controller-name: test-manager-name
-        k8s.ngrok.com/controller-namespace: test-manager-namespace
         ngrok.com/controller-namespace: test-manager-namespace
       name: test-ingresses.ngrok.io
       namespace: default
@@ -166,13 +164,11 @@ expected:
                 headers:
                   content-type: text/plain
   agentEndpoints:
-  - apiVersion: ngrok.k8s.ngrok.com/v1alpha1
+  - apiVersion: ngrok.com/v1
     kind: AgentEndpoint
     metadata:
       labels:
-        k8s.ngrok.com/controller-name: test-manager-name
         ngrok.com/controller-name: test-manager-name
-        k8s.ngrok.com/controller-namespace: test-manager-namespace
         ngrok.com/controller-namespace: test-manager-namespace
       name: e3b0c-test-service-1-default-8080
       namespace: default
@@ -180,13 +176,11 @@ expected:
       url: "https://e3b0c-test-service-1-default-8080.internal"
       upstream:
         url: "http://test-service-1.default:8080"
-  - apiVersion: ngrok.k8s.ngrok.com/v1alpha1
+  - apiVersion: ngrok.com/v1
     kind: AgentEndpoint
     metadata:
       labels:
-        k8s.ngrok.com/controller-name: test-manager-name
         ngrok.com/controller-name: test-manager-name
-        k8s.ngrok.com/controller-namespace: test-manager-namespace
         ngrok.com/controller-namespace: test-manager-namespace
       name: e3b0c-test-service-2-default-8080
       namespace: default

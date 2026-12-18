@@ -9,7 +9,7 @@ import (
 	"k8s.io/utils/ptr"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/ngrok/ngrok-operator/internal/testutils"
 )
 
@@ -54,7 +54,7 @@ func TestIngressToDomains_SkipsInternalDomains(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ingress := testutils.NewTestIngressV1WithHosts("test-ingress", "test-namespace", tt.hosts...)
-			result := ingressToDomains(ingress, "", nil)
+			result := ingressToDomains(ingress, nil)
 
 			assert.Len(t, result, len(tt.expectedDomains))
 			for _, expectedDomain := range tt.expectedDomains {
@@ -106,7 +106,7 @@ func TestGatewayToDomains_SkipsInternalDomains(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			gateway := testutils.NewGatewayWithHostnames("test-gateway", "test-namespace", tt.hostnames...)
-			result := gatewayToDomains(gateway, "", nil)
+			result := gatewayToDomains(gateway, nil)
 
 			assert.Len(t, result, len(tt.expectedDomains))
 			for _, expectedDomain := range tt.expectedDomains {
@@ -119,14 +119,14 @@ func TestGatewayToDomains_SkipsInternalDomains(t *testing.T) {
 
 func TestIngressToDomains_SkipsExistingDomains(t *testing.T) {
 	ingress := testutils.NewTestIngressV1WithHosts("test-ingress", "test-namespace", "example.com", "new.example.com")
-	existingDomains := map[string]ingressv1alpha1.Domain{
+	existingDomains := map[string]ngrokv1.Domain{
 		"example.com": {
 			ObjectMeta: metav1.ObjectMeta{Name: "example-com"},
-			Spec:       ingressv1alpha1.DomainSpec{Domain: "example.com"},
+			Spec:       ngrokv1.DomainSpec{Domain: "example.com"},
 		},
 	}
 
-	result := ingressToDomains(ingress, "", existingDomains)
+	result := ingressToDomains(ingress, existingDomains)
 
 	assert.Len(t, result, 1)
 	_, found := result["new.example.com"]
@@ -137,14 +137,14 @@ func TestIngressToDomains_SkipsExistingDomains(t *testing.T) {
 
 func TestGatewayToDomains_SkipsExistingDomains(t *testing.T) {
 	gateway := testutils.NewGatewayWithHostnames("test-gateway", "test-namespace", "example.com", "new.example.com")
-	existingDomains := map[string]ingressv1alpha1.Domain{
+	existingDomains := map[string]ngrokv1.Domain{
 		"example.com": {
 			ObjectMeta: metav1.ObjectMeta{Name: "example-com"},
-			Spec:       ingressv1alpha1.DomainSpec{Domain: "example.com"},
+			Spec:       ngrokv1.DomainSpec{Domain: "example.com"},
 		},
 	}
 
-	result := gatewayToDomains(gateway, "", existingDomains)
+	result := gatewayToDomains(gateway, existingDomains)
 
 	assert.Len(t, result, 1)
 	_, found := result["new.example.com"]
@@ -155,10 +155,8 @@ func TestGatewayToDomains_SkipsExistingDomains(t *testing.T) {
 
 func TestIngressToDomains_SkipsEmptyHost(t *testing.T) {
 	ingress := &netv1.Ingress{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-ingress",
-			Namespace: "test-namespace",
-		},
+		Name:      "test-ingress",
+		Namespace: "test-namespace",
 		Spec: netv1.IngressSpec{
 			Rules: []netv1.IngressRule{
 				{Host: ""},
@@ -167,7 +165,7 @@ func TestIngressToDomains_SkipsEmptyHost(t *testing.T) {
 		},
 	}
 
-	result := ingressToDomains(ingress, "", nil)
+	result := ingressToDomains(ingress, nil)
 
 	assert.Len(t, result, 1)
 	_, found := result["example.com"]
@@ -176,10 +174,8 @@ func TestIngressToDomains_SkipsEmptyHost(t *testing.T) {
 
 func TestGatewayToDomains_SkipsNilHostname(t *testing.T) {
 	gateway := &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-gateway",
-			Namespace: "test-namespace",
-		},
+		Name:      "test-gateway",
+		Namespace: "test-namespace",
 		Spec: gatewayv1.GatewaySpec{
 			Listeners: []gatewayv1.Listener{
 				{Name: "no-hostname", Hostname: nil},
@@ -188,9 +184,69 @@ func TestGatewayToDomains_SkipsNilHostname(t *testing.T) {
 		},
 	}
 
-	result := gatewayToDomains(gateway, "", nil)
+	result := gatewayToDomains(gateway, nil)
 
 	assert.Len(t, result, 1)
 	_, found := result["example.com"]
 	assert.True(t, found)
+}
+
+// Wildcard hostnames translate to Domain CRs like any other host: the operator
+// creates the CR and the Domain reconciler decides whether a reservation is
+// actually needed. Both entry points must agree on that.
+func TestIngressToDomains_WildcardHosts(t *testing.T) {
+	tests := []struct {
+		name            string
+		hosts           []string
+		expectedDomains map[string]string // spec.domain -> object name
+	}{
+		{
+			name:  "wildcard host",
+			hosts: []string{"*.example.com"},
+			expectedDomains: map[string]string{
+				"*.example.com": "wildcard-example-com",
+			},
+		},
+		{
+			// The operator does not de-duplicate a covered child against its
+			// wildcard: both get a CR, and the reconciler skips the child's
+			// reservation.
+			name:  "wildcard and a covered child together",
+			hosts: []string{"*.example.com", "a.example.com"},
+			expectedDomains: map[string]string{
+				"*.example.com": "wildcard-example-com",
+				"a.example.com": "a-example-com",
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ingress := testutils.NewTestIngressV1WithHosts("test-ingress", "test-namespace", tt.hosts...)
+			domains := ingressToDomains(ingress, nil)
+
+			assert.Len(t, domains, len(tt.expectedDomains))
+			for host, objName := range tt.expectedDomains {
+				domain, found := domains[host]
+				assert.True(t, found, "expected a Domain for host %q", host)
+				assert.Equal(t, host, domain.Spec.Domain)
+				assert.Equal(t, objName, domain.Name)
+			}
+		})
+	}
+}
+
+func TestGatewayToDomains_WildcardHosts(t *testing.T) {
+	gateway := testutils.NewGatewayWithHostnames("test-gateway", "test-namespace", "*.example.com", "a.example.com")
+	domains := gatewayToDomains(gateway, nil)
+
+	assert.Len(t, domains, 2)
+
+	wildcard, found := domains["*.example.com"]
+	assert.True(t, found, "expected a Domain for the wildcard listener")
+	assert.Equal(t, "wildcard-example-com", wildcard.Name)
+
+	child, found := domains["a.example.com"]
+	assert.True(t, found, "expected a Domain for the covered listener")
+	assert.Equal(t, "a-example-com", child.Name)
 }

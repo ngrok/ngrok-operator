@@ -4,15 +4,15 @@ Should match snapshot:
     kind: Deployment
     metadata:
       annotations:
-        checksum/rbac: 7f800607e02b9251deea1888dee76f0e624cbc606fd83be3e89a968f5e9be103
+        checksum/rbac: b43e1a1e1893ce347aa5ede9dbe05e621c342ee3283d2c9b6b2474435dff8264
       labels:
         app.kubernetes.io/component: agent
         app.kubernetes.io/instance: RELEASE-NAME
         app.kubernetes.io/managed-by: Helm
         app.kubernetes.io/name: ngrok-operator
         app.kubernetes.io/part-of: ngrok-operator
-        app.kubernetes.io/version: 0.22.0-rc.2
-        helm.sh/chart: ngrok-operator-0.24.0-rc.2
+        app.kubernetes.io/version: 0.23.0
+        helm.sh/chart: ngrok-operator-0.25.0
       name: RELEASE-NAME-ngrok-operator-agent
       namespace: NAMESPACE
     spec:
@@ -22,12 +22,11 @@ Should match snapshot:
           app.kubernetes.io/component: agent
           app.kubernetes.io/instance: RELEASE-NAME
           app.kubernetes.io/name: ngrok-operator
-      strategy:
-        type: RollingUpdate
       template:
         metadata:
           annotations:
-            checksum/rbac: 7f800607e02b9251deea1888dee76f0e624cbc606fd83be3e89a968f5e9be103
+            checksum/rbac: b43e1a1e1893ce347aa5ede9dbe05e621c342ee3283d2c9b6b2474435dff8264
+            checksum/secret: 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
             prometheus.io/path: /metrics
             prometheus.io/port: "8080"
             prometheus.io/scrape: "true"
@@ -52,25 +51,17 @@ Should match snapshot:
           containers:
             - args:
                 - agent-manager
-                - --enable-feature-ingress=true
-                - --enable-feature-gateway=true
-                - --disable-reference-grants=false
-                - --description=The official ngrok Kubernetes Operator.
-                - --zap-log-level=info
-                - --zap-stacktrace-level=error
-                - --zap-encoder=json
+                - --release-name=RELEASE-NAME
                 - --health-probe-bind-address=:8081
                 - --metrics-bind-address=:8080
                 - --manager-name=RELEASE-NAME-ngrok-operator-agent-manager
-                - --release-name=RELEASE-NAME
-                - --default-domain-reclaim-policy=Delete
               command:
                 - /ngrok-operator
               env:
-                - name: NGROK_AUTHTOKEN
+                - name: NGROK_ACCESS_TOKEN
                   valueFrom:
                     secretKeyRef:
-                      key: AUTHTOKEN
+                      key: AGENT_ACCESS_TOKEN
                       name: RELEASE-NAME-ngrok-operator-credentials
                 - name: POD_NAMESPACE
                   valueFrom:
@@ -78,7 +69,19 @@ Should match snapshot:
                       fieldPath: metadata.namespace
                 - name: HELM_RELEASE_NAME
                   value: RELEASE-NAME
-              image: docker.io/ngrok/ngrok-operator:0.22.0-rc.2
+                - name: NGROK_OPERATOR__FEATURES__GATEWAY__DISABLE_REFERENCE_GRANTS
+                  value: "false"
+                - name: NGROK_OPERATOR__FEATURES__GATEWAY__ENABLED
+                  value: "true"
+                - name: NGROK_OPERATOR__FEATURES__INGRESS__CONTROLLER_NAME
+                  value: k8s.ngrok.com/ingress-controller
+                - name: NGROK_OPERATOR__FEATURES__INGRESS__ENABLED
+                  value: "true"
+                - name: NGROK_OPERATOR__FEATURES__ONE_CLICK_DEMO_MODE__ENABLED
+                  value: "false"
+                - name: NGROK_OPERATOR__FEATURES__PRIVATE_ENDPOINTS__ENABLED
+                  value: "false"
+              image: docker.io/ngrok/ngrok-operator:0.23.0
               imagePullPolicy: IfNotPresent
               livenessProbe:
                 httpGet:
@@ -93,13 +96,9 @@ Should match snapshot:
                   port: 8081
                 initialDelaySeconds: 5
                 periodSeconds: 10
-              resources:
-                limits: {}
-                requests: {}
               securityContext:
                 allowPrivilegeEscalation: false
           serviceAccountName: RELEASE-NAME-ngrok-operator-agent
-          terminationGracePeriodSeconds: 30
   2: |
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRole
@@ -107,7 +106,7 @@ Should match snapshot:
       name: RELEASE-NAME-ngrok-operator-agent-role
     rules:
       - apiGroups:
-          - events.k8s.io
+          - ""
         resources:
           - events
         verbs:
@@ -130,7 +129,7 @@ Should match snapshot:
           - list
           - watch
       - apiGroups:
-          - ingress.k8s.ngrok.com
+          - ngrok.com
         resources:
           - domains
         verbs:
@@ -142,7 +141,7 @@ Should match snapshot:
           - update
           - watch
       - apiGroups:
-          - ngrok.k8s.ngrok.com
+          - ngrok.com
         resources:
           - agentendpoints
         verbs:
@@ -152,14 +151,14 @@ Should match snapshot:
           - update
           - watch
       - apiGroups:
-          - ngrok.k8s.ngrok.com
+          - ngrok.com
         resources:
           - agentendpoints/finalizers
         verbs:
           - patch
           - update
       - apiGroups:
-          - ngrok.k8s.ngrok.com
+          - ngrok.com
         resources:
           - agentendpoints/status
         verbs:
@@ -167,9 +166,9 @@ Should match snapshot:
           - patch
           - update
       - apiGroups:
-          - ngrok.k8s.ngrok.com
+          - ngrok.com
         resources:
-          - ngroktrafficpolicies
+          - trafficpolicies
         verbs:
           - get
           - list

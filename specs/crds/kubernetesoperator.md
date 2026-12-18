@@ -2,6 +2,12 @@
 
 ## Resource Identity
 
+Moved from `ngrok.k8s.ngrok.com/v1alpha1` in 0.25. The operator writes only the
+`ngrok.com/v1` kind. Since 1.0 it ignores a legacy object left by an earlier
+release, apart from stripping its finalizer, and 1.1 removes the legacy CRD.
+See `specs/crd-group-migration.md` and `docs/developer-guide/passivity-shims.md`
+(`LEGACY-kubernetesoperator-kind`).
+
 | Property    | Value                    |
 |-------------|--------------------------|
 | Group       | `ngrok.com`              |
@@ -15,10 +21,9 @@
 |-------------------|-------------------------------|----------|----------------------------------------|------------------------------------------|
 | `description`     | string                        | No       | `"Created by the ngrok-operator"`      |                                          |
 | `metadata`        | map[string]string             | No       | `{"owned-by": "ngrok-operator"}`      |                                          |
-| `enabledFeatures` | []string                      | No       |                                        | Items enum: `ingress`, `gateway`, `bindings` |
+| `enabledFeatures` | []string                      | No       |                                        | Items enum: `ingress`, `gateway`             |
 | `region`          | string                        | No       | `"global"`                             |                                          |
 | `deployment`      | KubernetesOperatorDeployment  | No       |                                        |                                          |
-| `binding`         | KubernetesOperatorBinding     | No       |                                        |                                          |
 | `drain`           | DrainConfig                   | No       |                                        |                                          |
 
 ### KubernetesOperatorDeployment
@@ -28,14 +33,6 @@
 | `name`      | string | Helm release name            |
 | `namespace` | string | Operator namespace           |
 | `version`   | string | Operator version             |
-
-### KubernetesOperatorBinding
-
-| Field               | Type     | Required | Default        | Description                           |
-|---------------------|----------|----------|----------------|---------------------------------------|
-| `endpointSelectors` | []string | Yes      |                | CEL expressions filtering endpoints   |
-| `ingressEndpoint`   | *string  | No       |                | Bindings ingress endpoint hostname    |
-| `tlsSecretName`     | string   | Yes      | `"default-tls"`| Secret name for mTLS certificate      |
 
 ### DrainConfig
 
@@ -52,7 +49,6 @@
 | `uri`                      | string                        | ngrok API resource URI                              |
 | `conditions`               | []Condition                   | MaxItems: 8                                         |
 | `enabledFeatures`          | []string                      | Enabled features reported by the ngrok API          |
-| `bindingsIngressEndpoint`  | string                        | Resolved bindings ingress endpoint                  |
 | `drain`                    | *KubernetesOperatorDrainStatus | Drain progress, present only once deletion starts  |
 
 ### KubernetesOperatorDrainStatus
@@ -79,8 +75,6 @@
 | ID                        | `.status.id`                                      | 0        |
 | Ready                     | `.status.conditions[?(@.type=='Ready')].status`   | 0        |
 | Enabled Features          | `.status.enabledFeatures`                         | 0        |
-| Endpoint Selectors        | `.spec.binding.endpointSelectors`                 | 0        |
-| Binding Ingress Endpoint  | `.spec.binding.ingressEndpoint`                   | 2        |
 | Age                       | `.metadata.creationTimestamp`                     | 0        |
 | Reason                    | `.status.conditions[?(@.type=='Ready')].reason`   | 1        |
 | Drained                   | `.status.drain.drainedResources`                  | 1        |

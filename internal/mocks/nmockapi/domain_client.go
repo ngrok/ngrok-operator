@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ngrok/ngrok-api-go/v7"
+	"github.com/ngrok/ngrok-api-go/v9"
 	"k8s.io/apimachinery/pkg/util/rand"
 )
 
@@ -16,20 +16,51 @@ import (
 // implementation. It is used for testing purposes only and should not be used in production
 // environments.
 type DomainClient struct {
-	baseClient[*ngrok.ReservedDomain]
+	baseClient[*ngrok.ReservedDomain, ngrok.FilteredPaging]
+
+	// concurrentlyReserved holds domains that get reserved just before the
+	// next Create of them, see ReserveConcurrently.
+	concurrentlyReserved map[string]bool
 }
 
 func NewDomainClient() *DomainClient {
 	return &DomainClient{
-		baseClient: newBase[*ngrok.ReservedDomain](
+		baseClient: newBase[*ngrok.ReservedDomain, ngrok.FilteredPaging](
 			"rd",
 		),
 	}
 }
 
+// ReserveConcurrently makes the next Create of domain find it already
+// reserved, as if something reserved it after the caller looked it up. ngrok
+// does this when it creates an endpoint on a hostname that isn't reserved yet.
+func (m *DomainClient) ReserveConcurrently(domain string) {
+	if m.concurrentlyReserved == nil {
+		m.concurrentlyReserved = map[string]bool{}
+	}
+	m.concurrentlyReserved[domain] = true
+}
+
+// Reset clears the client's state between tests.
+func (m *DomainClient) Reset() {
+	m.baseClient.Reset()
+	m.concurrentlyReserved = nil
+}
+
 func (m *DomainClient) Create(_ context.Context, item *ngrok.ReservedDomainCreate) (*ngrok.ReservedDomain, error) {
 	if m.createError != nil {
 		return nil, m.createError
+	}
+
+	if m.concurrentlyReserved[item.Domain] {
+		delete(m.concurrentlyReserved, item.Domain)
+		id := m.newID()
+		m.items[id] = &ngrok.ReservedDomain{
+			ID:        id,
+			CreatedAt: m.createdAt(),
+			Domain:    item.Domain,
+			URI:       fmt.Sprintf("https://mock-api.ngrok.com/reserved_domains/%s", id),
+		}
 	}
 
 	if m.any(func(rd *ngrok.ReservedDomain) bool { return rd.Domain == item.Domain }) {
@@ -43,12 +74,14 @@ func (m *DomainClient) Create(_ context.Context, item *ngrok.ReservedDomainCreat
 	id := m.newID()
 
 	newDomain := &ngrok.ReservedDomain{
-		ID:         id,
-		CreatedAt:  m.createdAt(),
-		Domain:     item.Domain,
-		Region:     item.Region,
-		URI:        fmt.Sprintf("https://mock-api.ngrok.com/reserved_domains/%s", id),
-		ResolvesTo: item.ResolvesTo,
+		ID:          id,
+		CreatedAt:   m.createdAt(),
+		Domain:      item.Domain,
+		Description: item.Description,
+		Metadata:    item.Metadata,
+		Region:      item.Region,
+		URI:         fmt.Sprintf("https://mock-api.ngrok.com/reserved_domains/%s", id),
+		ResolvesTo:  item.ResolvesTo,
 	}
 
 	if !isNgrokManagedDomain(newDomain) {

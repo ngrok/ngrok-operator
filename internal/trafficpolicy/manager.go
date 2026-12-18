@@ -30,10 +30,6 @@ SOFTWARE.
 // condition. The manager owns the condition only; per-endpoint status fields
 // that summarize the attached policy (e.g. AgentEndpointStatus.AttachedTrafficPolicy)
 // are written by the calling controller from Result.Source.
-//
-// Legacy field handling (CloudEndpoint's deprecated spec.trafficPolicyName and
-// nested spec.trafficPolicy.policy) lives in the CloudEndpoint controller;
-// this package only sees the canonical shape via EndpointWithTrafficPolicy.
 package trafficpolicy
 
 import (
@@ -50,20 +46,15 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/controller/conditions"
 )
 
-const (
-	// ConditionTrafficPolicy is the condition type recorded on endpoints to
-	// reflect the result of resolving their referenced TrafficPolicy.
-	ConditionTrafficPolicy = "TrafficPolicyApplied"
-)
-
-const (
-	ReasonTrafficPolicyApplied = "TrafficPolicyApplied"
-	ReasonTrafficPolicyError   = "TrafficPolicyError"
-)
+// EventDeprecatedAPIGroup is the event reason the IPPolicy twin reconciler
+// emits on a deprecated v1alpha1 object. Delete it with IPPolicy's legacy
+// support.
+const EventDeprecatedAPIGroup = "DeprecatedAPIGroup"
 
 const (
 	// SourceNone is the status value when no traffic policy is configured.
@@ -77,7 +68,7 @@ const (
 // runtime check exists as a defense in depth and to make tests easier.
 var ErrInvalidConfig = errors.New("invalid TrafficPolicy configuration: exactly one of inline or targetRef must be set")
 
-// ErrTrafficPolicyNotFound is returned when a referenced NgrokTrafficPolicy
+// ErrTrafficPolicyNotFound is returned when a referenced TrafficPolicy
 // does not exist. It is a terminal (non-retryable) error: callers set the
 // TrafficPolicyApplied condition to False and do not requeue, relying on the
 // TrafficPolicy watch to re-enqueue the endpoint when the policy is
@@ -132,12 +123,12 @@ func NewManager(c client.Client, r events.EventRecorder) *Manager {
 func (m *Manager) Resolve(ctx context.Context, ep ngrokv1alpha1.EndpointWithTrafficPolicy) (*Result, error) {
 	cfg := ep.GetTrafficPolicyCfg()
 	if cfg == nil {
-		meta.RemoveStatusCondition(ep.GetConditions(), ConditionTrafficPolicy)
+		meta.RemoveStatusCondition(ep.GetConditions(), ngrokv1.EndpointConditionTrafficPolicyApplied)
 		return &Result{Source: SourceNone}, nil
 	}
 
 	if !exactlyOneSet(cfg) {
-		m.setCondition(ep, false, ReasonTrafficPolicyError, ErrInvalidConfig.Error())
+		m.setCondition(ep, false, ngrokv1.EndpointReasonTrafficPolicyError, ErrInvalidConfig.Error())
 		return nil, ErrInvalidConfig
 	}
 
@@ -145,7 +136,7 @@ func (m *Manager) Resolve(ctx context.Context, ep ngrokv1alpha1.EndpointWithTraf
 	case ngrokv1alpha1.TrafficPolicyCfgType_Inline:
 		policy, err := marshalInline(cfg.Inline)
 		if err != nil {
-			m.setCondition(ep, false, ReasonTrafficPolicyError, err.Error())
+			m.setCondition(ep, false, ngrokv1.EndpointReasonTrafficPolicyError, err.Error())
 			return nil, err
 		}
 		m.clearStaleError(ep)
@@ -154,14 +145,14 @@ func (m *Manager) Resolve(ctx context.Context, ep ngrokv1alpha1.EndpointWithTraf
 	case ngrokv1alpha1.TrafficPolicyCfgType_K8sRef:
 		policy, err := m.resolveRef(ctx, ep, cfg.Reference)
 		if err != nil {
-			m.setCondition(ep, false, ReasonTrafficPolicyError, err.Error())
+			m.setCondition(ep, false, ngrokv1.EndpointReasonTrafficPolicyError, err.Error())
 			return nil, err
 		}
 		m.clearStaleError(ep)
 		return &Result{Policy: policy, Source: IntendedSource(cfg)}, nil
 
 	default:
-		m.setCondition(ep, false, ReasonTrafficPolicyError, ErrInvalidConfig.Error())
+		m.setCondition(ep, false, ngrokv1.EndpointReasonTrafficPolicyError, ErrInvalidConfig.Error())
 		return nil, ErrInvalidConfig
 	}
 }
@@ -179,8 +170,8 @@ func (m *Manager) Resolve(ctx context.Context, ep ngrokv1alpha1.EndpointWithTraf
 // touching it here would bump LastTransitionTime on every steady-state
 // reconcile even when nothing changed.
 func (m *Manager) clearStaleError(ep ngrokv1alpha1.EndpointWithTrafficPolicy) {
-	if c := meta.FindStatusCondition(*ep.GetConditions(), ConditionTrafficPolicy); c != nil && c.Status == metav1.ConditionFalse {
-		meta.RemoveStatusCondition(ep.GetConditions(), ConditionTrafficPolicy)
+	if c := meta.FindStatusCondition(*ep.GetConditions(), ngrokv1.EndpointConditionTrafficPolicyApplied); c != nil && c.Status == metav1.ConditionFalse {
+		meta.RemoveStatusCondition(ep.GetConditions(), ngrokv1.EndpointConditionTrafficPolicyApplied)
 	}
 }
 
@@ -193,7 +184,7 @@ func (m *Manager) MarkApplied(ep ngrokv1alpha1.EndpointWithTrafficPolicy) {
 		// No policy configured; Resolve already removed the condition.
 		return
 	}
-	m.setCondition(ep, true, ReasonTrafficPolicyApplied, "Traffic policy successfully applied")
+	m.setCondition(ep, true, ngrokv1.EndpointReasonTrafficPolicyApplied, "Traffic policy successfully applied")
 }
 
 // IntendedSource returns the value the controller should write into the
@@ -214,14 +205,14 @@ func IntendedSource(cfg *ngrokv1alpha1.TrafficPolicyCfg) string {
 	return SourceNone
 }
 
-// resolveRef fetches the referenced NgrokTrafficPolicy and marshals its
+// resolveRef fetches the referenced TrafficPolicy and marshals its
 // policy JSON. The policy is always read from the endpoint's own namespace;
 // cross-namespace references are not supported.
 func (m *Manager) resolveRef(ctx context.Context, ep ngrokv1alpha1.EndpointWithTrafficPolicy, ref *ngrokv1alpha1.K8sObjectRef) (string, error) {
 	key := client.ObjectKey{Namespace: ep.GetNamespace(), Name: ref.Name}
 	log := ctrl.LoggerFrom(ctx).WithValues("trafficPolicy", key)
 
-	tp := &ngrokv1alpha1.NgrokTrafficPolicy{}
+	tp := &ngrokv1.TrafficPolicy{}
 	if err := m.Client.Get(ctx, key, tp); err != nil {
 		if apierrors.IsNotFound(err) {
 			if m.Recorder != nil {
@@ -277,7 +268,7 @@ func exactlyOneSet(cfg *ngrokv1alpha1.TrafficPolicyCfg) bool {
 // that the policy itself caused the failure, so the condition reflects the
 // real reason rather than a stale "applied" state from Resolve.
 func (m *Manager) SetError(ep ngrokv1alpha1.EndpointWithTrafficPolicy, message string) {
-	m.setCondition(ep, false, ReasonTrafficPolicyError, message)
+	m.setCondition(ep, false, ngrokv1.EndpointReasonTrafficPolicyError, message)
 }
 
 // setCondition writes the TrafficPolicyApplied condition on the endpoint.
@@ -285,5 +276,5 @@ func (m *Manager) SetError(ep ngrokv1alpha1.EndpointWithTrafficPolicy, message s
 // written identically to the Ready/Created conditions the endpoint
 // controllers manage.
 func (m *Manager) setCondition(ep ngrokv1alpha1.EndpointWithTrafficPolicy, applied bool, reason, message string) {
-	conditions.Set(ep.GetConditions(), ep.GetGeneration(), ConditionTrafficPolicy, applied, reason, message)
+	conditions.Set(ep.GetConditions(), ep.GetGeneration(), ngrokv1.EndpointConditionTrafficPolicyApplied, applied, reason, message)
 }

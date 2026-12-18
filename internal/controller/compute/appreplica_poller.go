@@ -7,13 +7,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
 	"github.com/go-logr/logr"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -87,11 +88,6 @@ func agentEndpointName(envName string, idx int32, epName, id string) string {
 func pullSecretName(registryID string) string {
 	return "ngrok-container-registry-" + k8sName(registryID)
 }
-
-// +kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;list;watch;create;update;delete
-// +kubebuilder:rbac:groups="",resources=services,verbs=get;list;watch;create;update;delete
-// +kubebuilder:rbac:groups="",resources=secrets,verbs=get;create;update
-// +kubebuilder:rbac:groups=ngrok.k8s.ngrok.com,resources=agentendpoints,verbs=get;list;watch;create;update;delete
 
 // errRunnerDecommissioned signals that this operator identity has been
 // decommissioned server-side: a terminal condition that must not be retried.
@@ -343,7 +339,7 @@ func (r *AppReplicaPoller) waitForKubernetesOperatorID(ctx context.Context, log 
 			ticker.Stop()
 			ticker.Reset(30 * time.Second)
 
-			var ko ngrokv1alpha1.KubernetesOperator
+			var ko ngrokv1.KubernetesOperator
 			if err := r.Get(ctx, client.ObjectKey{Name: r.K8sOpName, Namespace: r.K8sOpNamespace}, &ko); err != nil {
 				log.Error(err, "Failed to get KubernetesOperator", "name", r.K8sOpName)
 				continue
@@ -535,16 +531,16 @@ func (r *AppReplicaPoller) agentEndpointFor(
 	replica computeReplica,
 	endpoint replicaEndpoint,
 	port int,
-) *ngrokv1alpha1.AgentEndpoint {
-	aep := &ngrokv1alpha1.AgentEndpoint{
+) *ngrokv1.AgentEndpoint {
+	aep := &ngrokv1.AgentEndpoint{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      agentEndpointName(replica.EnvironmentName, replica.ReplicaIndex, endpoint.Name, replica.ID),
 			Namespace: r.Namespace,
 			Labels:    labels,
 		},
-		Spec: ngrokv1alpha1.AgentEndpointSpec{
+		Spec: ngrokv1.AgentEndpointSpec{
 			URL: endpoint.URL,
-			Upstream: ngrokv1alpha1.EndpointUpstream{
+			Upstream: ngrokv1.EndpointUpstream{
 				URL: fmt.Sprintf("http://%s.%s.svc.cluster.local:%d", deployName, r.Namespace, port),
 			},
 			// Travels unchanged to the tunnel record, where ship reads it to
@@ -554,7 +550,7 @@ func (r *AppReplicaPoller) agentEndpointFor(
 		},
 	}
 	if endpoint.TrafficPolicy != "" {
-		aep.Spec.TrafficPolicy = &ngrokv1alpha1.TrafficPolicyCfg{
+		aep.Spec.TrafficPolicy = &ngrokv1.TrafficPolicyCfg{
 			Inline: json.RawMessage(endpoint.TrafficPolicy),
 		}
 	}
@@ -579,7 +575,7 @@ func (r *AppReplicaPoller) ensureReplicaAgentEndpoints(ctx context.Context, repl
 		}
 		desired := r.agentEndpointFor(deployName, labels, replica, endpoint, port)
 
-		var current ngrokv1alpha1.AgentEndpoint
+		var current ngrokv1.AgentEndpoint
 		if err := r.Get(ctx, client.ObjectKeyFromObject(desired), &current); err != nil {
 			if apierrors.IsNotFound(err) {
 				if err := r.Create(ctx, desired); err != nil {
@@ -593,7 +589,7 @@ func (r *AppReplicaPoller) ensureReplicaAgentEndpoints(ctx context.Context, repl
 
 		if current.Spec.URL == desired.Spec.URL &&
 			current.Spec.Upstream.URL == desired.Spec.Upstream.URL &&
-			bytes.Equal(current.Spec.Metadata, desired.Spec.Metadata) &&
+			maps.Equal(current.Spec.Metadata, desired.Spec.Metadata) &&
 			trafficPolicyEqual(current.Spec.TrafficPolicy, desired.Spec.TrafficPolicy) {
 			continue
 		}
@@ -610,7 +606,7 @@ func (r *AppReplicaPoller) ensureReplicaAgentEndpoints(ctx context.Context, repl
 
 // trafficPolicyEqual compares two inline policies by their serialized form,
 // which is how they are stored and how they reach ngrok.
-func trafficPolicyEqual(a, b *ngrokv1alpha1.TrafficPolicyCfg) bool {
+func trafficPolicyEqual(a, b *ngrokv1.TrafficPolicyCfg) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil
 	}
@@ -624,15 +620,11 @@ const endpointMetadataReplicaIDKey = "ngrok.com/replica-id"
 // replicaEndpointMetadata is the metadata ship expects on a replica endpoint.
 // The owner key restates the CRD's own default, which is only applied when the
 // field is absent — setting metadata at all replaces it.
-func replicaEndpointMetadata(replicaID string) json.RawMessage {
-	encoded, err := json.Marshal(map[string]string{
+func replicaEndpointMetadata(replicaID string) map[string]string {
+	return map[string]string{
 		"owned-by":                   "ngrok-operator",
 		endpointMetadataReplicaIDKey: replicaID,
-	})
-	if err != nil {
-		return nil
 	}
-	return encoded
 }
 
 func (r *AppReplicaPoller) ensureReplicaPullSecret(ctx context.Context, replica computeReplica) error {
@@ -683,7 +675,7 @@ func (r *AppReplicaPoller) deleteResources(ctx context.Context, log logr.Logger,
 	var errs []error
 
 	// Delete all AgentEndpoints with this ngrok-id label.
-	var aepList ngrokv1alpha1.AgentEndpointList
+	var aepList ngrokv1.AgentEndpointList
 	if err := r.List(ctx, &aepList,
 		client.InNamespace(ns),
 		client.MatchingLabels{LabelNgrokID: id},

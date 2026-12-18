@@ -4,14 +4,16 @@
 
 The AgentEndpoint controller reconciles `AgentEndpoint` resources by creating and managing ngrok agent endpoints. It ensures associated domains exist, resolves traffic policies, fetches client certificates, and keeps endpoint status up to date.
 
+It reconciles only the `ngrok.com/v1` `AgentEndpoint`. The deprecated `ngrok.k8s.ngrok.com/v1alpha1` `AgentEndpoint` is no longer reconciled, so one without a v1 twin goes offline. The legacy finalizer sweeper (`internal/legacy`) strips its ngrok finalizers.
+
 ## Watches
 
 | Resource              | Relation   | Predicate                                    |
 |-----------------------|------------|----------------------------------------------|
-| `AgentEndpoint`       | Primary    | AnnotationChanged or GenerationChanged       |
-| `TrafficPolicy`  | Secondary  | Indexed by `spec.trafficPolicyName`; DELETE events filtered |
+| `AgentEndpoint` (`ngrok.com/v1`) | Primary    | AnnotationChanged or GenerationChanged       |
+| `TrafficPolicy`  | Secondary  | Indexed by `spec.trafficPolicy.targetRef` |
 | `Secret`              | Secondary  | Secrets referenced by client certs or TLS termination        |
-| `Domain`              | Owned      | All events                                   |
+| `Domain`              | Secondary  | Mapped by the endpoint's `status.domainRef` or its URL's hostname |
 
 ## Reconciliation Flow
 
@@ -22,10 +24,17 @@ The AgentEndpoint controller reconciles `AgentEndpoint` resources by creating an
 5. Update status conditions and fields.
 6. Call `ReconcileStatus()`.
 
+Every agent replica binds every AgentEndpoint, but only the replica that removes the finalizer closes its tunnel on delete. A replica that reconciles an AgentEndpoint that is gone re-reads it without the cache and closes its own tunnel if it no longer exists.
+
 ## Created Resources
 
 - ngrok agent endpoint (via AgentDriver API)
 - `Domain` CR (via DomainManager)
+
+A `Domain` whose reservation was skipped because a wildcard parent already
+covers it satisfies `DomainReady` like any other ready Domain, and the
+`CoveredByWildcardDomain` reason propagates onto the endpoint's condition. See
+[domain.md](domain.md#wildcard-domain-coverage).
 
 ## TLS Termination (Zero-Knowledge TLS)
 

@@ -138,9 +138,23 @@ namespace, while its Role and RoleBinding exist only in the dedicated replica
 namespace. The agent manager also watches the replica namespace and has a
 separate Role there so it can reconcile AgentEndpoints created by Compute.
 
+### Ship upgrade requirements
+
+Set `ngrok.features.ingress.watchNamespace` and `ngrok.features.ingress.ingressClass.name` in the installer.
+Use `ngrok.serverAddr`, `ngrok.apiURL`, and `ngrok.features.cleanup.drainPolicy` for the connection and drain settings.
+Move pod annotations to `components.common.podAnnotations`.
+Use `ngrok.credentials.accessToken` or set separate tokens with
+`ngrok.credentials.agent.accessToken` and `ngrok.credentials.apiManager.accessToken`.
+An existing Secret must supply `AGENT_ACCESS_TOKEN` and `API_MANAGER_ACCESS_TOKEN`.
+The gateway uses the agent token.
+
+The Ship Kubernetes backend must create and observe `ngrok.com/v1` AgentEndpoints.
+Send `spec.metadata` as a map of strings. Migrate existing endpoints before rollout.
+The operator only removes finalizers from legacy AgentEndpoints.
+
 Remote access adds the replica namespace to the agent's watch scope rather than
 replacing it, so it composes with Ingress support: the chart passes
-`--watch-namespace` once per namespace when `ingress.watchNamespace` is set, and
+`--watch-namespace` once per namespace when `ngrok.features.ingress.watchNamespace` is set, and
 passes no `--watch-namespace` at all when Ingress is already cluster-wide (which
 covers the replica namespace). See
 [namespace-watching.md](namespace-watching.md).

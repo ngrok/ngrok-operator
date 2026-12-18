@@ -34,14 +34,13 @@ import (
 	"time"
 
 	"github.com/go-logr/logr"
-	"github.com/ngrok/ngrok-api-go/v7"
+	"github.com/ngrok/ngrok-api-go/v9"
 	common "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/annotations"
 	"github.com/ngrok/ngrok-operator/internal/controller"
 	"github.com/ngrok/ngrok-operator/internal/controller/labels"
-	"github.com/ngrok/ngrok-operator/internal/deprecation"
 	"github.com/ngrok/ngrok-operator/internal/errors"
 	"github.com/ngrok/ngrok-operator/internal/ir"
 	"github.com/ngrok/ngrok-operator/internal/ngrokapi"
@@ -55,7 +54,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/events"
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -90,9 +88,11 @@ type ServiceReconciler struct {
 
 	ClusterDomain string
 
-	IPPolicyResolver resolvers.IPPolicyResolver
-	SecretResolver   resolvers.SecretResolver
-	TCPAddresses     ngrokapi.TCPAddressesClient
+	SecretResolver resolvers.SecretResolver
+	TCPAddresses   ngrokapi.TCPAddressesClient
+
+	// DrainState is used to check if the operator is draining.
+	DrainState controller.DrainState
 }
 
 type ShouldHandleServicePredicate = TypedShouldHandleServicePredicate[client.Object]
@@ -132,10 +132,6 @@ func (r *ServiceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		r.ClusterDomain = common.DefaultClusterDomain
 	}
 
-	if r.IPPolicyResolver == nil {
-		r.IPPolicyResolver = resolvers.NewDefaultIPPolicyResolver(mgr.GetClient())
-	}
-
 	if r.SecretResolver == nil {
 		r.SecretResolver = resolvers.NewDefaultSecretResovler(mgr.GetClient())
 	}
@@ -145,8 +141,8 @@ func (r *ServiceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	}
 
 	owns := []client.Object{
-		&ngrokv1alpha1.AgentEndpoint{},
-		&ngrokv1alpha1.CloudEndpoint{},
+		&ngrokv1.AgentEndpoint{},
+		&ngrokv1.CloudEndpoint{},
 	}
 
 	controller := ctrl.NewControllerManagedBy(mgr).
@@ -158,7 +154,7 @@ func (r *ServiceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		)).
 		// Watch traffic policies for changes
 		Watches(
-			&ngrokv1alpha1.NgrokTrafficPolicy{},
+			&ngrokv1.TrafficPolicy{},
 			handler.EnqueueRequestsFromMapFunc(r.findServicesForTrafficPolicy),
 		)
 
@@ -280,11 +276,15 @@ func (r *ServiceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		return ctrl.Result{}, nil
 	}
 
-	// LEGACY-PREFIX-MIGRATION (read-side cleanup): drop this scan
-	deprecation.ScanAnnotations(log, r.Recorder, svc)
-
 	if len(svc.Spec.Ports) < 1 {
 		r.Recorder.Eventf(svc, nil, corev1.EventTypeWarning, "NoPorts", "Reconcile", "Unable to handle service with no ports")
+		return ctrl.Result{}, nil
+	}
+
+	// Skip non-delete reconciles during drain, so the finalizer the drain
+	// removed isn't added back and no new endpoints are created.
+	if controller.IsDraining(ctx, r.DrainState) {
+		log.V(1).Info("Draining, skipping non-delete reconcile")
 		return ctrl.Result{}, nil
 	}
 
@@ -360,10 +360,8 @@ func (r *ServiceReconciler) findServicesForTrafficPolicy(ctx context.Context, po
 		svcNamespace := svc.GetNamespace()
 		svcName := svc.GetName()
 		requests[i] = reconcile.Request{
-			NamespacedName: types.NamespacedName{
-				Namespace: svcNamespace,
-				Name:      svcName,
-			},
+			Namespace: svcNamespace,
+			Name:      svcName,
 		}
 		log.V(3).Info("Triggering reconciliation for service", "namespace", svcNamespace, "name", svcName)
 	}
@@ -373,8 +371,6 @@ func (r *ServiceReconciler) findServicesForTrafficPolicy(ctx context.Context, po
 func (r *ServiceReconciler) clearComputedURLAnnotation(ctx context.Context, svc *corev1.Service) error {
 	a := svc.GetAnnotations()
 	delete(a, annotations.ComputedURLAnnotation)
-	// LEGACY-PREFIX-MIGRATION (read-side cleanup): drop the legacy delete
-	delete(a, annotations.LegacyComputedURLAnnotation)
 	svc.SetAnnotations(a)
 	return r.Client.Update(ctx, svc)
 }
@@ -384,24 +380,16 @@ func (r *ServiceReconciler) setComputedURLAnnotation(ctx context.Context, svc *c
 	if a == nil {
 		a = make(map[string]string)
 	}
-	// LEGACY-PREFIX-MIGRATION: BEGIN
-	// Dual-write both the new and legacy computed-url keys so a rollback to a
-	// pre-migration operator still sees the value it knows how to read. The
-	// write-side cleanup drops the legacy comparison and the legacy write; the
-	// body collapses back to the simple "skip if equal, otherwise write" form.
-	if a[annotations.ComputedURLAnnotation] == computedURL &&
-		a[annotations.LegacyComputedURLAnnotation] == computedURL {
+	if a[annotations.ComputedURLAnnotation] == computedURL {
 		return nil
 	}
 	a[annotations.ComputedURLAnnotation] = computedURL
-	a[annotations.LegacyComputedURLAnnotation] = computedURL
-	// LEGACY-PREFIX-MIGRATION: END
 	svc.SetAnnotations(a)
 	return r.Client.Update(ctx, svc)
 }
 
 func (r *ServiceReconciler) tcpAddressIsReserved(ctx context.Context, hostport string) (bool, error) {
-	iter := r.TCPAddresses.List(&ngrok.Paging{})
+	iter := r.TCPAddresses.List(&ngrok.FilteredPaging{})
 	for iter.Next(ctx) {
 		addr := iter.Item()
 		if addr.Addr == hostport {
@@ -441,7 +429,7 @@ func (r *ServiceReconciler) buildEndpoints(ctx context.Context, svc *corev1.Serv
 	// If an explicit traffic policy is defined on the service, merge it with the existing traffic policy
 	// before adding the forward-internal action.
 	// TODO: We still need to handle legacy traffic policy conversion
-	policy, err := getNgrokTrafficPolicyForService(ctx, r.Client, svc)
+	policy, err := getTrafficPolicyForService(ctx, r.Client, svc)
 	if err != nil {
 		log.Error(err, "Failed to get traffic policy")
 		return objects, err
@@ -518,18 +506,6 @@ func (r *ServiceReconciler) buildEndpoints(ctx context.Context, svc *corev1.Serv
 					if err := r.clearComputedURLAnnotation(ctx, svc); err != nil {
 						return objects, err
 					}
-				} else {
-					// LEGACY-PREFIX-MIGRATION: the value above may have been read
-					// from the legacy computed-url key on a Service stamped by a
-					// previous operator version. Re-stamp it so the new key gets
-					// written (setComputedURLAnnotation no-ops once both keys
-					// already match). Without this, the happy TCP path never
-					// writes the annotation, so a legacy-only Service is never
-					// migrated and would lose its reserved TCP address once the
-					// legacy-read fallback is removed.
-					if err := r.setComputedURLAnnotation(ctx, svc, computedEndpointURL); err != nil {
-						return objects, err
-					}
 				}
 			} else {
 				// The computed URL is not a TCP URL, so we also need to clear it
@@ -550,22 +526,20 @@ func (r *ServiceReconciler) buildEndpoints(ctx context.Context, svc *corev1.Serv
 	switch mappingStrategy {
 	// For the default/collapse strategy, make a single AgentEndpoint
 	case ir.IRMappingStrategy_EndpointsCollapsed:
-		agentEndpoint := &ngrokv1alpha1.AgentEndpoint{
-			ObjectMeta: metav1.ObjectMeta{
-				GenerateName: svc.Name + "-",
-				Namespace:    svc.Namespace,
-				OwnerReferences: []metav1.OwnerReference{
-					*metav1.NewControllerRef(svc, corev1.SchemeGroupVersion.WithKind("Service")),
-				},
-				Labels: r.ControllerLabels.Labels(),
+		agentEndpoint := &ngrokv1.AgentEndpoint{
+			GenerateName: svc.Name + "-",
+			Namespace:    svc.Namespace,
+			OwnerReferences: []metav1.OwnerReference{
+				*metav1.NewControllerRef(svc, corev1.SchemeGroupVersion.WithKind("Service")),
 			},
-			Spec: ngrokv1alpha1.AgentEndpointSpec{
+			Labels: r.ControllerLabels.Labels(),
+			Spec: ngrokv1.AgentEndpointSpec{
 				URL:      computedEndpointURL,
 				Bindings: useBindings,
-				Upstream: ngrokv1alpha1.EndpointUpstream{
+				Upstream: ngrokv1.EndpointUpstream{
 					URL: fmt.Sprintf("tcp://%s.%s.%s:%d", svc.Name, svc.Namespace, r.ClusterDomain, port),
 				},
-				TrafficPolicy: &ngrokv1alpha1.TrafficPolicyCfg{
+				TrafficPolicy: &ngrokv1.TrafficPolicyCfg{
 					Inline: rawPolicy,
 				},
 			},
@@ -586,43 +560,34 @@ func (r *ServiceReconciler) buildEndpoints(ctx context.Context, svc *corev1.Serv
 			return objects, err
 		}
 
-		cloudEndpoint := &ngrokv1alpha1.CloudEndpoint{
-			ObjectMeta: metav1.ObjectMeta{
-				GenerateName: svc.Name + "-",
-				Namespace:    svc.Namespace,
-				OwnerReferences: []metav1.OwnerReference{
-					*metav1.NewControllerRef(svc, corev1.SchemeGroupVersion.WithKind("Service")),
-				},
-				Labels: r.ControllerLabels.Labels(),
+		cloudEndpoint := &ngrokv1.CloudEndpoint{
+			GenerateName: svc.Name + "-",
+			Namespace:    svc.Namespace,
+			OwnerReferences: []metav1.OwnerReference{
+				*metav1.NewControllerRef(svc, corev1.SchemeGroupVersion.WithKind("Service")),
 			},
-			Spec: ngrokv1alpha1.CloudEndpointSpec{
+			Labels: r.ControllerLabels.Labels(),
+			Spec: ngrokv1.CloudEndpointSpec{
 				URL:            computedEndpointURL,
 				Bindings:       useBindings,
 				PoolingEnabled: useEndpointPooling,
-				// LEGACY-trafficpolicy-policy: dual-write both `inline` (canonical)
-				// and `policy` (legacy) so this operator-generated CloudEndpoint
-				// stays rollback-safe. The prior-release CRD prunes `inline`;
-				// only `policy` survives. Drop the `Policy` write in the cleanup release.
-				TrafficPolicy: &ngrokv1alpha1.CloudEndpointTrafficPolicyCfg{
+				TrafficPolicy: &ngrokv1.TrafficPolicyCfg{
 					Inline: rawPolicy,
-					Policy: rawPolicy,
 				},
 			},
 		}
 		objects = append(objects, cloudEndpoint)
 
-		agentEndpoint := &ngrokv1alpha1.AgentEndpoint{
-			ObjectMeta: metav1.ObjectMeta{
-				GenerateName: svc.Name + "-internal-",
-				Namespace:    svc.Namespace,
-				OwnerReferences: []metav1.OwnerReference{
-					*metav1.NewControllerRef(svc, corev1.SchemeGroupVersion.WithKind("Service")),
-				},
-				Labels: r.ControllerLabels.Labels(),
+		agentEndpoint := &ngrokv1.AgentEndpoint{
+			GenerateName: svc.Name + "-internal-",
+			Namespace:    svc.Namespace,
+			OwnerReferences: []metav1.OwnerReference{
+				*metav1.NewControllerRef(svc, corev1.SchemeGroupVersion.WithKind("Service")),
 			},
-			Spec: ngrokv1alpha1.AgentEndpointSpec{
+			Labels: r.ControllerLabels.Labels(),
+			Spec: ngrokv1.AgentEndpointSpec{
 				URL: internalURL,
-				Upstream: ngrokv1alpha1.EndpointUpstream{
+				Upstream: ngrokv1.EndpointUpstream{
 					URL: fmt.Sprintf("tcp://%s.%s.%s:%d", svc.Name, svc.Namespace, r.ClusterDomain, port),
 				},
 			},
@@ -661,7 +626,7 @@ func (r *ServiceReconciler) getObjectForStatusUpdate(mappingStrategy ir.IRMappin
 			return nil, fmt.Errorf("expected 2 owned resources, got %d", len(ownedResources))
 		}
 		for _, owned := range ownedResources {
-			if _, ok := owned.(*ngrokv1alpha1.CloudEndpoint); ok {
+			if _, ok := owned.(*ngrokv1.CloudEndpoint); ok {
 				return owned, nil
 			}
 		}
@@ -822,7 +787,9 @@ func (r *baseSubresourceReconciler[T, PT]) Reconcile(ctx context.Context, c clie
 	}
 
 	log.Info(fmt.Sprintf("Creating %T", d))
-	return c.Create(ctx, d)
+	// Create writes the server's response into the object it's given, and the
+	// other subresource reconcilers read d concurrently.
+	return c.Create(ctx, d.DeepCopyObject().(PT))
 }
 
 func (r *baseSubresourceReconciler[T, PT]) UpdateServiceStatus(ctx context.Context, c client.Client, svc *corev1.Service, o client.Object) error {
@@ -835,52 +802,52 @@ func (r *baseSubresourceReconciler[T, PT]) UpdateServiceStatus(ctx context.Conte
 }
 
 func newServiceCloudEndpointReconciler() serviceSubresourceReconciler {
-	return &baseSubresourceReconciler[ngrokv1alpha1.CloudEndpoint, *ngrokv1alpha1.CloudEndpoint]{
-		listOwned: func(ctx context.Context, c client.Client, opts ...client.ListOption) ([]ngrokv1alpha1.CloudEndpoint, error) {
-			endpoints := &ngrokv1alpha1.CloudEndpointList{}
+	return &baseSubresourceReconciler[ngrokv1.CloudEndpoint, *ngrokv1.CloudEndpoint]{
+		listOwned: func(ctx context.Context, c client.Client, opts ...client.ListOption) ([]ngrokv1.CloudEndpoint, error) {
+			endpoints := &ngrokv1.CloudEndpointList{}
 			if err := c.List(ctx, endpoints, opts...); err != nil {
 				return nil, err
 			}
 			return endpoints.Items, nil
 		},
-		matches: func(desired, existing ngrokv1alpha1.CloudEndpoint) bool {
+		matches: func(desired, existing ngrokv1.CloudEndpoint) bool {
 			return reflect.DeepEqual(existing.Spec, desired.Spec) &&
 				maps.Equal(existing.Labels, desired.Labels)
 		},
-		mergeExisting: func(desired ngrokv1alpha1.CloudEndpoint, existing *ngrokv1alpha1.CloudEndpoint) {
+		mergeExisting: func(desired ngrokv1.CloudEndpoint, existing *ngrokv1.CloudEndpoint) {
 			existing.Spec = desired.Spec
 			existing.Labels = desired.Labels
 		},
-		updateStatus: func(ctx context.Context, c client.Client, svc *corev1.Service, endpoint *ngrokv1alpha1.CloudEndpoint) error {
+		updateStatus: func(ctx context.Context, c client.Client, svc *corev1.Service, endpoint *ngrokv1.CloudEndpoint) error {
 			return updateStatus(ctx, c, svc, endpoint)
 		},
 	}
 }
 
 func newServiceAgentEndpointReconciler() serviceSubresourceReconciler {
-	return &baseSubresourceReconciler[ngrokv1alpha1.AgentEndpoint, *ngrokv1alpha1.AgentEndpoint]{
-		listOwned: func(ctx context.Context, c client.Client, opts ...client.ListOption) ([]ngrokv1alpha1.AgentEndpoint, error) {
-			endpoints := &ngrokv1alpha1.AgentEndpointList{}
+	return &baseSubresourceReconciler[ngrokv1.AgentEndpoint, *ngrokv1.AgentEndpoint]{
+		listOwned: func(ctx context.Context, c client.Client, opts ...client.ListOption) ([]ngrokv1.AgentEndpoint, error) {
+			endpoints := &ngrokv1.AgentEndpointList{}
 			if err := c.List(ctx, endpoints, opts...); err != nil {
 				return nil, err
 			}
 			return endpoints.Items, nil
 		},
-		matches: func(desired, existing ngrokv1alpha1.AgentEndpoint) bool {
+		matches: func(desired, existing ngrokv1.AgentEndpoint) bool {
 			return reflect.DeepEqual(existing.Spec, desired.Spec) &&
 				maps.Equal(existing.Labels, desired.Labels)
 		},
-		mergeExisting: func(desired ngrokv1alpha1.AgentEndpoint, existing *ngrokv1alpha1.AgentEndpoint) {
+		mergeExisting: func(desired ngrokv1.AgentEndpoint, existing *ngrokv1.AgentEndpoint) {
 			existing.Spec = desired.Spec
 			existing.Labels = desired.Labels
 		},
-		updateStatus: func(ctx context.Context, c client.Client, svc *corev1.Service, endpoint *ngrokv1alpha1.AgentEndpoint) error {
+		updateStatus: func(ctx context.Context, c client.Client, svc *corev1.Service, endpoint *ngrokv1.AgentEndpoint) error {
 			return updateStatus(ctx, c, svc, endpoint)
 		},
 	}
 }
 
-func getNgrokTrafficPolicyForService(ctx context.Context, c client.Client, svc *corev1.Service) (*ngrokv1alpha1.NgrokTrafficPolicy, error) {
+func getTrafficPolicyForService(ctx context.Context, c client.Client, svc *corev1.Service) (*ngrokv1.TrafficPolicy, error) {
 	policyName, err := annotations.ExtractNgrokTrafficPolicyFromAnnotations(svc)
 	if err != nil {
 		if errors.IsMissingAnnotations(err) {
@@ -889,7 +856,7 @@ func getNgrokTrafficPolicyForService(ctx context.Context, c client.Client, svc *
 		return nil, err
 	}
 
-	policy := &ngrokv1alpha1.NgrokTrafficPolicy{}
+	policy := &ngrokv1.TrafficPolicy{}
 	err = c.Get(ctx, client.ObjectKey{Namespace: svc.Namespace, Name: policyName}, policy)
 	return policy, err
 }
@@ -936,7 +903,7 @@ func updateStatus(ctx context.Context, c client.Client, svc *corev1.Service, end
 				return clearIngressStatus(svc)
 			}
 
-			domain := &ingressv1alpha1.Domain{}
+			domain := &ngrokv1.Domain{}
 			if err := c.Get(ctx, dr.ToClientObjectKey(svc.Namespace), domain); err != nil {
 				// If we can't fetch the domain, we can't determine the CNAME target.
 				// Clear the status until the domain is available.

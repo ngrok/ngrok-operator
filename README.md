@@ -22,9 +22,6 @@
   <a href="#gateway-api-status">
     <img src="https://img.shields.io/badge/Gateway_API-supported-rgba(159%2C122%2C234)" alt="Gateway API Supported"/>
   </a>
-  <a href="https://ngrok.com/slack">
-    <img src="https://img.shields.io/badge/Join%20Our%20Community-Slack-blue" alt="Slack"/>
-  </a>
   <a href="https://twitter.com/intent/follow?screen_name=ngrokHQ">
     <img src="https://img.shields.io/twitter/follow/ngrokHQ.svg?style=social&label=Follow" alt="Twitter"/>
   </a>
@@ -65,23 +62,21 @@ Then, install the latest version (setting the appropriate values for your enviro
 
 ```sh
 export NAMESPACE=[YOUR_K8S_NAMESPACE]
-export NGROK_AUTHTOKEN=[AUTHTOKEN]
-export NGROK_API_KEY=[API_KEY]
+export NGROK_ACCESS_TOKEN=[PERSONAL_ACCESS_TOKEN]
 
 helm install ngrok-operator ngrok/ngrok-operator \
   --namespace $NAMESPACE \
   --create-namespace \
-  --set credentials.apiKey=$NGROK_API_KEY \
-  --set credentials.authtoken=$NGROK_AUTHTOKEN
+  --set ngrok.credentials.accessToken=$NGROK_ACCESS_TOKEN
 ```
 
-> ** Note ** The values for `NGROK_API_KEY` and `NGROK_AUTHTOKEN` can be found in your [ngrok dashboard] (https://dashboard.ngrok.com/get-started/setup). The ngrok Kubernetes Operator uses them to authenticate with ngrok and configure and run your network ingress traffic at the edge.
+> ** Note ** You can create an access token in your [ngrok dashboard](https://dashboard.ngrok.com/access-tokens). The ngrok Kubernetes Operator uses it to authenticate with ngrok and configure and run your network ingress traffic at the edge.
 
 For a more in-depth installation guide follow our step-by-step [Getting Started](https://ngrok.com/docs/using-ngrok-with/k8s/) guide.
 
 #### Gateway API
 
-To enable using the ngrok-operator with the Kubernetes Gateway API, you need to install the Gateway CRDs if you haven't already, and then include `gateway.enabled` in your `helm --set` or `values.yaml`.
+To enable using the ngrok-operator with the Kubernetes Gateway API, you need to install the Gateway CRDs if you haven't already, and then include `ngrok.features.gateway.enabled` in your `helm --set` or `values.yaml`.
 
 See the [Kubernetes Gateway API Quickstart](https://ngrok.com/docs/getting-started/kubernetes/gateway-api#standard) for setup and installation steps.
 
@@ -110,10 +105,10 @@ For guidance on safely uninstalling the operator, including cleanup of ngrok API
 
 ## Support
 
-The best place to get support using the ngrok Kubernetes Operator is through the [ngrok Slack Community](https://ngrok.com/slack). If you find bugs or would like to contribute code, please follow the instructions in the [contributing guide](./docs/CONTRIBUTING.md).
+The best place to get support using the ngrok Kubernetes Operator is by [opening an issue](https://github.com/ngrok/ngrok-operator/issues). For account or billing questions, contact [ngrok support](https://ngrok.com/support). If you find bugs or would like to contribute code, please follow the instructions in the [contributing guide](./docs/CONTRIBUTING.md).
 
 ## License
 
 The ngrok Kubernetes Operator is licensed under the terms of the MIT license.
 
-See [LICENSE](./LICENSE.txt) for details.
+See [LICENSE](./LICENSE) for details.

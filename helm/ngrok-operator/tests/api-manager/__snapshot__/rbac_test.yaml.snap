@@ -33,10 +33,8 @@ should match snapshot in default mode:
         resources:
           - secrets
         verbs:
-          - create
           - get
           - list
-          - update
           - watch
       - apiGroups:
           - ""
@@ -63,17 +61,6 @@ should match snapshot in default mode:
           - get
           - list
           - patch
-          - update
-          - watch
-      - apiGroups:
-          - apps
-        resources:
-          - deployments
-        verbs:
-          - create
-          - delete
-          - get
-          - list
           - update
           - watch
       - apiGroups:
@@ -219,6 +206,73 @@ should match snapshot in default mode:
         resources:
           - domains
         verbs:
+          - get
+          - list
+          - patch
+          - watch
+      - apiGroups:
+          - ingress.k8s.ngrok.com
+        resources:
+          - ippolicies
+        verbs:
+          - get
+          - list
+          - patch
+          - watch
+      - apiGroups:
+          - ngrok.k8s.ngrok.com
+        resources:
+          - agentendpoints
+        verbs:
+          - get
+          - list
+          - patch
+          - watch
+      - apiGroups:
+          - ngrok.k8s.ngrok.com
+        resources:
+          - cloudendpoints
+        verbs:
+          - get
+          - list
+          - patch
+          - watch
+      - apiGroups:
+          - ngrok.k8s.ngrok.com
+        resources:
+          - ngroktrafficpolicies
+        verbs:
+          - get
+          - list
+          - patch
+          - watch
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - trafficpolicies
+        verbs:
+          - get
+          - list
+          - watch
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - trafficpolicies/finalizers
+        verbs:
+          - update
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - trafficpolicies/status
+        verbs:
+          - get
+          - patch
+          - update
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - domains
+        verbs:
           - create
           - delete
           - get
@@ -227,14 +281,14 @@ should match snapshot in default mode:
           - update
           - watch
       - apiGroups:
-          - ingress.k8s.ngrok.com
+          - ngrok.com
         resources:
           - domains/finalizers
         verbs:
           - patch
           - update
       - apiGroups:
-          - ingress.k8s.ngrok.com
+          - ngrok.com
         resources:
           - domains/status
         verbs:
@@ -242,7 +296,7 @@ should match snapshot in default mode:
           - patch
           - update
       - apiGroups:
-          - ingress.k8s.ngrok.com
+          - ngrok.com
         resources:
           - ippolicies
         verbs:
@@ -253,14 +307,14 @@ should match snapshot in default mode:
           - update
           - watch
       - apiGroups:
-          - ingress.k8s.ngrok.com
+          - ngrok.com
         resources:
           - ippolicies/finalizers
         verbs:
           - patch
           - update
       - apiGroups:
-          - ingress.k8s.ngrok.com
+          - ngrok.com
         resources:
           - ippolicies/status
         verbs:
@@ -268,7 +322,7 @@ should match snapshot in default mode:
           - patch
           - update
       - apiGroups:
-          - ngrok.k8s.ngrok.com
+          - ngrok.com
         resources:
           - agentendpoints
         verbs:
@@ -280,14 +334,14 @@ should match snapshot in default mode:
           - update
           - watch
       - apiGroups:
-          - ngrok.k8s.ngrok.com
+          - ngrok.com
         resources:
           - agentendpoints/finalizers
         verbs:
           - patch
           - update
       - apiGroups:
-          - ngrok.k8s.ngrok.com
+          - ngrok.com
         resources:
           - agentendpoints/status
         verbs:
@@ -295,7 +349,7 @@ should match snapshot in default mode:
           - patch
           - update
       - apiGroups:
-          - ngrok.k8s.ngrok.com
+          - ngrok.com
         resources:
           - cloudendpoints
         verbs:
@@ -307,32 +361,16 @@ should match snapshot in default mode:
           - update
           - watch
       - apiGroups:
-          - ngrok.k8s.ngrok.com
+          - ngrok.com
         resources:
           - cloudendpoints/finalizers
         verbs:
           - patch
           - update
       - apiGroups:
-          - ngrok.k8s.ngrok.com
+          - ngrok.com
         resources:
           - cloudendpoints/status
-        verbs:
-          - get
-          - patch
-          - update
-      - apiGroups:
-          - ngrok.k8s.ngrok.com
-        resources:
-          - ngroktrafficpolicies
-        verbs:
-          - get
-          - list
-          - watch
-      - apiGroups:
-          - ngrok.k8s.ngrok.com
-        resources:
-          - ngroktrafficpolicies/status
         verbs:
           - get
           - patch
@@ -429,10 +467,8 @@ should match snapshot in namespaced mode:
         resources:
           - secrets
         verbs:
-          - create
           - get
           - list
-          - update
           - watch
       - apiGroups:
           - ""
@@ -459,17 +495,6 @@ should match snapshot in namespaced mode:
           - get
           - list
           - patch
-          - update
-          - watch
-      - apiGroups:
-          - apps
-        resources:
-          - deployments
-        verbs:
-          - create
-          - delete
-          - get
-          - list
           - update
           - watch
       - apiGroups:
@@ -615,6 +640,73 @@ should match snapshot in namespaced mode:
         resources:
           - domains
         verbs:
+          - get
+          - list
+          - patch
+          - watch
+      - apiGroups:
+          - ingress.k8s.ngrok.com
+        resources:
+          - ippolicies
+        verbs:
+          - get
+          - list
+          - patch
+          - watch
+      - apiGroups:
+          - ngrok.k8s.ngrok.com
+        resources:
+          - agentendpoints
+        verbs:
+          - get
+          - list
+          - patch
+          - watch
+      - apiGroups:
+          - ngrok.k8s.ngrok.com
+        resources:
+          - cloudendpoints
+        verbs:
+          - get
+          - list
+          - patch
+          - watch
+      - apiGroups:
+          - ngrok.k8s.ngrok.com
+        resources:
+          - ngroktrafficpolicies
+        verbs:
+          - get
+          - list
+          - patch
+          - watch
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - trafficpolicies
+        verbs:
+          - get
+          - list
+          - watch
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - trafficpolicies/finalizers
+        verbs:
+          - update
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - trafficpolicies/status
+        verbs:
+          - get
+          - patch
+          - update
+      - apiGroups:
+          - ngrok.com
+        resources:
+          - domains
+        verbs:
           - create
           - delete
           - get
@@ -623,14 +715,14 @@ should match snapshot in namespaced mode:
           - update
           - watch
       - apiGroups:
-          - ingress.k8s.ngrok.com
+          - ngrok.com
         resources:
           - domains/finalizers
         verbs:
           - patch
           - update
       - apiGroups:
-          - ingress.k8s.ngrok.com
+          - ngrok.com
         resources:
           - domains/status
         verbs:
@@ -638,7 +730,7 @@ should match snapshot in namespaced mode:
           - patch
           - update
       - apiGroups:
-          - ingress.k8s.ngrok.com
+          - ngrok.com
         resources:
           - ippolicies
         verbs:
@@ -649,14 +741,14 @@ should match snapshot in namespaced mode:
           - update
           - watch
       - apiGroups:
-          - ingress.k8s.ngrok.com
+          - ngrok.com
         resources:
           - ippolicies/finalizers
         verbs:
           - patch
           - update
       - apiGroups:
-          - ingress.k8s.ngrok.com
+          - ngrok.com
         resources:
           - ippolicies/status
         verbs:
@@ -664,7 +756,7 @@ should match snapshot in namespaced mode:
           - patch
           - update
       - apiGroups:
-          - ngrok.k8s.ngrok.com
+          - ngrok.com
         resources:
           - agentendpoints
         verbs:
@@ -676,14 +768,14 @@ should match snapshot in namespaced mode:
           - update
           - watch
       - apiGroups:
-          - ngrok.k8s.ngrok.com
+          - ngrok.com
         resources:
           - agentendpoints/finalizers
         verbs:
           - patch
           - update
       - apiGroups:
-          - ngrok.k8s.ngrok.com
+          - ngrok.com
         resources:
           - agentendpoints/status
         verbs:
@@ -691,7 +783,7 @@ should match snapshot in namespaced mode:
           - patch
           - update
       - apiGroups:
-          - ngrok.k8s.ngrok.com
+          - ngrok.com
         resources:
           - cloudendpoints
         verbs:
@@ -703,32 +795,16 @@ should match snapshot in namespaced mode:
           - update
           - watch
       - apiGroups:
-          - ngrok.k8s.ngrok.com
+          - ngrok.com
         resources:
           - cloudendpoints/finalizers
         verbs:
           - patch
           - update
       - apiGroups:
-          - ngrok.k8s.ngrok.com
+          - ngrok.com
         resources:
           - cloudendpoints/status
-        verbs:
-          - get
-          - patch
-          - update
-      - apiGroups:
-          - ngrok.k8s.ngrok.com
-        resources:
-          - ngroktrafficpolicies
-        verbs:
-          - get
-          - list
-          - watch
-      - apiGroups:
-          - ngrok.k8s.ngrok.com
-        resources:
-          - ngroktrafficpolicies/status
         verbs:
           - get
           - patch

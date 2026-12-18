@@ -40,9 +40,7 @@ import (
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 	gatewayv1alpha2 "sigs.k8s.io/gateway-api/apis/v1alpha2"
 
-	bindingsv1alpha1 "github.com/ngrok/ngrok-operator/api/bindings/v1alpha1"
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/ngrok/ngrok-operator/internal/util"
 )
 
@@ -50,7 +48,7 @@ type Drainer struct {
 	Client client.Client
 	Log    logr.Logger
 	// Policy determines whether to delete ngrok API resources or just remove finalizers
-	Policy ngrokv1alpha1.DrainPolicy
+	Policy ngrokv1.DrainPolicy
 }
 
 type DrainResult struct {
@@ -99,11 +97,10 @@ func (d *Drainer) DrainAll(ctx context.Context) (*DrainResult, error) {
 		{"Service", &corev1.ServiceList{}, false, d.drainUserResource},
 		{"Gateway", &gatewayv1.GatewayList{}, true, d.drainUserResource},
 		// Operator resources: delete or retain based on policy
-		{"CloudEndpoint", &ngrokv1alpha1.CloudEndpointList{}, false, d.drainOperatorResource},
-		{"AgentEndpoint", &ngrokv1alpha1.AgentEndpointList{}, false, d.drainOperatorResource},
-		{"Domain", &ingressv1alpha1.DomainList{}, false, d.drainOperatorResource},
-		{"IPPolicy", &ingressv1alpha1.IPPolicyList{}, false, d.drainOperatorResource},
-		{"BoundEndpoint", &bindingsv1alpha1.BoundEndpointList{}, false, d.drainOperatorResource},
+		{"CloudEndpoint", &ngrokv1.CloudEndpointList{}, false, d.drainOperatorResource},
+		{"AgentEndpoint", &ngrokv1.AgentEndpointList{}, false, d.drainOperatorResource},
+		{"Domain", &ngrokv1.DomainList{}, false, d.drainOperatorResource},
+		{"IPPolicy", &ngrokv1.IPPolicyList{}, false, d.drainOperatorResource},
 	}
 
 	for _, h := range handlers {
@@ -134,7 +131,7 @@ func (d *Drainer) drainUserResource(ctx context.Context, obj client.Object) erro
 
 func (d *Drainer) drainOperatorResource(ctx context.Context, obj client.Object) error {
 	switch d.Policy {
-	case ngrokv1alpha1.DrainPolicyDelete:
+	case ngrokv1.DrainPolicyDelete:
 		// Delete mode: Delete the CR without removing finalizer first.
 		// The controller will handle ngrok API cleanup during the delete reconcile,
 		// then remove the finalizer itself. This ensures proper cleanup ordering.
@@ -156,7 +153,7 @@ func (d *Drainer) drainOperatorResource(ctx context.Context, obj client.Object) 
 		}
 		d.Log.V(1).Info("Resource fully deleted", "namespace", obj.GetNamespace(), "name", obj.GetName())
 
-	case ngrokv1alpha1.DrainPolicyRetain:
+	case ngrokv1.DrainPolicyRetain:
 		// Retain mode: Only remove finalizer so the CR can be garbage collected
 		// when the CRD is removed. Do not delete to preserve ngrok API resources.
 		if err := util.RemoveAndSyncFinalizer(ctx, d.Client, obj); err != nil {
@@ -172,7 +169,10 @@ func (d *Drainer) waitForDeletion(ctx context.Context, obj client.Object, key ty
 	// Create a new instance of the same type to use for Get calls
 	gvk := obj.GetObjectKind().GroupVersionKind()
 
-	return wait.PollUntilContextTimeout(ctx, 500*time.Millisecond, 60*time.Second, true, func(ctx context.Context) (bool, error) {
+	// Objects are drained one at a time and a controller usually finishes a
+	// delete well within one interval, so the interval sets the drain rate.
+	// Keep it short: an uninstall can drain hundreds of AgentEndpoints.
+	return wait.PollUntilContextTimeout(ctx, 100*time.Millisecond, 60*time.Second, true, func(ctx context.Context) (bool, error) {
 		// We need a fresh object for each Get call
 		fresh := obj.DeepCopyObject().(client.Object)
 		err := d.Client.Get(ctx, key, fresh)

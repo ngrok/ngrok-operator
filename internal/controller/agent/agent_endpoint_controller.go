@@ -33,8 +33,7 @@ import (
 	"time"
 
 	"github.com/go-logr/logr"
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/ngrok/ngrok-operator/internal/controller"
 	"github.com/ngrok/ngrok-operator/internal/controller/labels"
 	domainpkg "github.com/ngrok/ngrok-operator/internal/domain"
@@ -43,6 +42,7 @@ import (
 	"github.com/ngrok/ngrok-operator/internal/util"
 	"github.com/ngrok/ngrok-operator/pkg/agent"
 	v1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -58,7 +58,7 @@ const (
 
 // indexClientCertificateRefs extracts client certificate reference keys for indexing
 func indexClientCertificateRefs(o client.Object) []string {
-	aep, ok := o.(*ngrokv1alpha1.AgentEndpoint)
+	aep, ok := o.(*ngrokv1.AgentEndpoint)
 	if !ok {
 		return nil
 	}
@@ -73,7 +73,7 @@ func indexClientCertificateRefs(o client.Object) []string {
 // (server certificate and optional mTLS client-CA bundle) for indexing. These
 // refs are same-namespace only, so they always resolve against aep.Namespace.
 func indexTLSTerminationSecrets(o client.Object) []string {
-	aep, ok := o.(*ngrokv1alpha1.AgentEndpoint)
+	aep, ok := o.(*ngrokv1.AgentEndpoint)
 	if !ok || aep.Spec.TLSTermination == nil {
 		return nil
 	}
@@ -85,7 +85,7 @@ func indexTLSTerminationSecrets(o client.Object) []string {
 }
 
 // secretIndexKey returns the "namespace/name" key used by Secret-watch indexes.
-func secretIndexKey(namespace string, ref ngrokv1alpha1.K8sObjectRef) string {
+func secretIndexKey(namespace string, ref ngrokv1.K8sObjectRef) string {
 	return namespace + "/" + ref.Name
 }
 
@@ -93,15 +93,20 @@ func secretIndexKey(namespace string, ref ngrokv1alpha1.K8sObjectRef) string {
 type AgentEndpointReconciler struct {
 	client.Client
 
+	// APIReader reads from the API server, bypassing the cache. It is used
+	// only to re-check an AgentEndpoint right before closing its orphaned
+	// tunnel. Defaults to the manager's API reader.
+	APIReader client.Reader
+
 	Log         logr.Logger
 	Scheme      *runtime.Scheme
 	Recorder    events.EventRecorder
 	AgentDriver agent.Driver
 
-	controller *controller.BaseController[*ngrokv1alpha1.AgentEndpoint]
+	controller *controller.BaseController[*ngrokv1.AgentEndpoint]
 
 	ControllerLabels           labels.ControllerLabelValues
-	DefaultDomainReclaimPolicy *ingressv1alpha1.DomainReclaimPolicy
+	DefaultDomainReclaimPolicy *ngrokv1.DomainReclaimPolicy
 	DomainManager              *domainpkg.Manager
 	TrafficPolicyManager       *trafficpolicypkg.Manager
 
@@ -121,6 +126,9 @@ func (r *AgentEndpointReconciler) SetupWithManager(mgr ctrl.Manager) error {
 func (r *AgentEndpointReconciler) SetupWithManagerNamed(mgr ctrl.Manager, controllerName string) error {
 	if r.AgentDriver == nil {
 		return errors.New("AgentDriver is nil")
+	}
+	if r.APIReader == nil {
+		r.APIReader = mgr.GetAPIReader()
 	}
 
 	// Initialize domain manager if not already set
@@ -148,7 +156,7 @@ func (r *AgentEndpointReconciler) SetupWithManagerNamed(mgr ctrl.Manager, contro
 		r.TrafficPolicyManager = trafficpolicypkg.NewManager(r.Client, r.Recorder)
 	}
 
-	r.controller = &controller.BaseController[*ngrokv1alpha1.AgentEndpoint]{
+	r.controller = &controller.BaseController[*ngrokv1.AgentEndpoint]{
 		Kube:       r.Client,
 		Log:        r.Log,
 		Recorder:   r.Recorder,
@@ -156,11 +164,7 @@ func (r *AgentEndpointReconciler) SetupWithManagerNamed(mgr ctrl.Manager, contro
 		Update:     r.update,
 		Delete:     r.delete,
 		StatusID:   r.statusID,
-		DeleteByKey: func(ctx context.Context, key client.ObjectKey) error {
-			name := fmt.Sprintf("%s/%s", key.Namespace, key.Name)
-			return r.AgentDriver.DeleteAgentEndpoint(ctx, name)
-		},
-		ErrResult: func(_ controller.BaseControllerOp, cr *ngrokv1alpha1.AgentEndpoint, err error) (ctrl.Result, error) {
+		ErrResult: func(_ controller.BaseControllerOp, cr *ngrokv1.AgentEndpoint, err error) (ctrl.Result, error) {
 			if errors.Is(err, domainpkg.ErrDomainNotReady) {
 				return ctrl.Result{RequeueAfter: 10 * time.Second}, nil
 			}
@@ -190,13 +194,13 @@ func (r *AgentEndpointReconciler) SetupWithManagerNamed(mgr ctrl.Manager, contro
 		},
 	}
 
-	if err := mgr.GetFieldIndexer().IndexField(context.Background(), &ngrokv1alpha1.AgentEndpoint{}, trafficpolicypkg.RefIndex, trafficpolicypkg.IndexKeyForObject); err != nil {
+	if err := mgr.GetFieldIndexer().IndexField(context.Background(), &ngrokv1.AgentEndpoint{}, trafficpolicypkg.RefIndex, trafficpolicypkg.IndexKeyForObject); err != nil {
 		return err
 	}
 
 	if err := mgr.GetFieldIndexer().IndexField(
 		context.Background(),
-		&ngrokv1alpha1.AgentEndpoint{},
+		&ngrokv1.AgentEndpoint{},
 		clientCertificateRefsIndex,
 		indexClientCertificateRefs,
 	); err != nil {
@@ -205,7 +209,7 @@ func (r *AgentEndpointReconciler) SetupWithManagerNamed(mgr ctrl.Manager, contro
 
 	if err := mgr.GetFieldIndexer().IndexField(
 		context.Background(),
-		&ngrokv1alpha1.AgentEndpoint{},
+		&ngrokv1.AgentEndpoint{},
 		tlsTerminationSecretsIndex,
 		indexTLSTerminationSecrets,
 	); err != nil {
@@ -214,14 +218,14 @@ func (r *AgentEndpointReconciler) SetupWithManagerNamed(mgr ctrl.Manager, contro
 
 	return ctrl.NewControllerManagedBy(mgr).
 		Named(controllerName).
-		For(&ngrokv1alpha1.AgentEndpoint{}, builder.WithPredicates(
+		For(&ngrokv1.AgentEndpoint{}, builder.WithPredicates(
 			predicate.Or(
 				predicate.AnnotationChangedPredicate{},
 				predicate.GenerationChangedPredicate{},
 			),
 		)).
 		Watches(
-			&ngrokv1alpha1.NgrokTrafficPolicy{},
+			&ngrokv1.TrafficPolicy{},
 			r.controller.NewEnqueueRequestForMapFunc(r.findAgentEndpointForTrafficPolicy),
 		).
 		Watches(
@@ -229,7 +233,7 @@ func (r *AgentEndpointReconciler) SetupWithManagerNamed(mgr ctrl.Manager, contro
 			r.controller.NewEnqueueRequestForMapFunc(r.findAgentEndpointForSecret),
 		).
 		Watches(
-			&ingressv1alpha1.Domain{},
+			&ngrokv1.Domain{},
 			r.controller.NewEnqueueRequestForMapFunc(r.findAgentEndpointsForDomain),
 		).
 		Complete(r)
@@ -241,10 +245,29 @@ func (r *AgentEndpointReconciler) SetupWithManagerNamed(mgr ctrl.Manager, contro
 // For more details, check Reconcile and its Result here:
 // - https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.13.1/pkg/reconcile
 func (r *AgentEndpointReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
-	return r.controller.Reconcile(ctx, req, new(ngrokv1alpha1.AgentEndpoint))
+	if err := r.Client.Get(ctx, req.NamespacedName, new(ngrokv1.AgentEndpoint)); apierrors.IsNotFound(err) {
+		return ctrl.Result{}, r.closeOrphanedTunnel(ctx, req.NamespacedName)
+	}
+	return r.controller.Reconcile(ctx, req, new(ngrokv1.AgentEndpoint))
 }
 
-func (r *AgentEndpointReconciler) update(ctx context.Context, endpoint *ngrokv1alpha1.AgentEndpoint) error {
+// closeOrphanedTunnel closes the agent endpoint of an AgentEndpoint that no
+// longer exists. Every agent replica binds every AgentEndpoint, but only the
+// replica that removes the finalizer closes its tunnel in delete; the others
+// get here. The object is re-read from the API server first, since the cache
+// can be older, and the tunnel is kept if it still exists.
+func (r *AgentEndpointReconciler) closeOrphanedTunnel(ctx context.Context, key client.ObjectKey) error {
+	err := r.APIReader.Get(ctx, key, new(ngrokv1.AgentEndpoint))
+	if !apierrors.IsNotFound(err) {
+		if err != nil {
+			return fmt.Errorf("re-reading %s before closing its agent endpoint: %w", key, err)
+		}
+		return nil
+	}
+	return r.AgentDriver.DeleteAgentEndpoint(ctx, fmt.Sprintf("%s/%s", key.Namespace, key.Name))
+}
+
+func (r *AgentEndpointReconciler) update(ctx context.Context, endpoint *ngrokv1.AgentEndpoint) error {
 
 	// EnsureDomainExists checks if the domain exists, creates it if needed, and sets conditions/domainRef
 	domainResult, err := r.DomainManager.EnsureDomainExists(ctx, endpoint)
@@ -265,13 +288,13 @@ func (r *AgentEndpointReconciler) update(ctx context.Context, endpoint *ngrokv1a
 
 	clientCerts, err := r.getClientCerts(ctx, endpoint)
 	if err != nil {
-		setEndpointCreatedCondition(endpoint, false, ReasonConfigError, fmt.Sprintf("Failed to get client certificates: %v", err))
+		setEndpointCreatedCondition(endpoint, false, ngrokv1.AgentEndpointReasonConfigError, fmt.Sprintf("Failed to get client certificates: %v", err))
 		return r.updateStatus(ctx, endpoint, nil, domainResult, err)
 	}
 
 	agentTLS, err := r.getAgentTLSTermination(ctx, endpoint)
 	if err != nil {
-		setEndpointCreatedCondition(endpoint, false, ReasonConfigError, fmt.Sprintf("Failed to get TLS termination config: %v", err))
+		setEndpointCreatedCondition(endpoint, false, ngrokv1.AgentEndpointReasonConfigError, fmt.Sprintf("Failed to get TLS termination config: %v", err))
 		return r.updateStatus(ctx, endpoint, nil, domainResult, err)
 	}
 
@@ -280,7 +303,7 @@ func (r *AgentEndpointReconciler) update(ctx context.Context, endpoint *ngrokv1a
 	result, err := r.AgentDriver.CreateAgentEndpoint(ctx, tunnelName, endpoint.Spec, tpResult.Policy, clientCerts, agentTLS)
 	if err != nil {
 		// Mark the endpoint as failed creation
-		setEndpointCreatedCondition(endpoint, false, ReasonNgrokAPIError, fmt.Sprintf("Failed to create endpoint: %v", err))
+		setEndpointCreatedCondition(endpoint, false, ngrokv1.AgentEndpointReasonNgrokAPIError, fmt.Sprintf("Failed to create endpoint: %v", err))
 		// If error indicates traffic policy issue, surface it via the shared condition too.
 		if tpResult.Policy != "" && ngrokapi.IsTrafficPolicyError(err.Error()) {
 			r.TrafficPolicyManager.SetError(endpoint, ngrokapi.SanitizeErrorMessage(err.Error()))
@@ -291,32 +314,32 @@ func (r *AgentEndpointReconciler) update(ctx context.Context, endpoint *ngrokv1a
 	// Downstream create succeeded — record the policy as applied (true)
 	// and mark the endpoint as created.
 	r.TrafficPolicyManager.MarkApplied(endpoint)
-	setEndpointCreatedCondition(endpoint, true, ReasonEndpointCreated, "Endpoint successfully created")
+	setEndpointCreatedCondition(endpoint, true, ngrokv1.AgentEndpointReasonEndpointCreated, "Endpoint successfully created")
 
 	return r.updateStatus(ctx, endpoint, result, domainResult, nil)
 }
 
-func (r *AgentEndpointReconciler) delete(ctx context.Context, endpoint *ngrokv1alpha1.AgentEndpoint) error {
+func (r *AgentEndpointReconciler) delete(ctx context.Context, endpoint *ngrokv1.AgentEndpoint) error {
 	tunnelName := r.statusID(endpoint)
 	return r.AgentDriver.DeleteAgentEndpoint(ctx, tunnelName)
 	// TODO: Delete any associated domain
 }
 
-func (r *AgentEndpointReconciler) statusID(endpoint *ngrokv1alpha1.AgentEndpoint) string {
+func (r *AgentEndpointReconciler) statusID(endpoint *ngrokv1.AgentEndpoint) string {
 	return fmt.Sprintf("%s/%s", endpoint.Namespace, endpoint.Name)
 }
 
 // findAgentEndpointForTrafficPolicy searches for any AgentEndpoint CRs that
 // reference a particular TrafficPolicy in the policy's namespace.
 func (r *AgentEndpointReconciler) findAgentEndpointForTrafficPolicy(ctx context.Context, o client.Object) []ctrl.Request {
-	tp, ok := o.(*ngrokv1alpha1.NgrokTrafficPolicy)
+	tp, ok := o.(*ngrokv1.TrafficPolicy)
 	if !ok {
 		return nil
 	}
 
 	// Use the shared composite-key index to find AgentEndpoints that reference
 	// this TrafficPolicy in its namespace.
-	var agentEndpointList ngrokv1alpha1.AgentEndpointList
+	var agentEndpointList ngrokv1.AgentEndpointList
 	if err := r.Client.List(ctx, &agentEndpointList,
 		client.MatchingFields{trafficpolicypkg.RefIndex: trafficpolicypkg.LookupKey(tp)}); err != nil {
 		r.Log.Error(err, "failed to list AgentEndpoints using index")
@@ -327,10 +350,8 @@ func (r *AgentEndpointReconciler) findAgentEndpointForTrafficPolicy(ctx context.
 	var requests []ctrl.Request
 	for _, aep := range agentEndpointList.Items {
 		requests = append(requests, ctrl.Request{
-			NamespacedName: client.ObjectKey{
-				Name:      aep.Name,
-				Namespace: aep.Namespace,
-			},
+			Name:      aep.Name,
+			Namespace: aep.Namespace,
 		})
 	}
 
@@ -352,7 +373,7 @@ func (r *AgentEndpointReconciler) findAgentEndpointForSecret(ctx context.Context
 	var requests []ctrl.Request
 
 	for _, indexName := range []string{clientCertificateRefsIndex, tlsTerminationSecretsIndex} {
-		var agentEndpointList ngrokv1alpha1.AgentEndpointList
+		var agentEndpointList ngrokv1.AgentEndpointList
 		if err := r.Client.List(ctx, &agentEndpointList,
 			client.MatchingFields{indexName: secretKey},
 		); err != nil {
@@ -374,19 +395,19 @@ func (r *AgentEndpointReconciler) findAgentEndpointForSecret(ctx context.Context
 
 // findAgentEndpointsForDomain searches for any AgentEndpoint CRs that reference a particular Domain
 func (r *AgentEndpointReconciler) findAgentEndpointsForDomain(ctx context.Context, o client.Object) []ctrl.Request {
-	domain, ok := o.(*ingressv1alpha1.Domain)
+	domain, ok := o.(*ngrokv1.Domain)
 	if !ok {
 		return nil
 	}
 
-	var endpoints ngrokv1alpha1.AgentEndpointList
+	var endpoints ngrokv1.AgentEndpointList
 	if err := r.Client.List(ctx, &endpoints, client.InNamespace(domain.Namespace)); err != nil {
 		return nil
 	}
 
 	// Get the domain name from the Domain CR
 	domainName := domain.Spec.Domain
-	hyphenatedDomain := ingressv1alpha1.HyphenatedDomainNameFromURL(domainName)
+	hyphenatedDomain := ngrokv1.HyphenatedDomainNameFromURL(domainName)
 
 	var requests []ctrl.Request
 	// First match by domainRef
@@ -402,7 +423,7 @@ func (r *AgentEndpointReconciler) findAgentEndpointsForDomain(ctx context.Contex
 		// When old pod creates domain, domainRef might not be set yet in the cached view
 		if ep.Spec.URL != "" {
 			parsedURL, err := util.ParseAndSanitizeEndpointURL(ep.Spec.URL, true)
-			if err == nil && ingressv1alpha1.HyphenatedDomainNameFromURL(parsedURL.Hostname()) == hyphenatedDomain {
+			if err == nil && ngrokv1.HyphenatedDomainNameFromURL(parsedURL.Hostname()) == hyphenatedDomain {
 				requests = append(requests, ctrl.Request{
 					NamespacedName: client.ObjectKeyFromObject(&ep),
 				})
@@ -414,7 +435,7 @@ func (r *AgentEndpointReconciler) findAgentEndpointsForDomain(ctx context.Contex
 
 // getClientCerts retrieves client certificates for upstream TLS connections.
 // Updates the passed in AgentEndpoint with the status conditions based on the results.
-func (r *AgentEndpointReconciler) getClientCerts(ctx context.Context, aep *ngrokv1alpha1.AgentEndpoint) ([]tls.Certificate, error) {
+func (r *AgentEndpointReconciler) getClientCerts(ctx context.Context, aep *ngrokv1.AgentEndpoint) ([]tls.Certificate, error) {
 	if aep.Spec.ClientCertificateRefs == nil {
 		return nil, nil // Nothing to fetch
 	}
@@ -451,8 +472,8 @@ func (r *AgentEndpointReconciler) getClientCerts(ctx context.Context, aep *ngrok
 
 // getAgentTLSTermination resolves spec.tlsTermination into the driver-facing
 // AgentTLSTermination struct. Returns nil when tlsTermination is not configured.
-// Caller is responsible for surfacing errors via ReasonConfigError.
-func (r *AgentEndpointReconciler) getAgentTLSTermination(ctx context.Context, aep *ngrokv1alpha1.AgentEndpoint) (*agent.AgentTLSTermination, error) {
+// Caller is responsible for surfacing errors via ngrokv1.AgentEndpointReasonConfigError.
+func (r *AgentEndpointReconciler) getAgentTLSTermination(ctx context.Context, aep *ngrokv1.AgentEndpoint) (*agent.AgentTLSTermination, error) {
 	if aep.Spec.TLSTermination == nil {
 		return nil, nil
 	}
@@ -478,7 +499,7 @@ func (r *AgentEndpointReconciler) getAgentTLSTermination(ctx context.Context, ae
 
 // getServerCert fetches the agent's server certificate (tls.crt + tls.key) for
 // TLS termination from the referenced kubernetes.io/tls Secret.
-func (r *AgentEndpointReconciler) getServerCert(ctx context.Context, aep *ngrokv1alpha1.AgentEndpoint) (*tls.Certificate, error) {
+func (r *AgentEndpointReconciler) getServerCert(ctx context.Context, aep *ngrokv1.AgentEndpoint) (*tls.Certificate, error) {
 	ref := aep.Spec.TLSTermination.ServerCertificateRef
 	key := client.ObjectKey{Name: ref.Name, Namespace: aep.Namespace}
 
@@ -505,7 +526,7 @@ func (r *AgentEndpointReconciler) getServerCert(ctx context.Context, aep *ngrokv
 }
 
 // getClientCAs builds the mTLS client-CA pool from the referenced Secret's ca.crt key.
-func (r *AgentEndpointReconciler) getClientCAs(ctx context.Context, aep *ngrokv1alpha1.AgentEndpoint) (*x509.CertPool, error) {
+func (r *AgentEndpointReconciler) getClientCAs(ctx context.Context, aep *ngrokv1.AgentEndpoint) (*x509.CertPool, error) {
 	ref := aep.Spec.TLSTermination.MutualTLS.ClientCAsRef
 	key := client.ObjectKey{Name: ref.Name, Namespace: aep.Namespace}
 
@@ -529,11 +550,11 @@ func (r *AgentEndpointReconciler) getClientCAs(ctx context.Context, aep *ngrokv1
 
 // clientAuthForMode maps the CRD mTLS mode to tls.ClientAuthType. Defaults to
 // RequireAndVerifyClientCert when the mode is empty (matches the CRD default).
-func clientAuthForMode(ctx context.Context, mode ngrokv1alpha1.EndpointMutualTLSMode) tls.ClientAuthType {
+func clientAuthForMode(ctx context.Context, mode ngrokv1.EndpointMutualTLSMode) tls.ClientAuthType {
 	switch mode {
-	case ngrokv1alpha1.EndpointMutualTLSModeRequest:
+	case ngrokv1.EndpointMutualTLSModeRequest:
 		return tls.VerifyClientCertIfGiven
-	case ngrokv1alpha1.EndpointMutualTLSModeRequire, "":
+	case ngrokv1.EndpointMutualTLSModeRequire, "":
 		return tls.RequireAndVerifyClientCert
 	default:
 		ctrl.LoggerFrom(ctx).Info("unknown mutualTLS mode, defaulting to RequireAndVerifyClientCert", "mode", mode)
@@ -544,7 +565,7 @@ func clientAuthForMode(ctx context.Context, mode ngrokv1alpha1.EndpointMutualTLS
 // updateStatus updates the endpoint status fields, calculates Ready condition, and writes to k8s API.
 // The TrafficPolicyApplied condition is maintained by the trafficpolicy.Manager
 // during Resolve; the caller writes status.trafficPolicy from Result.Source.
-func (r *AgentEndpointReconciler) updateStatus(ctx context.Context, endpoint *ngrokv1alpha1.AgentEndpoint, result *agent.EndpointResult, domainResult *domainpkg.DomainResult, statusErr error) error {
+func (r *AgentEndpointReconciler) updateStatus(ctx context.Context, endpoint *ngrokv1.AgentEndpoint, result *agent.EndpointResult, domainResult *domainpkg.DomainResult, statusErr error) error {
 	// Update status fields if we have a result
 	if result != nil {
 		endpoint.Status.AssignedURL = result.URL

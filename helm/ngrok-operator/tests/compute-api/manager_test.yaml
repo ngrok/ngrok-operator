@@ -1,0 +1,48 @@
+suite: Compute runner permissions
+templates:
+- api-manager/release-namespace-role.yaml
+tests:
+- it: Restricts remote access to the gateway deployment even when polling was requested
+  documentIndex: 0
+  set:
+    compute.remoteAccess.enabled: true
+    compute.poller.enabled: true
+    ngrok.features.ingress.watchNamespace: other
+  asserts:
+  - equal:
+      path: metadata.namespace
+      value: NAMESPACE
+  - contains:
+      path: rules
+      content:
+        apiGroups: ["apps"]
+        resources: ["deployments"]
+        resourceNames: ["RELEASE-NAME-ngrok-operator-gateway"]
+        verbs: ["get", "update"]
+  - notContains:
+      path: rules
+      content:
+        resources: ["secrets"]
+      any: true
+- it: Lets the poller create replica Services when it overrides the legacy setting
+  documentIndex: 0
+  set:
+    compute.enabled: false
+    compute.poller.enabled: true
+  asserts:
+  - contains:
+      path: rules
+      content:
+        apiGroups: [""]
+        resources: ["services"]
+        verbs: ["create", "delete"]
+- it: Gives an agent-only installation no runner deployment permissions
+  documentIndex: 0
+  set:
+    compute.enabled: false
+  asserts:
+  - notContains:
+      path: rules
+      content:
+        resources: ["deployments"]
+      any: true

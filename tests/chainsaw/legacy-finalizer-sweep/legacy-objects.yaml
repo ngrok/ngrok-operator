@@ -1,0 +1,12 @@
+# K8SOP-365: delete this test with internal/legacy in 1.1.
+# LEGACY-ippolicy-kind: 1.0 doesn't reconcile this IPPolicy (K8SOP-361), so it
+# never gets an ID. The test only checks that its finalizer is swept.
+apiVersion: ingress.k8s.ngrok.com/v1alpha1
+kind: IPPolicy
+metadata:
+  name: sweep
+spec:
+  description: legacy-finalizer-sweep
+  rules:
+    - cidr: 203.0.113.0/24
+      action: allow

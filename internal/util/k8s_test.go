@@ -2,16 +2,14 @@ package util
 
 import (
 	"context"
-	"slices"
 	"testing"
 
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	batchv1 "k8s.io/api/batch/v1"
 	v1 "k8s.io/api/core/v1"
 	netv1 "k8s.io/api/networking/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -19,25 +17,21 @@ import (
 )
 
 func TestToClientObjects(t *testing.T) {
-	s := []ingressv1alpha1.Domain{}
+	s := []ngrokv1.Domain{}
 	assert.Empty(t, ToClientObjects(s))
 
-	s = []ingressv1alpha1.Domain{
+	s = []ngrokv1.Domain{
 		{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "test",
-				Namespace: "default",
-			},
-			Spec: ingressv1alpha1.DomainSpec{
+			Name:      "test",
+			Namespace: "default",
+			Spec: ngrokv1.DomainSpec{
 				Domain: "test.ngrok.io",
 			},
 		},
 		{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "test2",
-				Namespace: "other",
-			},
-			Spec: ingressv1alpha1.DomainSpec{
+			Name:      "test2",
+			Namespace: "other",
+			Spec: ngrokv1.DomainSpec{
 				Domain: "test.ngrok.io",
 			},
 		},
@@ -96,13 +90,9 @@ func Test_ObjNameFuncs(t *testing.T) {
 		{
 			name: "configmap",
 			obj: &v1.ConfigMap{
-				TypeMeta: metav1.TypeMeta{
-					Kind:       "ConfigMap",
-					APIVersion: "v1",
-				},
-				ObjectMeta: metav1.ObjectMeta{
-					Name: "my-cm",
-				},
+				Kind:       "ConfigMap",
+				APIVersion: "v1",
+				Name:       "my-cm",
 			},
 			wants: []fnTest{
 				{fn: ObjToName, want: "my-cm"},
@@ -115,13 +105,9 @@ func Test_ObjNameFuncs(t *testing.T) {
 		{
 			name: "job",
 			obj: &batchv1.Job{
-				TypeMeta: metav1.TypeMeta{
-					Kind:       "Job",
-					APIVersion: "batch/v1",
-				},
-				ObjectMeta: metav1.ObjectMeta{
-					Name: "my-job",
-				},
+				Kind:       "Job",
+				APIVersion: "batch/v1",
+				Name:       "my-job",
 			},
 			wants: []fnTest{
 				{fn: ObjToName, want: "my-job"},
@@ -134,13 +120,9 @@ func Test_ObjNameFuncs(t *testing.T) {
 		{
 			name: "custom",
 			obj: &v1.ConfigMap{ // use a configmap, but change the type meta
-				TypeMeta: metav1.TypeMeta{
-					Kind:       "CustomObject",
-					APIVersion: "k8s.ngrok.com/v1beta1",
-				},
-				ObjectMeta: metav1.ObjectMeta{
-					Name: "my-obj",
-				},
+				Kind:       "CustomObject",
+				APIVersion: "k8s.ngrok.com/v1beta1",
+				Name:       "my-obj",
 			},
 			wants: []fnTest{
 				{fn: ObjToName, want: "my-obj"},
@@ -178,54 +160,21 @@ func TestHasFinalizer(t *testing.T) {
 		{
 			name: "different finalizer",
 			obj: &netv1.Ingress{
-				ObjectMeta: metav1.ObjectMeta{
-					Finalizers: []string{"other.finalizer"},
-				},
+				Finalizers: []string{"other.finalizer"},
 			},
 			want: false,
 		},
 		{
-			name: "has new finalizer",
+			name: "has finalizer",
 			obj: &netv1.Ingress{
-				ObjectMeta: metav1.ObjectMeta{
-					Finalizers: []string{FinalizerName},
-				},
+				Finalizers: []string{FinalizerName},
 			},
 			want: true,
 		},
 		{
-			name: "has legacy finalizer",
+			name: "has finalizer among others",
 			obj: &netv1.Ingress{
-				ObjectMeta: metav1.ObjectMeta{
-					Finalizers: []string{LegacyFinalizerName},
-				},
-			},
-			want: true,
-		},
-		{
-			name: "has both finalizers",
-			obj: &netv1.Ingress{
-				ObjectMeta: metav1.ObjectMeta{
-					Finalizers: []string{FinalizerName, LegacyFinalizerName},
-				},
-			},
-			want: true,
-		},
-		{
-			name: "has new finalizer among others",
-			obj: &netv1.Ingress{
-				ObjectMeta: metav1.ObjectMeta{
-					Finalizers: []string{"other.finalizer", FinalizerName, "another.finalizer"},
-				},
-			},
-			want: true,
-		},
-		{
-			name: "has legacy finalizer among others",
-			obj: &netv1.Ingress{
-				ObjectMeta: metav1.ObjectMeta{
-					Finalizers: []string{"other.finalizer", LegacyFinalizerName, "another.finalizer"},
-				},
+				Finalizers: []string{"other.finalizer", FinalizerName, "another.finalizer"},
 			},
 			want: true,
 		},
@@ -238,58 +187,30 @@ func TestHasFinalizer(t *testing.T) {
 	}
 }
 
-// TestAddFinalizer asserts the R1 behavior: AddFinalizer writes the legacy
-// key only. In R2 this test must be updated to assert FinalizerName is the
-// written key and LegacyFinalizerName has been stripped.
 func TestAddFinalizer(t *testing.T) {
 	tests := []struct {
-		name              string
-		obj               client.Object
-		wantAdded         bool
-		wantLegacyPresent bool
-		wantNewPresent    bool
+		name      string
+		obj       client.Object
+		wantAdded bool
 	}{
 		{
-			name:              "add to empty",
-			obj:               &netv1.Ingress{},
-			wantAdded:         true,
-			wantLegacyPresent: true,
-			wantNewPresent:    false,
+			name:      "add to empty",
+			obj:       &netv1.Ingress{},
+			wantAdded: true,
 		},
 		{
 			name: "add to existing",
 			obj: &netv1.Ingress{
-				ObjectMeta: metav1.ObjectMeta{
-					Finalizers: []string{"other.finalizer"},
-				},
+				Finalizers: []string{"other.finalizer"},
 			},
-			wantAdded:         true,
-			wantLegacyPresent: true,
-			wantNewPresent:    false,
+			wantAdded: true,
 		},
 		{
-			name: "legacy already present",
+			name: "finalizer already present",
 			obj: &netv1.Ingress{
-				ObjectMeta: metav1.ObjectMeta{
-					Finalizers: []string{LegacyFinalizerName},
-				},
+				Finalizers: []string{FinalizerName},
 			},
-			wantAdded:         false,
-			wantLegacyPresent: true,
-			wantNewPresent:    false,
-		},
-		{
-			name: "new finalizer already present from prior R2 reconcile",
-			obj: &netv1.Ingress{
-				ObjectMeta: metav1.ObjectMeta{
-					Finalizers: []string{FinalizerName},
-				},
-			},
-			// R1 still wants the legacy key on the object, so the add
-			// returns true even though HasFinalizer was already true.
-			wantAdded:         true,
-			wantLegacyPresent: true,
-			wantNewPresent:    true,
+			wantAdded: false,
 		},
 	}
 
@@ -297,8 +218,7 @@ func TestAddFinalizer(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			added := AddFinalizer(tt.obj)
 			assert.Equal(t, tt.wantAdded, added)
-			assert.Equal(t, tt.wantLegacyPresent, hasRawFinalizer(tt.obj, LegacyFinalizerName))
-			assert.Equal(t, tt.wantNewPresent, hasRawFinalizer(tt.obj, FinalizerName))
+			assert.True(t, HasFinalizer(tt.obj))
 		})
 	}
 }
@@ -317,31 +237,9 @@ func TestRemoveFinalizer(t *testing.T) {
 			wantPresent: false,
 		},
 		{
-			name: "remove when new present",
+			name: "remove when present",
 			obj: &netv1.Ingress{
-				ObjectMeta: metav1.ObjectMeta{
-					Finalizers: []string{FinalizerName},
-				},
-			},
-			wantRemoved: true,
-			wantPresent: false,
-		},
-		{
-			name: "remove when legacy present",
-			obj: &netv1.Ingress{
-				ObjectMeta: metav1.ObjectMeta{
-					Finalizers: []string{LegacyFinalizerName},
-				},
-			},
-			wantRemoved: true,
-			wantPresent: false,
-		},
-		{
-			name: "remove when both present",
-			obj: &netv1.Ingress{
-				ObjectMeta: metav1.ObjectMeta{
-					Finalizers: []string{FinalizerName, LegacyFinalizerName},
-				},
+				Finalizers: []string{FinalizerName},
 			},
 			wantRemoved: true,
 			wantPresent: false,
@@ -349,29 +247,15 @@ func TestRemoveFinalizer(t *testing.T) {
 		{
 			name: "remove when not present",
 			obj: &netv1.Ingress{
-				ObjectMeta: metav1.ObjectMeta{
-					Finalizers: []string{"other.finalizer"},
-				},
+				Finalizers: []string{"other.finalizer"},
 			},
 			wantRemoved: false,
 			wantPresent: false,
 		},
 		{
-			name: "remove from multiple with new",
+			name: "remove from multiple",
 			obj: &netv1.Ingress{
-				ObjectMeta: metav1.ObjectMeta{
-					Finalizers: []string{"other.finalizer", FinalizerName, "another.finalizer"},
-				},
-			},
-			wantRemoved: true,
-			wantPresent: false,
-		},
-		{
-			name: "remove from multiple with legacy",
-			obj: &netv1.Ingress{
-				ObjectMeta: metav1.ObjectMeta{
-					Finalizers: []string{"other.finalizer", LegacyFinalizerName, "another.finalizer"},
-				},
+				Finalizers: []string{"other.finalizer", FinalizerName, "another.finalizer"},
 			},
 			wantRemoved: true,
 			wantPresent: false,
@@ -400,27 +284,12 @@ func TestRegisterAndSyncFinalizer(t *testing.T) {
 		{
 			name: "add finalizer to object without one",
 			obj: &netv1.Ingress{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-ingress",
-					Namespace: "default",
-				},
+				Name:      "test-ingress",
+				Namespace: "default",
 			},
 			wantErr:       false,
 			wantFinalizer: true,
 			wantUpdated:   true,
-		},
-		{
-			name: "object already has legacy finalizer",
-			obj: &netv1.Ingress{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:       "test-ingress",
-					Namespace:  "default",
-					Finalizers: []string{LegacyFinalizerName},
-				},
-			},
-			wantErr:       false,
-			wantFinalizer: true,
-			wantUpdated:   false,
 		},
 	}
 
@@ -444,9 +313,6 @@ func TestRegisterAndSyncFinalizer(t *testing.T) {
 			err = c.Get(ctx, client.ObjectKeyFromObject(tt.obj), &updated)
 			require.NoError(t, err)
 			assert.Equal(t, tt.wantFinalizer, HasFinalizer(&updated))
-			// LEGACY-PREFIX-MIGRATION: assert the R1 persistence contract — legacy key written, new key not. Flip in R2.
-			assert.True(t, hasRawFinalizer(&updated, LegacyFinalizerName), "persisted legacy key")
-			assert.False(t, hasRawFinalizer(&updated, FinalizerName), "no new key persisted")
 		})
 	}
 }
@@ -461,25 +327,11 @@ func TestRemoveAndSyncFinalizer(t *testing.T) {
 		wantFinalizer bool
 	}{
 		{
-			name: "remove new finalizer from object with one",
+			name: "remove finalizer from object with one",
 			obj: &netv1.Ingress{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:       "test-ingress",
-					Namespace:  "default",
-					Finalizers: []string{FinalizerName},
-				},
-			},
-			wantErr:       false,
-			wantFinalizer: false,
-		},
-		{
-			name: "remove legacy finalizer from object with one",
-			obj: &netv1.Ingress{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:       "test-ingress",
-					Namespace:  "default",
-					Finalizers: []string{LegacyFinalizerName},
-				},
+				Name:       "test-ingress",
+				Namespace:  "default",
+				Finalizers: []string{FinalizerName},
 			},
 			wantErr:       false,
 			wantFinalizer: false,
@@ -487,10 +339,8 @@ func TestRemoveAndSyncFinalizer(t *testing.T) {
 		{
 			name: "remove finalizer from object without one",
 			obj: &netv1.Ingress{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-ingress",
-					Namespace: "default",
-				},
+				Name:      "test-ingress",
+				Namespace: "default",
 			},
 			wantErr:       false,
 			wantFinalizer: false,
@@ -519,11 +369,4 @@ func TestRemoveAndSyncFinalizer(t *testing.T) {
 			assert.Equal(t, tt.wantFinalizer, HasFinalizer(&updated))
 		})
 	}
-}
-
-// hasRawFinalizer reports whether the object carries the given finalizer
-// literal, bypassing the dual-key HasFinalizer helper. Used by tests that
-// need to assert the specific key written during the R1 migration window.
-func hasRawFinalizer(o client.Object, name string) bool {
-	return slices.Contains(o.GetFinalizers(), name)
 }

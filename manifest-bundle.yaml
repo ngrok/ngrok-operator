@@ -6,10 +6,10 @@ metadata:
   name: ngrok-operator-agent
   namespace: ngrok-operator
   labels:
-    helm.sh/chart: ngrok-operator-0.24.0-rc.2
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0-rc.2"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: controller
@@ -22,10 +22,10 @@ metadata:
   name: ngrok-operator
   namespace: ngrok-operator
   labels:
-    helm.sh/chart: ngrok-operator-0.24.0-rc.2
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0-rc.2"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: controller
@@ -55,7 +55,7 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.21.0
+    controller-gen.kubebuilder.io/version: v0.23.0
   name: boundendpoints.bindings.k8s.ngrok.com
 spec:
   group: bindings.k8s.ngrok.com
@@ -345,7 +345,7 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.21.0
+    controller-gen.kubebuilder.io/version: v0.23.0
   name: domains.ingress.k8s.ngrok.com
 spec:
   group: ingress.k8s.ngrok.com
@@ -382,6 +382,11 @@ spec:
       name: CNAME Target
       priority: 2
       type: string
+    - description: Wildcard domain covering this domain
+      jsonPath: .status.coveredByWildcardDomain.domain
+      name: Wildcard
+      priority: 1
+      type: string
     - description: Ready Reason
       jsonPath: .status.conditions[?(@.type=='Ready')].reason
       name: Reason
@@ -392,10 +397,20 @@ spec:
       name: Message
       priority: 1
       type: string
+    deprecated: true
+    deprecationWarning: ingress.k8s.ngrok.com/v1alpha1 Domain is deprecated; use ngrok.com/v1
+      Domain instead. Re-stamp the manifest's apiVersion (spec.metadata must be a
+      map, not a JSON string), apply it, wait for the new object to be Ready, then
+      delete the old object.
     name: v1alpha1
     schema:
       openAPIV3Schema:
-        description: Domain is the Schema for the domains API
+        description: |-
+          Domain is the Schema for the domains API
+
+          Deprecated: use the canonical ngrok.com/v1 Domain. Since 1.0 this kind is
+          still served but no longer reconciled; see
+          docs/developer-guide/passivity-shims.md.
         properties:
           apiVersion:
             description: |-
@@ -423,15 +438,27 @@ spec:
                   in the ngrok API/Dashboard
                 type: string
               domain:
-                description: Domain is the domain name to reserve
+                description: |-
+                  Domain is the domain name to reserve.
+
+                  Immutable: reserved domains cannot be renamed via the ngrok API, so
+                  changing this field would require releasing the existing reservation and
+                  reserving a new one. To reserve a different domain, create a new Domain
+                  resource for it — this one does not need to be deleted. Deleting it is a
+                  separate, optional step; spec.reclaimPolicy controls only what that
+                  delete does to the reservation in ngrok.
                 type: string
+                x-kubernetes-validations:
+                - message: spec.domain is immutable. Reserved domains cannot be renamed
+                    via the ngrok API; create a new Domain resource instead
+                  rule: self == oldSelf
               metadata:
                 default: '{"owned-by":"ngrok-operator"}'
                 description: |-
                   Metadata is arbitrary key/value data associated with the object in the
                   ngrok API/Dashboard. A raw JSON string is also accepted for backward
                   compatibility and is deprecated; use a map of string values instead.
-                  The ngrokMetadata Helm value is not merged into this field.
+                  The ngrok.metadata Helm value is not merged into this field.
                 x-kubernetes-preserve-unknown-fields: true
               reclaimPolicy:
                 default: Delete
@@ -441,21 +468,6 @@ spec:
                 - Delete
                 - Retain
                 type: string
-              resolves_to:
-                description: 'Deprecated: use resolvesTo instead. Will be removed
-                  in a future release.'
-                items:
-                  description: DomainResolvesToEntry contains a resolving target for
-                    this domain
-                  properties:
-                    value:
-                      description: Value is a point-of-presence alias, an IP address
-                        (coming soon), or an IP group alias (coming soon)
-                      type: string
-                  required:
-                  - value
-                  type: object
-                type: array
               resolvesTo:
                 description: ResolvesTo is the list of resolving targets for the domain
                 items:
@@ -599,8 +611,34 @@ spec:
                 x-kubernetes-list-map-keys:
                 - type
                 x-kubernetes-list-type: map
+              coveredByWildcardDomain:
+                description: |-
+                  CoveredByWildcardDomain is the wildcard reservation that already serves
+                  this hostname, e.g. "*.example.com" for "a.example.com". When set, the
+                  operator intentionally did not reserve this domain in the ngrok API
+                  because the wildcard's DNS record and certificate already cover it. It is
+                  unset when this Domain is not covered by a wildcard.
+
+                  status.id stays empty in this case: it is the handle the operator would
+                  delete, and the wildcard reservation is shared with every other subdomain
+                  under it. The wildcard's own ID is recorded here instead.
+                properties:
+                  domain:
+                    description: Domain is the wildcard domain name, e.g. "*.example.com"
+                    type: string
+                  id:
+                    description: ID is the unique identifier of the wildcard reservation
+                    type: string
+                required:
+                - domain
+                - id
+                type: object
               domain:
-                description: Domain is the domain that was reserved
+                description: |-
+                  Domain is the hostname this Domain represents. It is the reserved domain
+                  when the operator holds a reservation for it, and this Domain's own
+                  hostname (never the wildcard's) when it is covered by a wildcard
+                  reservation; see coveredByWildcardDomain.
                 type: string
               id:
                 description: ID is the unique identifier of the domain
@@ -627,6 +665,10 @@ spec:
                   type: object
                 type: array
             type: object
+            x-kubernetes-validations:
+            - message: status.id and status.coveredByWildcardDomain cannot both be
+                set
+              rule: '!(has(self.id) && has(self.coveredByWildcardDomain))'
         type: object
     served: true
     storage: true
@@ -639,7 +681,7 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.21.0
+    controller-gen.kubebuilder.io/version: v0.23.0
   name: ippolicies.ingress.k8s.ngrok.com
 spec:
   group: ingress.k8s.ngrok.com
@@ -673,10 +715,22 @@ spec:
       name: Message
       priority: 1
       type: string
+    deprecated: true
+    deprecationWarning: 'ingress.k8s.ngrok.com/v1alpha1 IPPolicy is deprecated and
+      1.0 no longer reconciles it; use ngrok.com/v1 IPPolicy instead. Migrate on 0.25
+      before upgrading to 1.0: a v1 IPPolicy first created on 1.0 gets a new IP policy
+      ID.'
     name: v1alpha1
     schema:
       openAPIV3Schema:
-        description: IPPolicy is the Schema for the ippolicies API
+        description: |-
+          IPPolicy is the Schema for the ippolicies API.
+
+          Deprecated: use the canonical ngrok.com/v1 IPPolicy. Since 1.0 this kind is
+          still served but no longer reconciled; see
+          docs/developer-guide/passivity-shims.md.
+
+          LEGACY-ippolicy-kind: 1.1 removes this type and its CRD.
         properties:
           apiVersion:
             description: |-
@@ -709,7 +763,7 @@ spec:
                   Metadata is arbitrary key/value data associated with the object in the
                   ngrok API/Dashboard. A raw JSON string is also accepted for backward
                   compatibility and is deprecated; use a map of string values instead.
-                  The ngrokMetadata Helm value is not merged into this field.
+                  The ngrok.metadata Helm value is not merged into this field.
                 x-kubernetes-preserve-unknown-fields: true
               rules:
                 description: Rules is a list of rules that belong to the policy
@@ -739,7 +793,7 @@ spec:
                         Metadata is arbitrary key/value data associated with the object in the
                         ngrok API/Dashboard. A raw JSON string is also accepted for backward
                         compatibility and is deprecated; use a map of string values instead.
-                        The ngrokMetadata Helm value is not merged into this field.
+                        The ngrok.metadata Helm value is not merged into this field.
                       x-kubernetes-preserve-unknown-fields: true
                   required:
                   - action
@@ -829,12 +883,1736 @@ spec:
       status: {}
 
 ---
+# Source: ngrok-operator/charts/ngrok-crds/templates/ngrok.com_agentendpoints.yaml
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.23.0
+  name: agentendpoints.ngrok.com
+spec:
+  group: ngrok.com
+  names:
+    kind: AgentEndpoint
+    listKind: AgentEndpointList
+    plural: agentendpoints
+    shortNames:
+    - aep
+    singular: agentendpoint
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.url
+      name: URL
+      type: string
+    - jsonPath: .spec.upstream.url
+      name: Upstream URL
+      type: string
+    - jsonPath: .spec.bindings
+      name: Bindings
+      type: string
+    - jsonPath: .status.conditions[?(@.type=='Ready')].status
+      name: Ready
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    - jsonPath: .status.conditions[?(@.type=='Ready')].reason
+      name: Reason
+      priority: 1
+      type: string
+    - jsonPath: .status.conditions[?(@.type=='Ready')].message
+      name: Message
+      priority: 1
+      type: string
+    name: v1
+    schema:
+      openAPIV3Schema:
+        description: AgentEndpoint is the Schema for the agentendpoints API
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: AgentEndpointSpec defines the desired state of an AgentEndpoint
+            properties:
+              bindings:
+                description: |-
+                  List of Binding IDs to associate with the endpoint
+                  Accepted values are "public", "internal", or "kubernetes"
+
+                  The ngrok API currently supports a single binding per endpoint, so this
+                  list is capped at one item. It is a list (rather than a scalar) so that
+                  multiple bindings can be supported in the future without a breaking
+                  schema change.
+                items:
+                  pattern: ^(public|internal|kubernetes)$
+                  type: string
+                maxItems: 1
+                type: array
+              clientCertificateRefs:
+                description: |-
+                  List of references to kubernetes.io/tls Secrets containing the client
+                  certificates to present to the upstream when performing a TLS handshake.
+                  Each Secret must contain the certificate under the `tls.crt` key and its
+                  private key under the `tls.key` key, and must live in the same namespace
+                  as the AgentEndpoint.
+                items:
+                  description: K8sObjectRef defines a reference to a Kubernetes Object
+                  properties:
+                    name:
+                      description: The name of the Kubernetes resource being referenced
+                      type: string
+                  required:
+                  - name
+                  type: object
+                type: array
+              description:
+                default: Created by the ngrok-operator
+                description: Human-readable description of this agent endpoint
+                type: string
+              metadata:
+                additionalProperties:
+                  type: string
+                default:
+                  owned-by: ngrok-operator
+                description: |-
+                  Metadata is arbitrary key/value data associated with the object in the
+                  ngrok API/Dashboard. The ngrok.metadata Helm value is not merged into
+                  this field.
+                type: object
+              tlsTermination:
+                description: |-
+                  TLSTermination configures the agent to terminate TLS in-cluster for incoming
+                  traffic ("zero-knowledge TLS"). When set, ngrok's edge routes the encrypted
+                  stream to the agent based on SNI; the TLS handshake completes between the
+                  client and the agent, using the server certificate referenced here. The agent
+                  then forwards plaintext (or re-establishes TLS, depending on
+                  spec.upstream.url) to the upstream.
+
+                  Requires spec.url to be a tls:// URL. Cannot be combined with the edge-side
+                  `terminate-tls` traffic-policy action, which terminates at the edge before
+                  traffic reaches the agent.
+                properties:
+                  mutualTLS:
+                    description: |-
+                      Optional mutual-TLS configuration. When set, the agent will require or
+                      request client certificates during the TLS handshake and validate them
+                      against the supplied CA bundle.
+                    properties:
+                      clientCAsRef:
+                        description: |-
+                          Reference to a Secret whose `ca.crt` key contains a PEM-encoded bundle of
+                          certificate authorities trusted to sign client certificates. The Secret
+                          must live in the same namespace as the AgentEndpoint.
+                        properties:
+                          name:
+                            description: The name of the Kubernetes resource being
+                              referenced
+                            type: string
+                        required:
+                        - name
+                        type: object
+                      mode:
+                        default: require
+                        description: |-
+                          Mode selects the TLS client-auth policy:
+                            require - reject the handshake if no valid client cert is presented
+                            request - request a client cert but do not require one
+                        enum:
+                        - require
+                        - request
+                        type: string
+                    required:
+                    - clientCAsRef
+                    type: object
+                  serverCertificateRef:
+                    description: |-
+                      Reference to a kubernetes.io/tls Secret containing the server certificate
+                      (tls.crt) and private key (tls.key) the agent will present to clients when
+                      terminating TLS for incoming traffic. The Secret must live in the same
+                      namespace as the AgentEndpoint.
+                    properties:
+                      name:
+                        description: The name of the Kubernetes resource being referenced
+                        type: string
+                    required:
+                    - name
+                    type: object
+                required:
+                - serverCertificateRef
+                type: object
+              trafficPolicy:
+                description: |-
+                  Allows configuring a TrafficPolicy to be used with this AgentEndpoint
+                  When configured, the traffic policy is provided inline or as a reference to a TrafficPolicy resource
+                properties:
+                  inline:
+                    description: |-
+                      Inline definition of a TrafficPolicy to attach to the Endpoint.
+                      The raw JSON-encoded policy that was applied to the ngrok API.
+                    type: object
+                    x-kubernetes-preserve-unknown-fields: true
+                  targetRef:
+                    description: |-
+                      Reference to a TrafficPolicy resource to attach to the Endpoint. The
+                      referenced TrafficPolicy must live in the same namespace as the endpoint.
+                    properties:
+                      name:
+                        description: The name of the Kubernetes resource being referenced
+                        type: string
+                    required:
+                    - name
+                    type: object
+                type: object
+                x-kubernetes-validations:
+                - message: exactly one of inline or targetRef must be set on trafficPolicy
+                  rule: '[has(self.inline), has(self.targetRef)].exists_one(x, x)'
+              upstream:
+                description: Defines the destination for traffic to this AgentEndpoint
+                properties:
+                  protocol:
+                    description: |-
+                      Specifies the protocol to use when connecting to the upstream. Currently only http1 and http2 are supported
+                      with prior knowledge (defaulting to http1). alpn negotiation is not currently supported.
+                    enum:
+                    - http1
+                    - http2
+                    type: string
+                  proxyProtocolVersion:
+                    description: Optionally specify the version of proxy protocol
+                      to use if the upstream requires it
+                    enum:
+                    - "1"
+                    - "2"
+                    type: string
+                  url:
+                    description: |-
+                      The local or remote address you would like to incoming traffic to be forwarded to. Accepted formats are:
+                      Origin - https://example.org or http://example.org:80 or tcp://127.0.0.1:80
+                          When using the origin format you are defining the protocol, domain and port.
+                              When no port is present and scheme is https or http the port will be inferred.
+                                  For https port will be443.
+                                  For http port will be 80.
+                      Domain - example.org
+                          This is only allowed for https and http endpoints.
+                              For tcp and tls endpoints host and port is required.
+                          When using the domain format you are only defining the host.
+                              Scheme will default to http.
+                              Port will default to 80.
+                      Scheme (shorthand) - https://
+                          This only works for https and http.
+                              For tcp and tls host and port is required.
+                          When using scheme you are defining the protocol and the port will be inferred on the local host.
+                              For https port will be443.
+                              For http port will be 80.
+                              Host will be localhost.
+                      Port (shorthand) - 8080
+                          When using port you are defining the port on the local host that will receive traffic.
+                              Scheme will default to http.
+                              Host will default to localhost.
+                    type: string
+                required:
+                - url
+                type: object
+              url:
+                description: |-
+                  The unique URL for this agent endpoint. This URL is the public address. The following formats are accepted
+                  Domain - example.org
+                      When using the domain format you are only defining the domain. The scheme and port will be inferred.
+                  Origin - https://example.ngrok.app or https://example.ngrok.app:443 or tcp://1.tcp.ngrok.io:12345 or tls://example.ngrok.app
+                      When using the origin format you are defining the protocol, domain and port. HTTP endpoints accept ports 80 or 443 with respective protocol.
+                  Scheme (shorthand) - https:// or tcp:// or tls:// or http://
+                      When using scheme you are defining the protocol and will receive back a randomly assigned ngrok address.
+                  Empty - ``
+                      When empty your endpoint will default to be https and receive back a randomly assigned ngrok address.
+                  Internal - some.domain.internal
+                      When ending your url with .internal, an internal endpoint will be created. Internal Endpoints cannot be accessed directly, but rather
+                      can only be accessed using the forward-internal traffic policy action.
+                type: string
+            required:
+            - upstream
+            - url
+            type: object
+            x-kubernetes-validations:
+            - message: spec.url must be a tls:// URL when tlsTermination is set
+              rule: '!has(self.tlsTermination) || self.url.startsWith(''tls://'')'
+          status:
+            description: AgentEndpointStatus defines the observed state of an AgentEndpoint
+            properties:
+              assignedURL:
+                description: |-
+                  The assigned URL. This will either be the user-supplied url, or the generated assigned url
+                  depending on the configuration of spec.url
+                type: string
+              conditions:
+                description: Conditions describe the current conditions of the AgentEndpoint.
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                maxItems: 8
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              domainRef:
+                description: |-
+                  DomainRef is a reference to the Domain resource associated with this endpoint.
+                  For internal endpoints, this will be nil.
+                nullable: true
+                properties:
+                  name:
+                    description: The name of the Kubernetes resource being referenced
+                    type: string
+                  namespace:
+                    description: The namespace of the Kubernetes resource being referenced
+                    type: string
+                required:
+                - name
+                type: object
+              observedGeneration:
+                description: |-
+                  ObservedGeneration is the most recent metadata.generation observed by the
+                  controller. When it matches metadata.generation, the status reflects the
+                  latest spec.
+                format: int64
+                type: integer
+              trafficPolicy:
+                description: Identifies any traffic policies attached to the AgentEndpoint
+                  ("inline", "none", or reference name).
+                type: string
+            type: object
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+
+---
+# Source: ngrok-operator/charts/ngrok-crds/templates/ngrok.com_cloudendpoints.yaml
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.23.0
+  name: cloudendpoints.ngrok.com
+spec:
+  group: ngrok.com
+  names:
+    kind: CloudEndpoint
+    listKind: CloudEndpointList
+    plural: cloudendpoints
+    shortNames:
+    - clep
+    singular: cloudendpoint
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.id
+      name: ID
+      type: string
+    - jsonPath: .spec.url
+      name: URL
+      type: string
+    - jsonPath: .spec.bindings
+      name: Bindings
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    - jsonPath: .status.conditions[?(@.type=='Ready')].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=='Ready')].reason
+      name: Reason
+      priority: 1
+      type: string
+    - jsonPath: .status.conditions[?(@.type=='Ready')].message
+      name: Message
+      priority: 1
+      type: string
+    name: v1
+    schema:
+      openAPIV3Schema:
+        description: CloudEndpoint is the Schema for the cloudendpoints API
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: CloudEndpointSpec defines the desired state of CloudEndpoint
+            properties:
+              bindings:
+                description: |-
+                  Bindings is the list of Binding IDs to associate with the endpoint
+                  Accepted values are "public", "internal", or "kubernetes"
+
+                  The ngrok API currently supports a single binding per endpoint, so this
+                  list is capped at one item. It is a list (rather than a scalar) so that
+                  multiple bindings can be supported in the future without a breaking
+                  schema change.
+                items:
+                  pattern: ^(public|internal|kubernetes)$
+                  type: string
+                maxItems: 1
+                type: array
+              description:
+                default: Created by the ngrok-operator
+                description: Human-readable description of this cloud endpoint
+                type: string
+              metadata:
+                additionalProperties:
+                  type: string
+                default:
+                  owned-by: ngrok-operator
+                description: |-
+                  Metadata is arbitrary key/value data associated with the object in the
+                  ngrok API/Dashboard. The ngrok.metadata Helm value is not merged into
+                  this field.
+                type: object
+              poolingEnabled:
+                description: |-
+                  Controls whether or not the Cloud Endpoint should allow pooling with other
+                  Cloud Endpoints sharing the same URL. When Cloud Endpoints are pooled, any requests
+                  going to the URL for the pooled endpoint will be distributed among all Cloud Endpoints
+                  in the pool. A URL can only be shared across multiple Cloud Endpoints if they all have pooling enabled.
+                type: boolean
+              trafficPolicy:
+                description: |-
+                  TrafficPolicy attached to this CloudEndpoint, either inline or by reference
+                  to a TrafficPolicy resource in the same namespace as the endpoint.
+                properties:
+                  inline:
+                    description: |-
+                      Inline definition of a TrafficPolicy to attach to the Endpoint.
+                      The raw JSON-encoded policy that was applied to the ngrok API.
+                    type: object
+                    x-kubernetes-preserve-unknown-fields: true
+                  targetRef:
+                    description: |-
+                      Reference to a TrafficPolicy resource to attach to the Endpoint. The
+                      referenced TrafficPolicy must live in the same namespace as the endpoint.
+                    properties:
+                      name:
+                        description: The name of the Kubernetes resource being referenced
+                        type: string
+                    required:
+                    - name
+                    type: object
+                type: object
+                x-kubernetes-validations:
+                - message: exactly one of inline or targetRef must be set on trafficPolicy
+                  rule: '[has(self.inline), has(self.targetRef)].exists_one(x, x)'
+              url:
+                description: |-
+                  The unique URL for this cloud endpoint. This URL is the public address. The following formats are accepted
+                  Domain - example.org
+                      When using the domain format you are only defining the domain. The scheme and port will be inferred.
+                  Origin - https://example.ngrok.app or https://example.ngrok.app:443 or tcp://1.tcp.ngrok.io:12345 or tls://example.ngrok.app
+                      When using the origin format you are defining the protocol, domain and port. HTTP endpoints accept ports 80 or 443 with respective protocol.
+                  Scheme (shorthand) - https:// or tcp:// or tls:// or http://
+                      When using scheme you are defining the protocol and will receive back a randomly assigned ngrok address.
+                  Empty - ``
+                      When empty your endpoint will default to be https and receive back a randomly assigned ngrok address.
+                  Internal - some.domain.internal
+                      When ending your url with .internal, an internal endpoint will be created. nternal Endpoints cannot be accessed directly, but rather
+                      can only be accessed using the forward-internal traffic policy action.
+                type: string
+            required:
+            - url
+            type: object
+          status:
+            description: CloudEndpointStatus defines the observed state of CloudEndpoint
+            properties:
+              assignedURL:
+                description: |-
+                  The assigned URL. This will either be the user-supplied url, or the generated assigned url
+                  depending on the configuration of spec.url
+                type: string
+              conditions:
+                description: Conditions describe the current conditions of the CloudEndpoint.
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                maxItems: 8
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              domainRef:
+                description: |-
+                  DomainRef is a reference to the Domain resource associated with this endpoint.
+                  For internal endpoints, this will be nil.
+                nullable: true
+                properties:
+                  name:
+                    description: The name of the Kubernetes resource being referenced
+                    type: string
+                  namespace:
+                    description: The namespace of the Kubernetes resource being referenced
+                    type: string
+                required:
+                - name
+                type: object
+              id:
+                description: ID is the unique identifier for this endpoint
+                type: string
+              observedGeneration:
+                description: |-
+                  ObservedGeneration is the most recent metadata.generation observed by the
+                  controller. When it matches metadata.generation, the status reflects the
+                  latest spec.
+                format: int64
+                type: integer
+            type: object
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+
+---
+# Source: ngrok-operator/charts/ngrok-crds/templates/ngrok.com_domains.yaml
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.23.0
+  name: domains.ngrok.com
+spec:
+  group: ngrok.com
+  names:
+    categories:
+    - ngrok
+    kind: Domain
+    listKind: DomainList
+    plural: domains
+    singular: domain
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - description: Domain ID
+      jsonPath: .status.id
+      name: ID
+      type: string
+    - description: Domain
+      jsonPath: .status.domain
+      name: Domain
+      type: string
+    - description: Reclaim Policy
+      jsonPath: .spec.reclaimPolicy
+      name: Reclaim Policy
+      type: string
+    - description: Domain Ready
+      jsonPath: .status.conditions[?(@.type=='Ready')].status
+      name: Ready
+      type: string
+    - description: Age
+      jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    - description: CNAME Target
+      jsonPath: .status.cnameTarget
+      name: CNAME Target
+      priority: 2
+      type: string
+    - description: Wildcard domain covering this domain
+      jsonPath: .status.coveredByWildcardDomain.domain
+      name: Wildcard
+      priority: 1
+      type: string
+    - description: Ready Reason
+      jsonPath: .status.conditions[?(@.type=='Ready')].reason
+      name: Reason
+      priority: 1
+      type: string
+    - description: Ready Message
+      jsonPath: .status.conditions[?(@.type=='Ready')].message
+      name: Message
+      priority: 1
+      type: string
+    name: v1
+    schema:
+      openAPIV3Schema:
+        description: Domain is the Schema for the domains API
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: DomainSpec defines the desired state of Domain
+            properties:
+              description:
+                default: Created by ngrok-operator
+                description: Description is a human-readable description of the object
+                  in the ngrok API/Dashboard
+                type: string
+              domain:
+                description: |-
+                  Domain is the domain name to reserve.
+
+                  Immutable: reserved domains cannot be renamed via the ngrok API, so
+                  changing this field would require releasing the existing reservation and
+                  reserving a new one. To reserve a different domain, create a new Domain
+                  resource for it — this one does not need to be deleted. Deleting it is a
+                  separate, optional step; spec.reclaimPolicy controls only what that
+                  delete does to the reservation in ngrok.
+                type: string
+                x-kubernetes-validations:
+                - message: spec.domain is immutable. Reserved domains cannot be renamed
+                    via the ngrok API; create a new Domain resource instead
+                  rule: self == oldSelf
+              metadata:
+                additionalProperties:
+                  type: string
+                default:
+                  owned-by: ngrok-operator
+                description: |-
+                  Metadata is arbitrary key/value data associated with the object in the
+                  ngrok API/Dashboard.
+                  The ngrok.metadata Helm value is not merged into this field.
+                type: object
+              reclaimPolicy:
+                default: Delete
+                description: DomainReclaimPolicy is the policy to use when the domain
+                  is deleted
+                enum:
+                - Delete
+                - Retain
+                type: string
+              resolvesTo:
+                description: ResolvesTo is the list of resolving targets for the domain
+                items:
+                  description: DomainResolvesToEntry contains a resolving target for
+                    this domain
+                  properties:
+                    value:
+                      description: Value is a point-of-presence alias, an IP address
+                        (coming soon), or an IP group alias (coming soon)
+                      type: string
+                  required:
+                  - value
+                  type: object
+                type: array
+            required:
+            - domain
+            type: object
+          status:
+            description: DomainStatus defines the observed state of Domain
+            properties:
+              acmeChallengeCNAMETarget:
+                description: ACMEChallengeCNAMETarget is the CNAME target for ACME
+                  challenge (wildcards only)
+                type: string
+              certificate:
+                description: Certificate contains information about the TLS certificate
+                properties:
+                  id:
+                    description: ID is the certificate ID
+                    type: string
+                required:
+                - id
+                type: object
+              certificateManagementPolicy:
+                description: CertificateManagementPolicy contains the certificate
+                  management configuration
+                properties:
+                  authority:
+                    description: Authority is the certificate authority (e.g., "letsencrypt")
+                    type: string
+                  privateKeyType:
+                    description: PrivateKeyType is the private key type (e.g., "ecdsa")
+                    type: string
+                required:
+                - authority
+                - privateKeyType
+                type: object
+              certificateManagementStatus:
+                description: CertificateManagementStatus contains the certificate
+                  management status
+                properties:
+                  provisioningJob:
+                    description: ProvisioningJob contains information about the current
+                      provisioning job
+                    properties:
+                      errorCode:
+                        description: ErrorCode indicates the type of error (e.g.,
+                          "DNS_ERROR")
+                        type: string
+                      message:
+                        description: Message is a human-readable description of the
+                          current status
+                        type: string
+                      retriesAt:
+                        description: RetriesAt is when the provisioning job will be
+                          retried
+                        format: date-time
+                        type: string
+                      startedAt:
+                        description: StartedAt is when the provisioning job started
+                        format: date-time
+                        type: string
+                    type: object
+                  renewsAt:
+                    description: RenewsAt is when the certificate will be renewed
+                    format: date-time
+                    type: string
+                type: object
+              cnameTarget:
+                description: CNAMETarget is the CNAME target for the domain
+                type: string
+              conditions:
+                description: Conditions represent the latest available observations
+                  of the domain's state
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                maxItems: 8
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              coveredByWildcardDomain:
+                description: |-
+                  CoveredByWildcardDomain is the wildcard reservation that already serves
+                  this hostname, e.g. "*.example.com" for "a.example.com". When set, the
+                  operator intentionally did not reserve this domain in the ngrok API
+                  because the wildcard's DNS record and certificate already cover it. It is
+                  unset when this Domain is not covered by a wildcard.
+
+                  status.id stays empty in this case: it is the handle the operator would
+                  delete, and the wildcard reservation is shared with every other subdomain
+                  under it. The wildcard's own ID is recorded here instead.
+                properties:
+                  domain:
+                    description: Domain is the wildcard domain name, e.g. "*.example.com"
+                    type: string
+                  id:
+                    description: ID is the unique identifier of the wildcard reservation
+                    type: string
+                required:
+                - domain
+                - id
+                type: object
+              domain:
+                description: |-
+                  Domain is the hostname this Domain represents. It is the reserved domain
+                  when the operator holds a reservation for it, and this Domain's own
+                  hostname (never the wildcard's) when it is covered by a wildcard
+                  reservation; see coveredByWildcardDomain.
+                type: string
+              id:
+                description: ID is the unique identifier of the domain
+                type: string
+              observedGeneration:
+                description: |-
+                  ObservedGeneration is the most recent metadata.generation observed by the
+                  controller. When it matches metadata.generation, the status reflects the
+                  latest spec.
+                format: int64
+                type: integer
+              resolvesTo:
+                description: ResolvesTo is the list of resolving targets for the domain
+                items:
+                  description: DomainResolvesToEntry contains a resolving target for
+                    this domain
+                  properties:
+                    value:
+                      description: Value is a point-of-presence alias, an IP address
+                        (coming soon), or an IP group alias (coming soon)
+                      type: string
+                  required:
+                  - value
+                  type: object
+                type: array
+            type: object
+            x-kubernetes-validations:
+            - message: status.id and status.coveredByWildcardDomain cannot both be
+                set
+              rule: '!(has(self.id) && has(self.coveredByWildcardDomain))'
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+
+---
+# Source: ngrok-operator/charts/ngrok-crds/templates/ngrok.com_ippolicies.yaml
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.23.0
+  name: ippolicies.ngrok.com
+spec:
+  group: ngrok.com
+  names:
+    categories:
+    - ngrok
+    kind: IPPolicy
+    listKind: IPPolicyList
+    plural: ippolicies
+    singular: ippolicy
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - description: IPPolicy ID
+      jsonPath: .status.id
+      name: ID
+      type: string
+    - description: IPPolicy Ready
+      jsonPath: .status.conditions[?(@.type=='Ready')].status
+      name: Ready
+      type: string
+    - description: Age
+      jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    - description: Ready Reason
+      jsonPath: .status.conditions[?(@.type=='Ready')].reason
+      name: Reason
+      priority: 1
+      type: string
+    - description: Ready Message
+      jsonPath: .status.conditions[?(@.type=='Ready')].message
+      name: Message
+      priority: 1
+      type: string
+    name: v1
+    schema:
+      openAPIV3Schema:
+        description: IPPolicy is the Schema for the ippolicies API.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: IPPolicySpec defines the desired state of IPPolicy.
+            properties:
+              description:
+                default: Created by ngrok-operator
+                description: Description is a human-readable description of the object
+                  in the ngrok API/Dashboard
+                type: string
+              metadata:
+                additionalProperties:
+                  type: string
+                default:
+                  owned-by: ngrok-operator
+                description: |-
+                  Metadata is arbitrary key/value data associated with the object in the
+                  ngrok API/Dashboard.
+                  The ngrokMetadata Helm value is not merged into this field.
+                type: object
+              rules:
+                description: Rules is a list of rules that belong to the policy
+                items:
+                  description: IPPolicyRule is one allow or deny rule of an IPPolicy.
+                  properties:
+                    action:
+                      enum:
+                      - allow
+                      - deny
+                      type: string
+                    cidr:
+                      description: |-
+                        CIDR is an IPv4 or IPv6 address range in CIDR notation (e.g. 10.0.0.0/8 or 2001:db8::/32)
+                        Pattern adapted from the standard IPv4/IPv6 validation regex documented at
+                        https://www.ditig.com/validating-ipv4-and-ipv6-addresses-with-regexp
+                      pattern: ^(((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])/(3[0-2]|[12]?[0-9])|(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))/(12[0-8]|1[01][0-9]|[1-9]?[0-9]))$
+                      type: string
+                    description:
+                      default: Created by ngrok-operator
+                      description: Description is a human-readable description of
+                        the object in the ngrok API/Dashboard
+                      maxLength: 255
+                      type: string
+                    metadata:
+                      additionalProperties:
+                        type: string
+                      default:
+                        owned-by: ngrok-operator
+                      description: |-
+                        Metadata is arbitrary key/value data associated with the object in the
+                        ngrok API/Dashboard.
+                        The ngrokMetadata Helm value is not merged into this field.
+                      type: object
+                  required:
+                  - action
+                  - cidr
+                  type: object
+                type: array
+            type: object
+          status:
+            description: IPPolicyStatus defines the observed state of IPPolicy.
+            properties:
+              conditions:
+                description: Conditions represent the latest available observations
+                  of the IP policy's state
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                maxItems: 8
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              id:
+                type: string
+              observedGeneration:
+                description: |-
+                  ObservedGeneration is the most recent metadata.generation observed by the
+                  controller. When it matches metadata.generation, the status reflects the
+                  latest spec.
+                format: int64
+                type: integer
+            type: object
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+
+---
+# Source: ngrok-operator/charts/ngrok-crds/templates/ngrok.com_kubernetesoperators.yaml
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.23.0
+  name: kubernetesoperators.ngrok.com
+spec:
+  group: ngrok.com
+  names:
+    categories:
+    - ngrok
+    kind: KubernetesOperator
+    listKind: KubernetesOperatorList
+    plural: kubernetesoperators
+    singular: kubernetesoperator
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - description: Kubernetes Operator ID
+      jsonPath: .status.id
+      name: ID
+      type: string
+    - jsonPath: .status.conditions[?(@.type=='Ready')].status
+      name: Ready
+      type: string
+    - jsonPath: .status.enabledFeatures
+      name: Enabled Features
+      type: string
+    - description: Age
+      jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    - jsonPath: .status.conditions[?(@.type=='Ready')].reason
+      name: Reason
+      priority: 1
+      type: string
+    - jsonPath: .status.drain.drainedResources
+      name: Drained
+      priority: 1
+      type: integer
+    - jsonPath: .status.drain.totalResources
+      name: Drain Total
+      priority: 1
+      type: integer
+    name: v1
+    schema:
+      openAPIV3Schema:
+        description: KubernetesOperator is the Schema for the ngrok kubernetesoperators
+          API
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            properties:
+              deployment:
+                description: Deployment information of this Kubernetes Operator
+                properties:
+                  name:
+                    description: Name is the name of the k8s deployment for the operator
+                    type: string
+                  namespace:
+                    description: The namespace in which the operator is deployed
+                    type: string
+                  version:
+                    description: The version of the operator that is currently running
+                    type: string
+                type: object
+              description:
+                default: Created by ngrok-operator
+                description: Description is a human-readable description of the object
+                  in the ngrok API/Dashboard
+                type: string
+              drain:
+                description: Drain configures the drain behavior for uninstall
+                properties:
+                  policy:
+                    default: Retain
+                    description: Policy determines whether to delete ngrok API resources
+                      or just remove finalizers
+                    enum:
+                    - Delete
+                    - Retain
+                    type: string
+                type: object
+              enabledFeatures:
+                description: Features enabled for this Kubernetes Operator
+                items:
+                  enum:
+                  - ingress
+                  - gateway
+                  type: string
+                type: array
+              metadata:
+                additionalProperties:
+                  type: string
+                default:
+                  owned-by: ngrok-operator
+                description: |-
+                  Metadata is arbitrary key/value data associated with the object in the
+                  ngrok API/Dashboard. The ngrok.metadata Helm value is not merged into this field.
+                type: object
+              region:
+                default: global
+                description: |-
+                  The ngrok region in which the ingress for this operator is served. Defaults to
+                  "global" if not specified.
+                type: string
+            type: object
+          status:
+            description: KubernetesOperatorStatus defines the observed state of KubernetesOperator
+            properties:
+              conditions:
+                description: |-
+                  Conditions describe the current state of the KubernetesOperator.
+                  Known condition types are "Ready", "Registered" and "Draining".
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                maxItems: 8
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              drain:
+                description: Drain reports the progress of the drain triggered by
+                  deleting this resource
+                properties:
+                  drainedResources:
+                    description: DrainedResources is the number of resources successfully
+                      drained in the latest attempt
+                    type: integer
+                  errors:
+                    description: Errors contains the most recent errors encountered
+                      during drain
+                    items:
+                      maxLength: 1024
+                      type: string
+                    maxItems: 20
+                    type: array
+                  failedResources:
+                    description: FailedResources is the number of resources that could
+                      not be drained in the latest attempt
+                    type: integer
+                  totalResources:
+                    description: TotalResources is the total number of resources the
+                      drain will process
+                    type: integer
+                required:
+                - drainedResources
+                - failedResources
+                - totalResources
+                type: object
+              enabledFeatures:
+                description: |-
+                  EnabledFeatures are the features enabled for this Kubernetes Operator, as
+                  reported by the ngrok API
+                items:
+                  type: string
+                type: array
+              id:
+                description: ID is the unique identifier for this Kubernetes Operator
+                type: string
+              observedGeneration:
+                description: |-
+                  ObservedGeneration is the most recent metadata.generation observed by the
+                  controller. When it matches metadata.generation, the status reflects the
+                  latest spec.
+                format: int64
+                type: integer
+              uri:
+                description: URI is the URI for this Kubernetes Operator
+                type: string
+            type: object
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+
+---
+# Source: ngrok-operator/charts/ngrok-crds/templates/ngrok.com_privateendpoints.yaml
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.23.0
+  name: privateendpoints.ngrok.com
+spec:
+  group: ngrok.com
+  names:
+    categories:
+    - ngrok
+    kind: PrivateEndpoint
+    listKind: PrivateEndpointList
+    plural: privateendpoints
+    singular: privateendpoint
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.url
+      name: URL
+      type: string
+    - jsonPath: .spec.scheme
+      name: Scheme
+      type: string
+    - jsonPath: .status.clusterIP
+      name: ClusterIP
+      type: string
+    - jsonPath: .status.conditions[?(@.type=='Ready')].status
+      name: Ready
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1
+    schema:
+      openAPIV3Schema:
+        description: |-
+          PrivateEndpoint is a read-only mirror of an ngrok private endpoint
+          (*.ngrok.direct) that pods in this cluster can reach by URL.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: |-
+              PrivateEndpointSpec mirrors one private endpoint URL in the ngrok account.
+              It is written by the operator; users do not author PrivateEndpoints.
+            properties:
+              hostname:
+                type: string
+              port:
+                format: int32
+                maximum: 65535
+                minimum: 1
+                type: integer
+              scheme:
+                description: PrivateEndpointScheme is the URL scheme of a private
+                  endpoint.
+                enum:
+                - http
+                - https
+                - tls
+                - tcp
+                type: string
+              url:
+                description: URL of the private endpoint, e.g. tcp://bar.ngrok.direct:6379.
+                type: string
+            required:
+            - hostname
+            - port
+            - scheme
+            - url
+            type: object
+          status:
+            description: PrivateEndpointStatus is the in-cluster wiring for a private
+              endpoint.
+            properties:
+              clusterIP:
+                description: ClusterIP is the address in-cluster DNS returns for spec.hostname.
+                type: string
+              conditions:
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                maxItems: 8
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              forwarderPort:
+                description: |-
+                  ForwarderPort is the forwarder container port serving this endpoint.
+                  Each endpoint gets its own port, and the forwarder copies bytes from it
+                  to the endpoint without inspecting them. Unset until assigned.
+                format: int32
+                type: integer
+              observedGeneration:
+                format: int64
+                type: integer
+            type: object
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+
+---
+# Source: ngrok-operator/charts/ngrok-crds/templates/ngrok.com_trafficpolicies.yaml
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.23.0
+  name: trafficpolicies.ngrok.com
+spec:
+  group: ngrok.com
+  names:
+    categories:
+    - ngrok
+    kind: TrafficPolicy
+    listKind: TrafficPolicyList
+    plural: trafficpolicies
+    singular: trafficpolicy
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=='Ready')].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=='Ready')].reason
+      name: Reason
+      priority: 1
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1
+    schema:
+      openAPIV3Schema:
+        description: |-
+          TrafficPolicy is the Schema for the trafficpolicies API in the canonical
+          ngrok.com/v1 group. It replaces the deprecated
+          ngrok.k8s.ngrok.com/v1alpha1 NgrokTrafficPolicy.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: |-
+              TrafficPolicySpec defines the desired state of TrafficPolicy.
+
+              The spec is byte-compatible with the deprecated
+              ngrok.k8s.ngrok.com/v1alpha1 NgrokTrafficPolicySpec so a manual migration is
+              a manifest re-stamp (change kind + apiVersion, re-apply, delete the legacy
+              object).
+            properties:
+              policy:
+                description: |-
+                  The raw json encoded policy that was applied to the ngrok API.
+                  Intentionally schemaless: the traffic policy language is defined and
+                  versioned by the ngrok API, so validating its shape here would break
+                  whenever new phases, actions, or fields ship server-side. The policy is
+                  parsed at reconcile time and the result is reported via the Ready/Valid
+                  conditions.
+                type: object
+                x-kubernetes-preserve-unknown-fields: true
+            type: object
+          status:
+            description: TrafficPolicyStatus defines the observed state of TrafficPolicy.
+            properties:
+              conditions:
+                description: Conditions describe the current conditions of the TrafficPolicy.
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                maxItems: 8
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              observedGeneration:
+                description: |-
+                  ObservedGeneration is the most recent metadata.generation observed by the
+                  controller. When it matches metadata.generation, the status reflects the
+                  latest spec.
+                format: int64
+                type: integer
+            type: object
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+
+---
 # Source: ngrok-operator/charts/ngrok-crds/templates/ngrok.k8s.ngrok.com_agentendpoints.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.21.0
+    controller-gen.kubebuilder.io/version: v0.23.0
   name: agentendpoints.ngrok.k8s.ngrok.com
 spec:
   group: ngrok.k8s.ngrok.com
@@ -871,10 +2649,19 @@ spec:
       name: Message
       priority: 1
       type: string
+    deprecated: true
+    deprecationWarning: ngrok.k8s.ngrok.com/v1alpha1 AgentEndpoint is no longer reconciled.
+      Use ngrok.com/v1 AgentEndpoint, and see the 1.0 upgrade guide for objects that
+      were not migrated on 0.25.
     name: v1alpha1
     schema:
       openAPIV3Schema:
-        description: AgentEndpoint is the Schema for the agentendpoints API
+        description: |-
+          AgentEndpoint is the Schema for the agentendpoints API
+
+          Deprecated: use the canonical ngrok.com/v1 AgentEndpoint. This kind is still
+          served until 1.1 but no longer reconciled; see
+          docs/developer-guide/passivity-shims.md.
         properties:
           apiVersion:
             description: |-
@@ -937,7 +2724,7 @@ spec:
                   Metadata is arbitrary key/value data associated with the object in the
                   ngrok API/Dashboard. A raw JSON string is also accepted for backward
                   compatibility and is deprecated; use a map of string values instead.
-                  The ngrokMetadata Helm value is not merged into this field.
+                  The ngrok.metadata Helm value is not merged into this field.
                 x-kubernetes-preserve-unknown-fields: true
               tlsTermination:
                 description: |-
@@ -1014,8 +2801,7 @@ spec:
                   targetRef:
                     description: |-
                       Reference to a TrafficPolicy resource to attach to the Endpoint. The
-                      referenced NgrokTrafficPolicy must live in the same namespace as the
-                      endpoint.
+                      referenced TrafficPolicy must live in the same namespace as the endpoint.
                     properties:
                       name:
                         description: The name of the Kubernetes resource being referenced
@@ -1204,7 +2990,7 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.21.0
+    controller-gen.kubebuilder.io/version: v0.23.0
   name: cloudendpoints.ngrok.k8s.ngrok.com
 spec:
   group: ngrok.k8s.ngrok.com
@@ -1241,10 +3027,18 @@ spec:
       name: Message
       priority: 1
       type: string
+    deprecated: true
+    deprecationWarning: ngrok.k8s.ngrok.com/v1alpha1 CloudEndpoint is no longer reconciled.
+      Use ngrok.com/v1 CloudEndpoint, and see the 1.0 upgrade guide for objects that
+      were not migrated on 0.25.
     name: v1alpha1
     schema:
       openAPIV3Schema:
-        description: CloudEndpoint is the Schema for the cloudendpoints API
+        description: |-
+          CloudEndpoint is the Schema for the cloudendpoints API
+
+          Deprecated: use the canonical ngrok.com/v1 CloudEndpoint. This kind is no
+          longer reconciled; see docs/upgrading-to-1.0.md.
         properties:
           apiVersion:
             description: |-
@@ -1290,7 +3084,7 @@ spec:
                   Metadata is arbitrary key/value data associated with the object in the
                   ngrok API/Dashboard. A raw JSON string is also accepted for backward
                   compatibility and is deprecated; use a map of string values instead.
-                  The ngrokMetadata Helm value is not merged into this field.
+                  The ngrok.metadata Helm value is not merged into this field.
                 x-kubernetes-preserve-unknown-fields: true
               poolingEnabled:
                 description: |-
@@ -1306,21 +3100,14 @@ spec:
                 properties:
                   inline:
                     description: |-
-                      Inline definition of a TrafficPolicy to attach to the CloudEndpoint.
+                      Inline definition of a TrafficPolicy to attach to the Endpoint.
                       The raw JSON-encoded policy that was applied to the ngrok API.
-                    type: object
-                    x-kubernetes-preserve-unknown-fields: true
-                  policy:
-                    description: |-
-                      Deprecated: use inline instead. This field remains readable during
-                      the migration window.
                     type: object
                     x-kubernetes-preserve-unknown-fields: true
                   targetRef:
                     description: |-
-                      Reference to a TrafficPolicy resource to attach to the CloudEndpoint. The
-                      referenced NgrokTrafficPolicy must live in the same namespace as the
-                      endpoint.
+                      Reference to a TrafficPolicy resource to attach to the Endpoint. The
+                      referenced TrafficPolicy must live in the same namespace as the endpoint.
                     properties:
                       name:
                         description: The name of the Kubernetes resource being referenced
@@ -1330,14 +3117,8 @@ spec:
                     type: object
                 type: object
                 x-kubernetes-validations:
-                - message: spec.trafficPolicy.inline and spec.trafficPolicy.targetRef
-                    cannot both be set
-                  rule: '!(has(self.inline) && has(self.targetRef))'
-              trafficPolicyName:
-                description: |-
-                  Deprecated: use spec.trafficPolicy.targetRef.name instead.
-                  This field remains readable during the migration window.
-                type: string
+                - message: exactly one of inline or targetRef must be set on trafficPolicy
+                  rule: '[has(self.inline), has(self.targetRef)].exists_one(x, x)'
               url:
                 description: |-
                   The unique URL for this cloud endpoint. This URL is the public address. The following formats are accepted
@@ -1463,7 +3244,7 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.21.0
+    controller-gen.kubebuilder.io/version: v0.23.0
   name: kubernetesoperators.ngrok.k8s.ngrok.com
 spec:
   group: ngrok.k8s.ngrok.com
@@ -1508,11 +3289,18 @@ spec:
       name: Drain Total
       priority: 1
       type: integer
+    deprecated: true
+    deprecationWarning: ngrok.k8s.ngrok.com/v1alpha1 KubernetesOperator is deprecated;
+      the operator now manages the ngrok.com/v1 KubernetesOperator and leaves this
+      object in place until a later release removes it. No action is needed.
     name: v1alpha1
     schema:
       openAPIV3Schema:
-        description: KubernetesOperator is the Schema for the ngrok kubernetesoperators
-          API
+        description: |-
+          KubernetesOperator is the Schema for the ngrok kubernetesoperators API
+
+          Deprecated: use the canonical ngrok.com/v1 KubernetesOperator. The operator
+          writes the canonical kind and stops reconciling this one.
         properties:
           apiVersion:
             description: |-
@@ -1602,7 +3390,7 @@ spec:
                   Metadata is arbitrary key/value data associated with the object in the
                   ngrok API/Dashboard. A raw JSON string is also accepted for backward
                   compatibility and is deprecated; use a map of string values instead.
-                  The ngrokMetadata Helm value is not merged into this field.
+                  The ngrok.metadata Helm value is not merged into this field.
                 x-kubernetes-preserve-unknown-fields: true
               region:
                 default: global
@@ -1742,7 +3530,7 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.21.0
+    controller-gen.kubebuilder.io/version: v0.23.0
   name: ngroktrafficpolicies.ngrok.k8s.ngrok.com
 spec:
   group: ngrok.k8s.ngrok.com
@@ -1764,11 +3552,19 @@ spec:
     - jsonPath: .metadata.creationTimestamp
       name: Age
       type: date
+    deprecated: true
+    deprecationWarning: ngrok.k8s.ngrok.com/v1alpha1 NgrokTrafficPolicy is deprecated;
+      use ngrok.com/v1 TrafficPolicy instead. Re-stamp the manifest's kind and apiVersion,
+      apply it, then delete the NgrokTrafficPolicy object.
     name: v1alpha1
     schema:
       openAPIV3Schema:
-        description: NgrokTrafficPolicy is the Schema for the ngroktrafficpolicies
-          API
+        description: |-
+          NgrokTrafficPolicy is the Schema for the ngroktrafficpolicies API.
+
+          Deprecated: use the canonical ngrok.com/v1 TrafficPolicy. This kind is
+          still served and resolved for one migration release; see
+          docs/developer-guide/passivity-shims.md.
         properties:
           apiVersion:
             description: |-
@@ -1788,7 +3584,9 @@ spec:
           metadata:
             type: object
           spec:
-            description: NgrokTrafficPolicySpec defines the desired state of NgrokTrafficPolicy
+            description: |-
+              This spec is deprecated in favor of the canonical ngrok.com/v1
+              TrafficPolicySpec.
             properties:
               policy:
                 description: |-
@@ -1887,7 +3685,7 @@ metadata:
   name: ngrok-operator-agent-role
 rules:
 - apiGroups:
-  - events.k8s.io
+  - ""
   resources:
   - events
   verbs:
@@ -1909,8 +3707,9 @@ rules:
   - get
   - list
   - watch
+# AgentEndpoints create ngrok.com/v1 Domains for their hostnames.
 - apiGroups:
-  - ingress.k8s.ngrok.com
+  - ngrok.com
   resources:
   - domains
   verbs:
@@ -1922,7 +3721,7 @@ rules:
   - update
   - watch
 - apiGroups:
-  - ngrok.k8s.ngrok.com
+  - ngrok.com
   resources:
   - agentendpoints
   verbs:
@@ -1932,14 +3731,14 @@ rules:
   - update
   - watch
 - apiGroups:
-  - ngrok.k8s.ngrok.com
+  - ngrok.com
   resources:
   - agentendpoints/finalizers
   verbs:
   - patch
   - update
 - apiGroups:
-  - ngrok.k8s.ngrok.com
+  - ngrok.com
   resources:
   - agentendpoints/status
   verbs:
@@ -1951,89 +3750,17 @@ rules:
 # namespace, independent of `watchNamespace`. The agent reads it for drain
 # state via a release-namespace-pinned cache scope; its rules live in
 # release-namespace-role.yaml.
+
+# ngrok.com/v1 TrafficPolicy rule
 - apiGroups:
-  - ngrok.k8s.ngrok.com
+  - ngrok.com
   resources:
-  - ngroktrafficpolicies
+  - trafficpolicies
   verbs:
   - get
   - list
   - watch
 
----
-# Source: ngrok-operator/templates/api-manager/bindings-cluster-role.yaml
-# Bindings RBAC: cluster-wide rules required by the BoundEndpoint controller
-# (binding poller) that runs in api-manager. These rules are always cluster-wide
-# regardless of `watchNamespace` because:
-#
-#  - BoundEndpoint CRs are reconciled cluster-wide.
-#  - The poller creates Kubernetes Services in any namespace based on the
-#    BoundEndpoint's top-level domain, so cross-namespace Service write access
-#    is required.
-#
-# This is symmetric with the bindings-forwarder ClusterRole for cluster-wide
-# Pod watches — both binding components have a cluster-wide footprint by design.
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
-metadata:
-  name: ngrok-operator-bindings-cluster-role
-rules:
-- apiGroups:
-  - bindings.k8s.ngrok.com
-  resources:
-  - boundendpoints
-  verbs:
-  - create
-  - delete
-  - get
-  - list
-  - patch
-  - update
-  - watch
-- apiGroups:
-  - bindings.k8s.ngrok.com
-  resources:
-  - boundendpoints/finalizers
-  verbs:
-  - patch
-  - update
-- apiGroups:
-  - bindings.k8s.ngrok.com
-  resources:
-  - boundendpoints/status
-  verbs:
-  - get
-  - patch
-  - update
-- apiGroups:
-  - ""
-  resources:
-  - services
-  verbs:
-  - create
-  - delete
-  - get
-  - list
-  - patch
-  - update
-  - watch
-- apiGroups:
-  - ""
-  resources:
-  - services/finalizers
-  verbs:
-  - patch
-  - update
-- apiGroups:
-  - ""
-  resources:
-  - services/status
-  verbs:
-  - get
-  - list
-  - patch
-  - update
-  - watch
 ---
 # Source: ngrok-operator/templates/api-manager/role.yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -2070,10 +3797,8 @@ rules:
   resources:
   - secrets
   verbs:
-  - create
   - get
   - list
-  - update
   - watch
 - apiGroups:
   - ""
@@ -2100,18 +3825,6 @@ rules:
   - get
   - list
   - patch
-  - update
-  - watch
-# --- apps ---
-- apiGroups:
-  - apps
-  resources:
-  - deployments
-  verbs:
-  - create
-  - delete
-  - get
-  - list
   - update
   - watch
 # --- networking.k8s.io ---
@@ -2255,8 +3968,104 @@ rules:
   - list
   - watch
 # --- ingress.k8s.ngrok.com ---
+# Legacy Domains are no longer reconciled. The legacy finalizer sweeper
+# (internal/legacy, K8SOP-365) still strips ngrok finalizers from them.
+# LEGACY-domain-kind: drop with the legacy CRD in 1.1.
 - apiGroups:
   - ingress.k8s.ngrok.com
+  resources:
+  - domains
+  verbs:
+  - get
+  - list
+  - patch
+  - watch
+# Legacy IPPolicies are no longer reconciled. The legacy finalizer sweeper
+# (internal/legacy, K8SOP-365) still strips ngrok finalizers from them.
+# LEGACY-ippolicy-kind: drop with the legacy CRD in 1.1.
+- apiGroups:
+  - ingress.k8s.ngrok.com
+  resources:
+  - ippolicies
+  verbs:
+  - get
+  - list
+  - patch
+  - watch
+# --- ngrok.k8s.ngrok.com ---
+# LEGACY-agentendpoint-kind: drop with the legacy CRD in 1.1.
+# Only internal/legacy reads these now, to strip ngrok finalizers (K8SOP-365).
+- apiGroups:
+  - ngrok.k8s.ngrok.com
+  resources:
+  - agentendpoints
+  verbs:
+  - get
+  - list
+  - patch
+  - watch
+# LEGACY-cloudendpoint-kind: drop with the legacy CRD in 1.1.
+# Only internal/legacy reads these now, to strip ngrok finalizers (K8SOP-365).
+- apiGroups:
+  - ngrok.k8s.ngrok.com
+  resources:
+  - cloudendpoints
+  verbs:
+  - get
+  - list
+  - patch
+  - watch
+# KubernetesOperator is intentionally NOT in this role. The KubernetesOperator
+# CR is the api-manager's own state singleton and always lives in the release
+# namespace, independent of `watchNamespace`. Its rules live in
+# release-namespace-role.yaml.
+
+# LEGACY-trafficpolicy-kind: drop with the NgrokTrafficPolicy CRD in 1.1.
+# Only internal/legacy reads these now, to strip ngrok finalizers (K8SOP-365).
+- apiGroups:
+  - ngrok.k8s.ngrok.com
+  resources:
+  - ngroktrafficpolicies
+  verbs:
+  - get
+  - list
+  - patch
+  - watch
+# --- ngrok.com ---
+# ngrok.com/v1 TrafficPolicy rules: read verbs on the resource itself, write
+# verbs only on the status subresource. The api-manager reads traffic policies
+# and reports conditions on them; it never creates or deletes them.
+#
+# list/watch are load-bearing — TrafficPolicyReconciler does For(&TrafficPolicy{}),
+# both endpoint controllers Watches() it, and driver.Seed lists it. Without them
+# the informer cache cannot start and traffic policies silently stop working.
+- apiGroups:
+  - ngrok.com
+  resources:
+  - trafficpolicies
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - ngrok.com
+  resources:
+  - trafficpolicies/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - ngrok.com
+  resources:
+  - trafficpolicies/status
+  verbs:
+  - get
+  - patch
+  - update
+# Canonical ngrok.com/v1 Domain rules. The operator creates Domains for
+# Ingress, Gateway, CloudEndpoint and AgentEndpoint hostnames, reconciles them
+# against reserved domains in ngrok, and deletes stale ones.
+- apiGroups:
+  - ngrok.com
   resources:
   - domains
   verbs:
@@ -2268,22 +4077,24 @@ rules:
   - update
   - watch
 - apiGroups:
-  - ingress.k8s.ngrok.com
+  - ngrok.com
   resources:
   - domains/finalizers
   verbs:
   - patch
   - update
 - apiGroups:
-  - ingress.k8s.ngrok.com
+  - ngrok.com
   resources:
   - domains/status
   verbs:
   - get
   - patch
   - update
+# ngrok.com/v1 IPPolicy rules: the api-manager owns these objects'
+# finalizers and status, and manages the remote policy they describe.
 - apiGroups:
-  - ingress.k8s.ngrok.com
+  - ngrok.com
   resources:
   - ippolicies
   verbs:
@@ -2294,28 +4105,24 @@ rules:
   - update
   - watch
 - apiGroups:
-  - ingress.k8s.ngrok.com
+  - ngrok.com
   resources:
   - ippolicies/finalizers
   verbs:
   - patch
   - update
 - apiGroups:
-  - ingress.k8s.ngrok.com
+  - ngrok.com
   resources:
   - ippolicies/status
   verbs:
   - get
   - patch
   - update
-# --- bindings.k8s.ngrok.com ---
-# BoundEndpoint rules require a ClusterRole (the binding poller reconciles
-# BoundEndpoints and creates Services in any namespace, independent of
-# `watchNamespace`), so they live in bindings-cluster-role.yaml rather than this
-# watchNamespace-following Role.
-# --- ngrok.k8s.ngrok.com ---
+# Canonical ngrok.com/v1 AgentEndpoint rules. The managerdriver and the Service
+# controller create and delete the operator's AgentEndpoints.
 - apiGroups:
-  - ngrok.k8s.ngrok.com
+  - ngrok.com
   resources:
   - agentendpoints
   verbs:
@@ -2327,22 +4134,23 @@ rules:
   - update
   - watch
 - apiGroups:
-  - ngrok.k8s.ngrok.com
+  - ngrok.com
   resources:
   - agentendpoints/finalizers
   verbs:
   - patch
   - update
 - apiGroups:
-  - ngrok.k8s.ngrok.com
+  - ngrok.com
   resources:
   - agentendpoints/status
   verbs:
   - get
   - patch
   - update
+# Canonical ngrok.com/v1 CloudEndpoint rules.
 - apiGroups:
-  - ngrok.k8s.ngrok.com
+  - ngrok.com
   resources:
   - cloudendpoints
   verbs:
@@ -2354,36 +4162,16 @@ rules:
   - update
   - watch
 - apiGroups:
-  - ngrok.k8s.ngrok.com
+  - ngrok.com
   resources:
   - cloudendpoints/finalizers
   verbs:
   - patch
   - update
 - apiGroups:
-  - ngrok.k8s.ngrok.com
+  - ngrok.com
   resources:
   - cloudendpoints/status
-  verbs:
-  - get
-  - patch
-  - update
-# KubernetesOperator is intentionally NOT in this role. The KubernetesOperator
-# CR is the api-manager's own state singleton and always lives in the release
-# namespace, independent of `watchNamespace`. Its rules live in
-# release-namespace-role.yaml.
-- apiGroups:
-  - ngrok.k8s.ngrok.com
-  resources:
-  - ngroktrafficpolicies
-  verbs:
-  - get
-  - list
-  - watch
-- apiGroups:
-  - ngrok.k8s.ngrok.com
-  resources:
-  - ngroktrafficpolicies/status
   verbs:
   - get
   - patch
@@ -2441,13 +4229,32 @@ metadata:
   name: ngrok-operator-agentendpoint-editor-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0-rc.2
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0-rc.2"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
+- apiGroups:
+  - ngrok.com
+  resources:
+  - agentendpoints
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - ngrok.com
+  resources:
+  - agentendpoints/status
+  verbs:
+  - get
+# LEGACY-agentendpoint-kind: BEGIN — drop these two rule blocks at cleanup.
 - apiGroups:
   - ngrok.k8s.ngrok.com
   resources:
@@ -2466,6 +4273,7 @@ rules:
   - agentendpoints/status
   verbs:
   - get
+# LEGACY-agentendpoint-kind: END
 
 ---
 # Source: ngrok-operator/templates/rbac/crd-access/agentendpoint-viewer.yaml
@@ -2475,13 +4283,28 @@ metadata:
   name: ngrok-operator-agentendpoint-viewer-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0-rc.2
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0-rc.2"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
+- apiGroups:
+  - ngrok.com
+  resources:
+  - agentendpoints
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - ngrok.com
+  resources:
+  - agentendpoints/status
+  verbs:
+  - get
+# LEGACY-agentendpoint-kind: BEGIN — drop these two rule blocks at cleanup.
 - apiGroups:
   - ngrok.k8s.ngrok.com
   resources:
@@ -2496,6 +4319,7 @@ rules:
   - agentendpoints/status
   verbs:
   - get
+# LEGACY-agentendpoint-kind: END
 
 ---
 # Source: ngrok-operator/templates/rbac/crd-access/boundendpoint-editor.yaml
@@ -2505,10 +4329,10 @@ metadata:
   name: ngrok-operator-boundendpoint-editor-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0-rc.2
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0-rc.2"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
@@ -2539,10 +4363,10 @@ metadata:
   name: ngrok-operator-boundendpoint-viewer-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0-rc.2
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0-rc.2"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
@@ -2569,13 +4393,33 @@ metadata:
   name: ngrok-operator-cloudendpoint-editor-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0-rc.2
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0-rc.2"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
+- apiGroups:
+  - ngrok.com
+  resources:
+  - cloudendpoints
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - ngrok.com
+  resources:
+  - cloudendpoints/status
+  verbs:
+  - get
+# LEGACY-cloudendpoint-kind: BEGIN — drop these two rule blocks in 1.1. The role
+# keeps its name, so bindings to it keep working.
 - apiGroups:
   - ngrok.k8s.ngrok.com
   resources:
@@ -2594,6 +4438,7 @@ rules:
   - cloudendpoints/status
   verbs:
   - get
+# LEGACY-cloudendpoint-kind: END
 
 ---
 # Source: ngrok-operator/templates/rbac/crd-access/cloudendpoint-viewer.yaml
@@ -2603,13 +4448,29 @@ metadata:
   name: ngrok-operator-cloudendpoint-viewer-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0-rc.2
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0-rc.2"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
+- apiGroups:
+  - ngrok.com
+  resources:
+  - cloudendpoints
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - ngrok.com
+  resources:
+  - cloudendpoints/status
+  verbs:
+  - get
+# LEGACY-cloudendpoint-kind: BEGIN — drop these two rule blocks in 1.1. The role
+# keeps its name, so bindings to it keep working.
 - apiGroups:
   - ngrok.k8s.ngrok.com
   resources:
@@ -2624,6 +4485,7 @@ rules:
   - cloudendpoints/status
   verbs:
   - get
+# LEGACY-cloudendpoint-kind: END
 
 ---
 # Source: ngrok-operator/templates/rbac/crd-access/domain-editor.yaml
@@ -2633,13 +4495,33 @@ metadata:
   name: ngrok-operator-domain-editor-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0-rc.2
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0-rc.2"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
+- apiGroups:
+  - ngrok.com
+  resources:
+  - domains
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - ngrok.com
+  resources:
+  - domains/status
+  verbs:
+  - get
+# LEGACY-domain-kind: BEGIN — drop these two rule blocks in 1.1. The role
+# keeps its name, so bindings to it keep working.
 - apiGroups:
   - ingress.k8s.ngrok.com
   resources:
@@ -2658,6 +4540,7 @@ rules:
   - domains/status
   verbs:
   - get
+# LEGACY-domain-kind: END
 
 ---
 # Source: ngrok-operator/templates/rbac/crd-access/domain-viewer.yaml
@@ -2667,13 +4550,29 @@ metadata:
   name: ngrok-operator-domain-viewer-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0-rc.2
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0-rc.2"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
+- apiGroups:
+  - ngrok.com
+  resources:
+  - domains
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - ngrok.com
+  resources:
+  - domains/status
+  verbs:
+  - get
+# LEGACY-domain-kind: BEGIN — drop these two rule blocks in 1.1. The role
+# keeps its name, so bindings to it keep working.
 - apiGroups:
   - ingress.k8s.ngrok.com
   resources:
@@ -2688,6 +4587,7 @@ rules:
   - domains/status
   verbs:
   - get
+# LEGACY-domain-kind: END
 
 ---
 # Source: ngrok-operator/templates/rbac/crd-access/ippolicy-editor.yaml
@@ -2697,13 +4597,32 @@ metadata:
   name: ngrok-operator-ippolicy-editor-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0-rc.2
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0-rc.2"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
+- apiGroups:
+  - ngrok.com
+  resources:
+  - ippolicies
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - ngrok.com
+  resources:
+  - ippolicies/status
+  verbs:
+  - get
+# LEGACY-ippolicy-kind: BEGIN — drop these two rule blocks in 1.1.
 - apiGroups:
   - ingress.k8s.ngrok.com
   resources:
@@ -2722,6 +4641,7 @@ rules:
   - ippolicies/status
   verbs:
   - get
+# LEGACY-ippolicy-kind: END
 
 ---
 # Source: ngrok-operator/templates/rbac/crd-access/ippolicy-viewer.yaml
@@ -2731,13 +4651,28 @@ metadata:
   name: ngrok-operator-ippolicy-viewer-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0-rc.2
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0-rc.2"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
+- apiGroups:
+  - ngrok.com
+  resources:
+  - ippolicies
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - ngrok.com
+  resources:
+  - ippolicies/status
+  verbs:
+  - get
+# LEGACY-ippolicy-kind: BEGIN — drop these two rule blocks in 1.1.
 - apiGroups:
   - ingress.k8s.ngrok.com
   resources:
@@ -2752,6 +4687,7 @@ rules:
   - ippolicies/status
   verbs:
   - get
+# LEGACY-ippolicy-kind: END
 
 ---
 # Source: ngrok-operator/templates/rbac/crd-access/kubernetesoperator-editor.yaml
@@ -2761,13 +4697,32 @@ metadata:
   name: ngrok-operator-kubernetesoperator-editor-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0-rc.2
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0-rc.2"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
+- apiGroups:
+  - ngrok.com
+  resources:
+  - kubernetesoperators
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - ngrok.com
+  resources:
+  - kubernetesoperators/status
+  verbs:
+  - get
+# LEGACY-kubernetesoperator-kind: BEGIN — drop the legacy-group rules at cleanup.
 - apiGroups:
   - ngrok.k8s.ngrok.com
   resources:
@@ -2786,6 +4741,7 @@ rules:
   - kubernetesoperators/status
   verbs:
   - get
+# LEGACY-kubernetesoperator-kind: END
 
 ---
 # Source: ngrok-operator/templates/rbac/crd-access/kubernetesoperator-viewer.yaml
@@ -2795,13 +4751,28 @@ metadata:
   name: ngrok-operator-kubernetesoperator-viewer-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0-rc.2
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0-rc.2"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
+- apiGroups:
+  - ngrok.com
+  resources:
+  - kubernetesoperators
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - ngrok.com
+  resources:
+  - kubernetesoperators/status
+  verbs:
+  - get
+# LEGACY-kubernetesoperator-kind: BEGIN — drop the legacy-group rules at cleanup.
 - apiGroups:
   - ngrok.k8s.ngrok.com
   resources:
@@ -2816,6 +4787,7 @@ rules:
   - kubernetesoperators/status
   verbs:
   - get
+# LEGACY-kubernetesoperator-kind: END
 
 ---
 # Source: ngrok-operator/templates/rbac/crd-access/ngroktrafficpolicy-editor.yaml
@@ -2825,10 +4797,10 @@ metadata:
   name: ngrok-operator-ngroktrafficpolicy-editor-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0-rc.2
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0-rc.2"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
@@ -2859,10 +4831,10 @@ metadata:
   name: ngrok-operator-ngroktrafficpolicy-viewer-role
   labels:
     app.kubernetes.io/component: rbac
-    helm.sh/chart: ngrok-operator-0.24.0-rc.2
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0-rc.2"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
 rules:
@@ -2882,6 +4854,134 @@ rules:
   - get
 
 ---
+# Source: ngrok-operator/templates/rbac/crd-access/privateendpoint-editor.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ngrok-operator-privateendpoint-editor-role
+  labels:
+    app.kubernetes.io/component: rbac
+    helm.sh/chart: ngrok-operator-0.25.0
+    app.kubernetes.io/name: ngrok-operator
+    app.kubernetes.io/instance: ngrok-operator
+    app.kubernetes.io/version: "0.23.0"
+    app.kubernetes.io/part-of: ngrok-operator
+    app.kubernetes.io/managed-by: Helm
+rules:
+- apiGroups:
+  - ngrok.com
+  resources:
+  - privateendpoints
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - ngrok.com
+  resources:
+  - privateendpoints/status
+  verbs:
+  - get
+
+---
+# Source: ngrok-operator/templates/rbac/crd-access/privateendpoint-viewer.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ngrok-operator-privateendpoint-viewer-role
+  labels:
+    app.kubernetes.io/component: rbac
+    helm.sh/chart: ngrok-operator-0.25.0
+    app.kubernetes.io/name: ngrok-operator
+    app.kubernetes.io/instance: ngrok-operator
+    app.kubernetes.io/version: "0.23.0"
+    app.kubernetes.io/part-of: ngrok-operator
+    app.kubernetes.io/managed-by: Helm
+rules:
+- apiGroups:
+  - ngrok.com
+  resources:
+  - privateendpoints
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - ngrok.com
+  resources:
+  - privateendpoints/status
+  verbs:
+  - get
+
+---
+# Source: ngrok-operator/templates/rbac/crd-access/trafficpolicy-editor.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ngrok-operator-trafficpolicy-editor-role
+  labels:
+    app.kubernetes.io/component: rbac
+    helm.sh/chart: ngrok-operator-0.25.0
+    app.kubernetes.io/name: ngrok-operator
+    app.kubernetes.io/instance: ngrok-operator
+    app.kubernetes.io/version: "0.23.0"
+    app.kubernetes.io/part-of: ngrok-operator
+    app.kubernetes.io/managed-by: Helm
+rules:
+- apiGroups:
+  - ngrok.com
+  resources:
+  - trafficpolicies
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - ngrok.com
+  resources:
+  - trafficpolicies/status
+  verbs:
+  - get
+
+---
+# Source: ngrok-operator/templates/rbac/crd-access/trafficpolicy-viewer.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ngrok-operator-trafficpolicy-viewer-role
+  labels:
+    app.kubernetes.io/component: rbac
+    helm.sh/chart: ngrok-operator-0.25.0
+    app.kubernetes.io/name: ngrok-operator
+    app.kubernetes.io/instance: ngrok-operator
+    app.kubernetes.io/version: "0.23.0"
+    app.kubernetes.io/part-of: ngrok-operator
+    app.kubernetes.io/managed-by: Helm
+rules:
+- apiGroups:
+  - ngrok.com
+  resources:
+  - trafficpolicies
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - ngrok.com
+  resources:
+  - trafficpolicies/status
+  verbs:
+  - get
+
+---
 # Source: ngrok-operator/templates/agent/rolebinding.yaml
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -2894,21 +4994,6 @@ roleRef:
 subjects:
 - kind: ServiceAccount
   name: ngrok-operator-agent
-  namespace: ngrok-operator
-
----
-# Source: ngrok-operator/templates/api-manager/bindings-cluster-role.yaml
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRoleBinding
-metadata:
-  name: ngrok-operator-bindings-cluster-rolebinding
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: ngrok-operator-bindings-cluster-role
-subjects:
-- kind: ServiceAccount
-  name: ngrok-operator
   namespace: ngrok-operator
 
 ---
@@ -2941,13 +5026,14 @@ metadata:
   namespace: ngrok-operator
 rules:
 - apiGroups:
-  - ngrok.k8s.ngrok.com
+  - ngrok.com
   resources:
   - kubernetesoperators
   verbs:
   - get
   - list
   - watch
+
 ---
 # Source: ngrok-operator/templates/api-manager/leader-election-role.yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -2987,6 +5073,7 @@ rules:
   verbs:
   - create
   - patch
+
 ---
 # Source: ngrok-operator/templates/api-manager/release-namespace-role.yaml
 # Operator-state RBAC: rules the api-manager needs that are tied to the
@@ -2996,16 +5083,8 @@ rules:
 #  - KubernetesOperator is a singleton CR that the api-manager creates and
 #    reconciles for its own state; it always lives where the operator is
 #    installed (`POD_NAMESPACE`).
-#  - The TLS Secret created by `findOrCreateTLSSecret` is written to
-#    `r.K8sOpNamespace` (= release namespace), so secret writes are confined
-#    to that namespace even when the rest of the api-manager Role is namespaced
-#    to a different `watchNamespace`.
-#
-# Read access to Secrets is granted both here (so the operator can always read
-# its own TLS Secret in the release namespace, even when `watchNamespace` points
-# elsewhere — `CreateOrUpdate` does a Get before deciding to create) AND in the
-# watchNamespace-following api-manager Role/ClusterRole (for user-referenced
-# TLS material on Ingress/Gateway in the watched namespace).
+#  - BoundEndpoints were created here by the bindings poller, removed in 1.0.
+#    The legacy finalizer sweeper strips their finalizers.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -3013,18 +5092,7 @@ metadata:
   namespace: ngrok-operator
 rules:
 - apiGroups:
-  - ""
-  resources:
-  - secrets
-  verbs:
-  - create
-  - get
-  - list
-  - patch
-  - update
-  - watch
-- apiGroups:
-  - ngrok.k8s.ngrok.com
+  - ngrok.com
   resources:
   - kubernetesoperators
   verbs:
@@ -3035,20 +5103,44 @@ rules:
   - update
   - watch
 - apiGroups:
-  - ngrok.k8s.ngrok.com
+  - ngrok.com
   resources:
   - kubernetesoperators/finalizers
   verbs:
   - patch
   - update
 - apiGroups:
-  - ngrok.k8s.ngrok.com
+  - ngrok.com
   resources:
   - kubernetesoperators/status
   verbs:
   - get
   - patch
   - update
+# LEGACY-kubernetesoperator-kind: drop with the legacy CRD in 1.1. The
+# finalizer sweeper (internal/legacy) strips the operator's finalizer from the
+# legacy KubernetesOperator.
+- apiGroups:
+  - ngrok.k8s.ngrok.com
+  resources:
+  - kubernetesoperators
+  verbs:
+  - get
+  - list
+  - patch
+  - watch
+# LEGACY-boundendpoint-kind: BEGIN — drop in 1.1 with the BoundEndpoint CRD.
+- apiGroups:
+  - bindings.k8s.ngrok.com
+  resources:
+  - boundendpoints
+  verbs:
+  - get
+  - list
+  - patch
+  - watch
+# LEGACY-boundendpoint-kind: END
+
 ---
 # Source: ngrok-operator/templates/agent/release-namespace-role.yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -3103,21 +5195,19 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   labels:
-    helm.sh/chart: ngrok-operator-0.24.0-rc.2
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0-rc.2"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: agent
   name: ngrok-operator-agent
   namespace: ngrok-operator
   annotations:
-    checksum/rbac: 94a5b9322963456c76c5133107d6b56a4cfba3f1978828a660c5c2b6b9721334
+    checksum/rbac: 4fe4eec06ed8ddd27e53bf2c97b65a4641504f92a4eb0600d20298ad31431147
 spec:
   replicas: 1
-  strategy:
-    type: RollingUpdate
   selector:
     matchLabels:
       app.kubernetes.io/name: ngrok-operator
@@ -3129,13 +5219,13 @@ spec:
         prometheus.io/path: /metrics
         prometheus.io/port: '8080'
         prometheus.io/scrape: 'true'
-        checksum/rbac: 94a5b9322963456c76c5133107d6b56a4cfba3f1978828a660c5c2b6b9721334
+        checksum/rbac: 4fe4eec06ed8ddd27e53bf2c97b65a4641504f92a4eb0600d20298ad31431147
+        checksum/secret: 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
       labels:
         app.kubernetes.io/name: ngrok-operator
         app.kubernetes.io/instance: ngrok-operator
         app.kubernetes.io/component: agent
     spec:
-      terminationGracePeriodSeconds: 30
       affinity:
         podAffinity:
           
@@ -3151,35 +5241,26 @@ spec:
               weight: 1
         nodeAffinity:
           
-      
       serviceAccountName: ngrok-operator-agent
       containers:
       - name: agent
-        image: docker.io/ngrok/ngrok-operator:0.22.0-rc.2
+        image: docker.io/ngrok/ngrok-operator:0.23.0
         imagePullPolicy: IfNotPresent
         command:
         - /ngrok-operator
         args:
         - agent-manager
-        - --enable-feature-ingress=true
-        - --enable-feature-gateway=true
-        - --disable-reference-grants=false
-        - "--description=The official ngrok Kubernetes Operator."
-        - --zap-log-level=info
-        - --zap-stacktrace-level=error
-        - --zap-encoder=json
+        - --release-name=ngrok-operator
         - --health-probe-bind-address=:8081
         - --metrics-bind-address=:8080
         - --manager-name=ngrok-operator-agent-manager
-        - --release-name=ngrok-operator
-        - --default-domain-reclaim-policy=Delete
         securityContext:
           allowPrivilegeEscalation: false
         env:
-        - name: NGROK_AUTHTOKEN
+        - name: NGROK_ACCESS_TOKEN
           valueFrom:
             secretKeyRef:
-              key: AUTHTOKEN
+              key: AGENT_ACCESS_TOKEN
               name: ngrok-operator-credentials
         - name: POD_NAMESPACE
           valueFrom:
@@ -3187,6 +5268,18 @@ spec:
               fieldPath: metadata.namespace
         - name: HELM_RELEASE_NAME
           value: "ngrok-operator"
+        - name: NGROK_OPERATOR__FEATURES__GATEWAY__DISABLE_REFERENCE_GRANTS
+          value: "false"
+        - name: NGROK_OPERATOR__FEATURES__GATEWAY__ENABLED
+          value: "true"
+        - name: NGROK_OPERATOR__FEATURES__INGRESS__CONTROLLER_NAME
+          value: "k8s.ngrok.com/ingress-controller"
+        - name: NGROK_OPERATOR__FEATURES__INGRESS__ENABLED
+          value: "true"
+        - name: NGROK_OPERATOR__FEATURES__ONE_CLICK_DEMO_MODE__ENABLED
+          value: "false"
+        - name: NGROK_OPERATOR__FEATURES__PRIVATE_ENDPOINTS__ENABLED
+          value: "false"
         livenessProbe:
           httpGet:
             path: /healthz
@@ -3199,9 +5292,6 @@ spec:
             port: 8081
           initialDelaySeconds: 5
           periodSeconds: 10
-        resources:
-          limits: {}
-          requests: {}
 
 ---
 # Source: ngrok-operator/templates/api-manager/deployment.yaml
@@ -3209,17 +5299,17 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   labels:
-    helm.sh/chart: ngrok-operator-0.24.0-rc.2
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0-rc.2"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: controller
   name: ngrok-operator-manager
   namespace: ngrok-operator
   annotations:
-    checksum/controller-role: 693495b4e6ce9162f2f55b868ae010dcb5ef01a8562a9cb738b755b298da470d
+    checksum/controller-role: bbd5332d95f450cd8a9cbaf035677e3880738f4c951f3d9c7bd5ba4c81c9457f
     checksum/rbac: 3c010fd2cf6a534cc29d1483b4abeb16710dfc185eded3d7ac57e5c3289e4ea2
 spec:
   replicas: 1
@@ -3234,7 +5324,7 @@ spec:
         prometheus.io/path: /metrics
         prometheus.io/port: '8080'
         prometheus.io/scrape: 'true'
-        checksum/controller-role: 693495b4e6ce9162f2f55b868ae010dcb5ef01a8562a9cb738b755b298da470d
+        checksum/controller-role: bbd5332d95f450cd8a9cbaf035677e3880738f4c951f3d9c7bd5ba4c81c9457f
         checksum/rbac: 3c010fd2cf6a534cc29d1483b4abeb16710dfc185eded3d7ac57e5c3289e4ea2
         checksum/secret: 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
       labels:
@@ -3242,7 +5332,6 @@ spec:
         app.kubernetes.io/instance: ngrok-operator
         app.kubernetes.io/component: controller
     spec:
-      terminationGracePeriodSeconds: 30
       affinity:
         podAffinity:
           
@@ -3258,40 +5347,27 @@ spec:
               weight: 1
         nodeAffinity:
           
-      
       serviceAccountName: ngrok-operator
       containers:
       - name: ngrok-operator
-        image: docker.io/ngrok/ngrok-operator:0.22.0-rc.2
+        image: docker.io/ngrok/ngrok-operator:0.23.0
         imagePullPolicy: IfNotPresent
         command:
         - /ngrok-operator
         args:
         - api-manager
         - --release-name=ngrok-operator
-        - --drain-policy=Retain
-        - --default-domain-reclaim-policy=Delete
-        - --enable-feature-ingress=true
-        - --enable-feature-gateway=true
-        - --disable-reference-grants=false
-        - "--description=The official ngrok Kubernetes Operator."
-        - --compute-metadata={}
-        - --ingress-controller-name=k8s.ngrok.com/ingress-controller
-        - --zap-log-level=info
-        - --zap-stacktrace-level=error
-        - --zap-encoder=json
         - --health-probe-bind-address=:8081
         - --metrics-bind-address=:8080
         - --election-id=ngrok-operator-leader
         - --manager-name=ngrok-operator-manager
-        - --cluster-domain=svc.cluster.local
         securityContext:
           allowPrivilegeEscalation: false
         env:
-        - name: NGROK_API_KEY
+        - name: NGROK_ACCESS_TOKEN
           valueFrom:
             secretKeyRef:
-              key: API_KEY
+              key: API_MANAGER_ACCESS_TOKEN
               name: ngrok-operator-credentials
         - name: POD_NAMESPACE
           valueFrom:
@@ -3299,6 +5375,18 @@ spec:
               fieldPath: metadata.namespace
         - name: HELM_RELEASE_NAME
           value: "ngrok-operator"
+        - name: NGROK_OPERATOR__FEATURES__GATEWAY__DISABLE_REFERENCE_GRANTS
+          value: "false"
+        - name: NGROK_OPERATOR__FEATURES__GATEWAY__ENABLED
+          value: "true"
+        - name: NGROK_OPERATOR__FEATURES__INGRESS__CONTROLLER_NAME
+          value: "k8s.ngrok.com/ingress-controller"
+        - name: NGROK_OPERATOR__FEATURES__INGRESS__ENABLED
+          value: "true"
+        - name: NGROK_OPERATOR__FEATURES__ONE_CLICK_DEMO_MODE__ENABLED
+          value: "false"
+        - name: NGROK_OPERATOR__FEATURES__PRIVATE_ENDPOINTS__ENABLED
+          value: "false"
         livenessProbe:
           httpGet:
             path: /healthz
@@ -3311,9 +5399,6 @@ spec:
             port: 8081
           initialDelaySeconds: 5
           periodSeconds: 10
-        resources:
-          limits: {}
-          requests: {}
 
 ---
 # Source: ngrok-operator/templates/ingress-class.yaml
@@ -3321,10 +5406,10 @@ apiVersion: networking.k8s.io/v1
 kind: IngressClass
 metadata:
   labels:
-    helm.sh/chart: ngrok-operator-0.24.0-rc.2
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0-rc.2"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: controller
@@ -3339,16 +5424,17 @@ metadata:
   name: ngrok-operator-cleanup
   namespace: ngrok-operator
   labels:
-    helm.sh/chart: ngrok-operator-0.24.0-rc.2
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0-rc.2"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
   annotations:
     "helm.sh/hook": pre-delete
     "helm.sh/hook-weight": "-5"
     "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+
 ---
 # Source: ngrok-operator/templates/cleanup-hook/rbac.yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -3357,10 +5443,10 @@ metadata:
   name: ngrok-operator-cleanup
   namespace: ngrok-operator
   labels:
-    helm.sh/chart: ngrok-operator-0.24.0-rc.2
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0-rc.2"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
   annotations:
@@ -3369,7 +5455,7 @@ metadata:
     "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 rules:
   - apiGroups:
-      - ngrok.k8s.ngrok.com
+      - ngrok.com
     resources:
       - kubernetesoperators
     verbs:
@@ -3377,6 +5463,7 @@ rules:
       - list
       - watch
       - delete
+
 ---
 # Source: ngrok-operator/templates/cleanup-hook/rbac.yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -3385,10 +5472,10 @@ metadata:
   name: ngrok-operator-cleanup
   namespace: ngrok-operator
   labels:
-    helm.sh/chart: ngrok-operator-0.24.0-rc.2
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0-rc.2"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
   annotations:
@@ -3412,10 +5499,10 @@ metadata:
   name: ngrok-operator-cleanup
   namespace: ngrok-operator
   labels:
-    helm.sh/chart: ngrok-operator-0.24.0-rc.2
+    helm.sh/chart: ngrok-operator-0.25.0
     app.kubernetes.io/name: ngrok-operator
     app.kubernetes.io/instance: ngrok-operator
-    app.kubernetes.io/version: "0.22.0-rc.2"
+    app.kubernetes.io/version: "0.23.0"
     app.kubernetes.io/part-of: ngrok-operator
     app.kubernetes.io/managed-by: Helm
   annotations:
@@ -3434,17 +5521,36 @@ spec:
     spec:
       serviceAccountName: ngrok-operator-cleanup
       restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
       containers:
         - name: cleanup
-          image: "bitnami/kubectl:latest"
+          image: "alpine/kubectl:latest"
           imagePullPolicy: IfNotPresent
+          # The image runs as root by default. kubectl needs a writable HOME for its cache.
+          env:
+            - name: HOME
+              value: /tmp
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
           command:
             - /bin/sh
             - -c
             - |
               set -e
-              echo "Deleting KubernetesOperator 'ngrok-operator' to trigger drain..."
-              kubectl delete kubernetesoperator "ngrok-operator" -n ngrok-operator --wait=true --timeout=300s || true
+              RELEASE="ngrok-operator"
+              NAMESPACE="ngrok-operator"
+              # The legacy KubernetesOperator CRD shares the plural
+              # "kubernetesoperators" until 1.1, so name the group.
+              # Delete the KubernetesOperator. Its finalizer runs the drain.
+              echo "Deleting KubernetesOperator '$RELEASE' to trigger drain..."
+              kubectl delete kubernetesoperators.ngrok.com "$RELEASE" -n "$NAMESPACE" \
+                --wait=true --timeout=300s || true
           resources:
             limits: {}
             requests: {}

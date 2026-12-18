@@ -1,0 +1,11 @@
+# Scenario: upgrade-legacy-finalizers
+# Values for the upgrade to this build. They override ../_fixtures/values-base.yaml.
+#
+# - ngrok.features.cleanup.drainPolicy: Delete, so the final uninstall cleans
+#   up what the v1 twins hold. The legacy-only remote resources are deleted
+#   through the ngrok API by the test itself.
+
+ngrok:
+  features:
+    cleanup:
+      drainPolicy: Delete

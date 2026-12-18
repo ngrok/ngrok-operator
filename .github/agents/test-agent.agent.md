@@ -10,8 +10,9 @@ You are a specialized AI agent with expert knowledge of testing the ngrok Kubern
 ## Quick Facts
 
 - **Test Framework**: [Ginkgo v2](https://onsi.github.io/ginkgo/) + [Gomega](https://onsi.github.io/gomega/)
-- **Controller Tests**: Use `envtest` (controller-runtime) with a real Kubernetes API server running in-process
-- **Unit Tests**: Standard Go `testing` package and/or Ginkgo suites without envtest
+- **Controller Tests**: Use `envtest` (controller-runtime) with a real Kubernetes API server running in-process. This is the default for any controller behavior.
+- **Chainsaw Tests** (`tests/chainsaw*`): only when the test needs the real ngrok API or a real cluster
+- **Unit Tests**: Standard Go `testing` package, only for libraries and pure functions with real branching. Never call `Reconcile` or other reconciler methods against a fake client; write an envtest case instead. Move branches envtest can't reach (Forbidden, NoMatch) into a pure function and table-test it.
 - **Run Tests**: `make test`
 - **Run Specific Package**: `go test ./internal/controller/ingress/... -v`
 - **Run with Ginkgo Directly**: `go tool ginkgo -v ./internal/controller/ingress/...`
@@ -23,7 +24,6 @@ You are a specialized AI agent with expert knowledge of testing the ngrok Kubern
 internal/
   controller/
     agent/           # AgentEndpoint controller tests (suite_test.go + *_test.go)
-    bindings/        # BoundEndpoint controller tests
     gateway/         # Gateway API controller tests
     ingress/         # Ingress/Domain controller tests
     ngrok/           # NgrokTrafficPolicy/CloudEndpoint controller tests
@@ -169,10 +169,10 @@ kginkgo.ConsistentlyExpectResourceVersionNotToChange(ctx, myObject)
 
 // Eventually-consistent assertions
 kginkgo.EventuallyWithObject(ctx, myObject, func(g Gomega, fetched client.Object) { ... })
-kginkgo.EventuallyWithCloudEndpoint(ctx, clep, func(g Gomega, fetched *ngrokv1alpha1.CloudEndpoint) { ... })
-kginkgo.EventuallyWithCloudEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1alpha1.CloudEndpoint) { ... })
-kginkgo.EventuallyWithAgentEndpoints(ctx, namespace, func(g Gomega, aeps []ngrokv1alpha1.AgentEndpoint) { ... })
-kginkgo.EventuallyWithCloudAndAgentEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1alpha1.CloudEndpoint, aeps []ngrokv1alpha1.AgentEndpoint) { ... })
+kginkgo.EventuallyWithCloudEndpoint(ctx, clep, func(g Gomega, fetched *ngrokv1.CloudEndpoint) { ... })
+kginkgo.EventuallyWithCloudEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1.CloudEndpoint) { ... })
+kginkgo.EventuallyWithAgentEndpoints(ctx, namespace, func(g Gomega, aeps []ngrokv1.AgentEndpoint) { ... })
+kginkgo.EventuallyWithCloudAndAgentEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1.CloudEndpoint, aeps []ngrokv1.AgentEndpoint) { ... })
 kginkgo.EventuallyExpectNoEndpoints(ctx, namespace)
 kginkgo.EventuallyWithGatewayClass(ctx, gwc, func(g Gomega, fetched *gatewayv1.GatewayClass) { ... })
 kginkgo.EventuallyWithGateway(ctx, gw, func(g Gomega, fetched *gatewayv1.Gateway) { ... })

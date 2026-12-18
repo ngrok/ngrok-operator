@@ -1,0 +1,49 @@
+# K8SOP-365: delete this scenario with internal/legacy in 1.1.
+# ngrok.com/v1 twins of the "twin" legacy objects: same namespace/name and
+# spec, so each adopts its legacy twin's remote resource.
+apiVersion: ngrok.com/v1
+kind: CloudEndpoint
+metadata:
+  name: upgrade-legacy-twin
+spec:
+  url: https://upgrade-legacy-ce-twin.internal
+  description: upgrade-legacy-finalizers
+  # .internal cloud endpoints need a traffic policy (ERR_NGROK_18015).
+  trafficPolicy:
+    inline:
+      on_http_request:
+        - actions:
+            - type: custom-response
+              config:
+                status_code: 200
+                content: ok
+---
+apiVersion: ngrok.com/v1
+kind: AgentEndpoint
+metadata:
+  name: upgrade-legacy-twin
+spec:
+  url: http://upgrade-legacy-ae-twin.internal
+  bindings:
+    - internal
+  upstream:
+    url: http://localhost:8080
+  description: upgrade-legacy-finalizers
+---
+apiVersion: ngrok.com/v1
+kind: IPPolicy
+metadata:
+  name: upgrade-legacy-twin
+spec:
+  description: upgrade-legacy-finalizers
+  rules:
+    - cidr: 203.0.113.0/24
+      action: allow
+---
+apiVersion: ngrok.com/v1
+kind: Domain
+metadata:
+  name: upgrade-legacy-twin
+spec:
+  domain: (join('', ['k8sop-upgrade-twin', $ngrokDomainSuffix]))
+  description: upgrade-legacy-finalizers

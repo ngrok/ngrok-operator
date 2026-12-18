@@ -19,7 +19,6 @@ package cmd
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"maps"
 	"net/http"
@@ -40,17 +39,18 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/log/zap"
+	ctrllog "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
-	bindingsv1alpha1 "github.com/ngrok/ngrok-operator/api/bindings/v1alpha1"
 	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	agentcontroller "github.com/ngrok/ngrok-operator/internal/controller/agent"
 	"github.com/ngrok/ngrok-operator/internal/controller/labels"
 	"github.com/ngrok/ngrok-operator/internal/drain"
+	"github.com/ngrok/ngrok-operator/internal/flags"
 	"github.com/ngrok/ngrok-operator/internal/healthcheck"
 	"github.com/ngrok/ngrok-operator/internal/version"
 	"github.com/ngrok/ngrok-operator/pkg/agent"
@@ -64,25 +64,22 @@ func init() {
 	utilruntime.Must(gatewayv1.Install(scheme))
 	utilruntime.Must(ingressv1alpha1.AddToScheme(scheme))
 	utilruntime.Must(ngrokv1alpha1.AddToScheme(scheme))
-	utilruntime.Must(bindingsv1alpha1.AddToScheme(scheme))
+	utilruntime.Must(ngrokv1.AddToScheme(scheme))
 	// +kubebuilder:scaffold:scheme
 }
 
 type agentManagerOpts struct {
+	flags.ManagerOptions
+
 	// flags
-	releaseName     string
-	metricsAddr     string
-	probeAddr       string
 	serverAddr      string
-	description     string
-	managerName     string
+	watchNamespace  string
+	log             *flags.LogOptions
 	watchNamespaces []string
-	zapOpts         *zap.Options
 
 	// feature flags
 	enableFeatureIngress          bool
 	enableFeatureGateway          bool
-	enableFeatureBindings         bool
 	disableGatewayReferenceGrants bool
 
 	// agent(tunnel driver) flags
@@ -104,31 +101,23 @@ func agentCmd() *cobra.Command {
 		},
 	}
 
-	c.Flags().StringVar(&opts.releaseName, "release-name", "ngrok-operator", "Helm Release name for the deployed operator")
-	c.Flags().StringVar(&opts.metricsAddr, "metrics-bind-address", ":8080", "The address the metric endpoint binds to")
-	c.Flags().StringVar(&opts.probeAddr, "health-probe-bind-address", ":8081", "The address the probe endpoint binds to.")
-	c.Flags().StringVar(&opts.description, "description", "Created by the ngrok-operator", "Description for this installation")
-	// TODO(operator-rename): Same as above, but for the manager name.
-	c.Flags().StringVar(&opts.managerName, "manager-name", "agent-manager", "Manager name to identify unique ngrok operator agent instances")
-	c.Flags().StringArrayVar(&opts.watchNamespaces, "watch-namespace", nil, "Namespace to watch for AgentEndpoint resources. May be repeated to watch several namespaces. Defaults to, and an empty value means, all namespaces.")
+	fs := c.Flags()
+	flags.Manager(fs, &opts.ManagerOptions, "agent-manager")
+	flags.IngressWatchNamespace(fs, &opts.watchNamespace)
+	fs.StringArrayVar(&opts.watchNamespaces, "watch-namespace", nil, "Namespace to watch for AgentEndpoint resources. May be repeated to watch several namespaces. Defaults to, and an empty value means, all namespaces.")
 
 	// agent(tunnel driver) flags
-	c.Flags().StringVar(&opts.region, "region", "", "The region to use for ngrok tunnels")
-	c.Flags().StringVar(&opts.serverAddr, "server-addr", "", "The address of the ngrok server to use for tunnels")
-	c.Flags().StringVar(&opts.rootCAs, "root-cas", "trusted", "trusted (default) or host: use the trusted ngrok agent CA or the host CA")
+	flags.Region(fs, &opts.region)
+	flags.ServerAddr(fs, &opts.serverAddr)
+	flags.RootCAs(fs, &opts.rootCAs)
 
 	// feature flags
-	c.Flags().BoolVar(&opts.enableFeatureIngress, "enable-feature-ingress", true, "Enables the Ingress controller")
-	c.Flags().BoolVar(&opts.enableFeatureGateway, "enable-feature-gateway", true, "When true, enables support for Gateway API if the CRDs are detected. When false, Gateway API support will not be enabled")
-	c.Flags().BoolVar(&opts.disableGatewayReferenceGrants, "disable-reference-grants", false, "Opts-out of requiring ReferenceGrants for cross namespace references in Gateway API config")
-	c.Flags().BoolVar(&opts.enableFeatureBindings, "enable-feature-bindings", false, "Enables the Endpoint Bindings controller")
+	flags.IngressEnabled(fs, &opts.enableFeatureIngress)
+	flags.GatewayEnabled(fs, &opts.enableFeatureGateway)
+	flags.GatewayDisableReferenceGrants(fs, &opts.disableGatewayReferenceGrants)
+	flags.DefaultDomainReclaimPolicy(fs, &opts.defaultDomainReclaimPolicy)
 
-	c.Flags().StringVar(&opts.defaultDomainReclaimPolicy, "default-domain-reclaim-policy", string(ingressv1alpha1.DomainReclaimPolicyDelete), "The default domain reclaim policy to apply to created domains")
-
-	opts.zapOpts = &zap.Options{}
-	goFlagSet := flag.NewFlagSet("manager", flag.ContinueOnError)
-	opts.zapOpts.BindFlags(goFlagSet)
-	c.Flags().AddGoFlagSet(goFlagSet)
+	opts.log = flags.Log(fs)
 
 	return c
 }
@@ -154,7 +143,12 @@ func watchNamespaceCacheConfig(watchNamespaces []string) map[string]cache.Config
 }
 
 func runAgentController(_ context.Context, opts agentManagerOpts) error {
-	ctrl.SetLogger(zap.New(zap.UseFlagOptions(opts.zapOpts)))
+	logger, err := opts.log.Logger()
+	if err != nil {
+		return err
+	}
+	ctrl.SetLogger(logger)
+	warnUnknownEnv()
 
 	defaultDomainReclaimPolicy, err := validateDomainReclaimPolicy(opts.defaultDomainReclaimPolicy)
 	if err != nil {
@@ -173,25 +167,28 @@ func runAgentController(_ context.Context, opts agentManagerOpts) error {
 	options := ctrl.Options{
 		Scheme: scheme,
 		Metrics: server.Options{
-			BindAddress: opts.metricsAddr,
+			BindAddress: opts.MetricsAddr,
 		},
 		WebhookServer:          webhook.NewServer(webhook.Options{Port: 9443}),
-		HealthProbeBindAddress: opts.probeAddr,
+		HealthProbeBindAddress: opts.ProbeAddr,
 		LeaderElection:         false,
-	}
 
-	// The KubernetesOperator CR is a singleton owned by the operator and always
-	// lives in the release namespace, regardless of `watchNamespace`. Pin its
-	// cache scope to the release namespace so the drain state checker can always
-	// read it, and so RBAC for it can stay narrowly scoped to the release namespace.
-	options.Cache = cache.Options{
-		ByObject: map[client.Object]cache.ByObject{
-			&ngrokv1alpha1.KubernetesOperator{}: {
-				Namespaces: map[string]cache.Config{
-					opts.namespace: {},
+		// The KubernetesOperator CR is a singleton owned by the operator and always
+		// lives in the release namespace, regardless of `watchNamespace`. Pin its
+		// cache scope to the release namespace so the drain state checker can always
+		// read it, and so RBAC for it can stay narrowly scoped to the release namespace.
+		Cache: cache.Options{
+			ByObject: map[client.Object]cache.ByObject{
+				&ngrokv1.KubernetesOperator{}: {
+					Namespaces: map[string]cache.Config{
+						opts.namespace: {},
+					},
 				},
 			},
 		},
+	}
+	if len(opts.watchNamespaces) == 0 && opts.watchNamespace != "" {
+		opts.watchNamespaces = []string{opts.watchNamespace}
 	}
 	if watched := watchNamespaceCacheConfig(opts.watchNamespaces); watched != nil {
 		setupLog.Info("watching namespaces", "namespaces", slices.Sorted(maps.Keys(watched)))
@@ -202,6 +199,9 @@ func runAgentController(_ context.Context, opts agentManagerOpts) error {
 
 	// create default config and clientset for use outside the mgr.Start() blocking loop
 	k8sConfig := ctrl.GetConfigOrDie()
+	// Log each API warning once. Every write to a deprecated kind returns the
+	// same deprecation warning.
+	k8sConfig.WarningHandlerWithContext = ctrllog.NewKubeAPIWarningLogger(ctrllog.KubeAPIWarningLoggerOptions{Deduplicate: true})
 	mgr, err := ctrl.NewManager(k8sConfig, options)
 	if err != nil {
 		return fmt.Errorf("unable to start agent-manager: %w", err)
@@ -233,7 +233,7 @@ func runAgentController(_ context.Context, opts agentManagerOpts) error {
 	healthcheck.RegisterHealthChecker(ad)
 
 	// Create drain state checker - controller will use this to check if draining
-	drainState := drain.NewStateChecker(mgr.GetClient(), opts.namespace, opts.releaseName)
+	drainState := drain.NewStateChecker(mgr.GetClient(), opts.namespace, opts.ReleaseName)
 
 	if err = (&agentcontroller.AgentEndpointReconciler{
 		Client:                     mgr.GetClient(),
@@ -242,7 +242,7 @@ func runAgentController(_ context.Context, opts agentManagerOpts) error {
 		Recorder:                   mgr.GetEventRecorder("agentendpoint-controller"),
 		AgentDriver:                ad,
 		DefaultDomainReclaimPolicy: defaultDomainReclaimPolicy,
-		ControllerLabels:           labels.NewControllerLabelValues(opts.namespace, opts.managerName),
+		ControllerLabels:           labels.NewControllerLabelValues(opts.namespace, opts.ManagerName),
 		DrainState:                 drainState,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "AgentEndpoint")
