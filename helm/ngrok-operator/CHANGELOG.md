@@ -5,6 +5,32 @@ All notable changes to the helm chart will be documented in this file. Please se
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.0.0-rc.1
+**Full Changelog**: https://github.com/ngrok/ngrok-operator/compare/helm-chart-ngrok-operator-0.25.0...helm-chart-ngrok-operator-1.0.0-rc.1
+
+Before upgrading, review the
+[Helm chart 0.25 to 1.0 upgrade guide](../../docs/upgrading-to-1.0.md).
+Upgrade from 0.25.x only.
+
+- Update ngrok-operator image version to `1.0.0-rc.1`
+- Update Helm chart version to `1.0.0-rc.1`
+- Update [ngrok-crds](../ngrok-crds/CHANGELOG.md) dependency version to `1.0.0-rc.1`
+
+### Breaking Changes
+- The values schema rejects unknown keys, so a typo in a values path fails the render instead of being dropped by @jackmcclary-ngrok in [#946](https://github.com/ngrok/ngrok-operator/pull/946)
+- Removed the pre-0.25 values checks. `ngrok.credentials.apiKey` and `ngrok.credentials.authtoken` now fail with the schema error, and pre-0.25 top-level keys render silently by @alex-bezek in [#959](https://github.com/ngrok/ngrok-operator/pull/959)
+- Removed the Kubernetes bindings values, the bindings forwarder templates and the bindings ClusterRole. Leftover `ngrok.features.bindings` or `components.bindingsForwarder` keys fail the values schema by @alex-bezek in [#973](https://github.com/ngrok/ngrok-operator/pull/973)
+- The cleanup hook runs `alpine/kubectl:latest` as non-root (UID 1001) instead of `bitnami/kubectl:latest`. Mirror `alpine/kubectl` if you mirror images by @alex-bezek in [#984](https://github.com/ngrok/ngrok-operator/pull/984)
+
+### Added
+- `components.cleanupHook.image.digest` pins the cleanup hook image by digest by @alex-bezek in [#984](https://github.com/ngrok/ngrok-operator/pull/984)
+- A ClusterRole that lets the private endpoint forwarder get, list and watch Pods by @alex-bezek in [#957](https://github.com/ngrok/ngrok-operator/pull/957)
+
+### Changed
+- Removed the Bitnami `common` chart dependency. Chart setup downloads nothing, and the affinity presets render the same output by @alex-bezek in [#984](https://github.com/ngrok/ngrok-operator/pull/984)
+- RBAC on the legacy `v1alpha1` kinds is reduced to what the finalizer sweeper needs, and the agent role loses its legacy rules by @jackmcclary-ngrok and @alex-bezek in [#965](https://github.com/ngrok/ngrok-operator/pull/965), [#968](https://github.com/ngrok/ngrok-operator/pull/968), [#969](https://github.com/ngrok/ngrok-operator/pull/969), [#970](https://github.com/ngrok/ngrok-operator/pull/970), [#971](https://github.com/ngrok/ngrok-operator/pull/971), [#972](https://github.com/ngrok/ngrok-operator/pull/972), [#974](https://github.com/ngrok/ngrok-operator/pull/974)
+- The cleanup hook no longer deletes the legacy KubernetesOperator before draining by @jackmcclary-ngrok in [#969](https://github.com/ngrok/ngrok-operator/pull/969)
+
 ## 0.25.0
 **Full Changelog**: https://github.com/ngrok/ngrok-operator/compare/helm-chart-ngrok-operator-0.24.2...helm-chart-ngrok-operator-0.25.0
 

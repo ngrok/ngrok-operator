@@ -1,6 +1,6 @@
 dependencies:
 - name: ngrok-crds
   repository: file://../ngrok-crds
-  version: 0.5.0
-digest: sha256:459ad9fc7c19e9910018615acfa1d2844d31469f79ffdfbb0b69932e723c4378
-generated: "2026-12-16T20:43:05.234420546Z"
+  version: 1.0.0-rc.1
+digest: sha256:b5e1a3a09c00f082788b1d770ad3de278bd15b79aa42fc24f2cb790cc3b57dc6
+generated: "2026-12-18T10:38:02.608545-06:00"
