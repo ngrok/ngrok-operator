@@ -5,7 +5,7 @@ metadata:
   namespace: uninstall-test
 spec:
   # Using .internal domain - no domain registration required
-  url: https://uninstall-test-cloud-ep.internal
+  url: (join('', ['https://', $run, '.uninstall-test-cloud-ep.internal']))
   description: "Uninstall test CloudEndpoint"
   metadata:
     test: uninstall-e2e

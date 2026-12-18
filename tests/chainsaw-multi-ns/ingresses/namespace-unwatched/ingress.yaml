@@ -7,7 +7,7 @@ spec:
   # Use ngrok-a class - but since it watches namespace-a, it should NOT reconcile this
   ingressClassName: ngrok-a
   rules:
-    - host: ing-test-unwatched.ngrok.app
+    - host: (join('', ['ing-test-unwatched', $ngrokDomainSuffix]))
       http:
         paths:
           - path: /

@@ -4,6 +4,9 @@ kind: Test
 metadata:
   name: finalizers
 spec:
+  bindings:
+    - name: ngrokDomainSuffix
+      value: (env('CHAINSAW_NGROK_DOMAIN_SUFFIX'))
   steps:
   - name: create an ingress
     try:

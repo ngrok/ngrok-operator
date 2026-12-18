@@ -5,7 +5,7 @@ metadata:
 spec:
   ingressClassName: ngrok
   rules:
-  - host: foo.internal
+  - host: (join('', [$run, '.foo.internal']))
     http:
       paths:
       - path: /
