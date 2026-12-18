@@ -461,6 +461,25 @@ entries:
     version: 0.5.0
   ngrok-crds:
   - apiVersion: v2
+    appVersion: 1.0.0-rc.1
+    created: "2026-12-18T21:23:53.31877703Z"
+    description: ngrok Custom Resource Definitions for Kubernetes.
+    digest: 900398483ea635e9443055c6a1e70c7e5e0d15f37a3cd115c4a0917444fc000a
+    home: https://ngrok.com
+    icon: https://charts.ngrok.com/assets/ngrok-favicon.svg
+    keywords:
+    - ngrok
+    - networking
+    - ingress
+    - edge
+    - api gateway
+    name: ngrok-crds
+    sources:
+    - https://github.com/ngrok/ngrok-operator
+    urls:
+    - https://github.com/ngrok/ngrok-operator/releases/download/helm-chart-ngrok-crds-1.0.0-rc.1/ngrok-crds-1.0.0-rc.1.tgz
+    version: 1.0.0-rc.1
+  - apiVersion: v2
     appVersion: 0.5.0
     created: "2026-12-01T00:17:02.87580891Z"
     description: ngrok Custom Resource Definitions for Kubernetes.
@@ -785,6 +804,32 @@ entries:
     - https://github.com/ngrok/ngrok-ingress-controller/releases/download/ngrok-ingress-controller-0.1.0/ngrok-ingress-controller-0.1.0.tgz
     version: 0.1.0
   ngrok-operator:
+  - apiVersion: v2
+    appVersion: 1.0.0-rc.1
+    created: "2026-12-18T21:23:53.568754298Z"
+    dependencies:
+    - condition: installCRDs
+      name: ngrok-crds
+      repository: file://../ngrok-crds
+      tags:
+      - install-crds
+      version: 1.0.0-rc.1
+    description: The official ngrok Kubernetes Operator.
+    digest: bd0256d4142d45d734fb8e890d5900295abc8f11bcb3ecd4dfe22a890bde9b2f
+    home: https://ngrok.com
+    icon: https://charts.ngrok.com/assets/ngrok-favicon.svg
+    keywords:
+    - ngrok
+    - networking
+    - ingress
+    - edge
+    - api gateway
+    name: ngrok-operator
+    sources:
+    - https://github.com/ngrok/ngrok-operator
+    urls:
+    - https://github.com/ngrok/ngrok-operator/releases/download/helm-chart-ngrok-operator-1.0.0-rc.1/ngrok-operator-1.0.0-rc.1.tgz
+    version: 1.0.0-rc.1
   - apiVersion: v2
     appVersion: 0.23.0
     created: "2026-12-01T00:17:03.026332595Z"
@@ -1731,4 +1776,4 @@ entries:
     urls:
     - https://github.com/ngrok/ngrok-operator/releases/download/helm-chart-0.16.0/ngrok-operator-0.16.0.tgz
     version: 0.16.0
-generated: "2026-12-01T00:17:03.026769557Z"
+generated: "2026-12-18T21:23:53.569169089Z"
