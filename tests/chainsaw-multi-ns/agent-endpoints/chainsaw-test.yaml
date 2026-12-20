@@ -4,6 +4,9 @@ kind: Test
 metadata:
   name: multi-ns-agent-endpoints
 spec:
+  bindings:
+    - name: run
+      value: (env('E2E_RUN_ID'))
   description: |
     Tests that agent-manager pods respect the watchNamespace filter.
     Each operator should only reconcile AgentEndpoints in its configured namespace.

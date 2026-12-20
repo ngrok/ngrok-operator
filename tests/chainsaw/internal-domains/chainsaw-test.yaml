@@ -4,6 +4,13 @@ kind: Test
 metadata:
   name: internal-domains
 spec:
+  bindings:
+    - name: run
+      value: (env('E2E_RUN_ID'))
+    - name: ngrokDomainSuffix
+      value: (env('CHAINSAW_NGROK_DOMAIN_SUFFIX'))
+    - name: ngrokDomainSuffixDashes
+      value: (env('CHAINSAW_NGROK_DOMAIN_SUFFIX_DASHES'))
   description: |
     Verifies that Domain CRDs are NOT created for internal domain hostnames (.internal TLD).
     Internal domains cannot be reserved via the ngrok API (returns HTTP 400).
@@ -23,7 +30,7 @@ spec:
           # Wait a bit for the operator to process
           sleep 3
           # Check that no Domain CRD was created for the internal domain
-          if kubectl get domains.ngrok.com foo-internal -n $NAMESPACE 2>/dev/null; then
+          if kubectl get domains.ngrok.com "$E2E_RUN_ID-foo-internal" -n $NAMESPACE 2>/dev/null; then
             echo "ERROR: Domain CRD was created for foo.internal, but should have been skipped"
             exit 1
           fi
@@ -37,7 +44,7 @@ spec:
           # Wait for the operator to process
           sleep 3
           # Check that no Domain CRD was created for the internal domain
-          if kubectl get domains.ngrok.com service-namespace-internal -n $NAMESPACE 2>/dev/null; then
+          if kubectl get domains.ngrok.com "$E2E_RUN_ID-service-namespace-internal" -n $NAMESPACE 2>/dev/null; then
             echo "ERROR: Domain CRD was created for service.namespace.internal, but should have been skipped"
             exit 1
           fi
@@ -48,10 +55,10 @@ spec:
           apiVersion: ngrok.com/v1
           kind: Domain
           metadata:
-            # The domain name gets hyphenated: app.example.com -> app-example-com
-            name: app-example-com
+            # The Domain name is the hostname with dots replaced by dashes.
+            name: (join('', ['mixed-app', $ngrokDomainSuffixDashes]))
           spec:
-            domain: app.example.com
+            domain: (join('', ['mixed-app', $ngrokDomainSuffix]))
 
   # Note: Gateway API internal domain handling is covered by unit tests in pkg/managerdriver/domains_test.go
   # Gateway API CRDs are not installed in the default e2e environment

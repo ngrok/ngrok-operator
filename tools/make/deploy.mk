@@ -78,6 +78,7 @@ deploy_for_e2e: _deploy-check-env-vars docker-build manifests _helm_setup kind-l
 		--set ngrok.log.level=debug \
 		--set ngrok.log.stacktraceLevel=panic \
 		--set ngrok.metadata.env=local,ngrok.metadata.from=makefile \
+		--set-string ngrok.description="e2e $(E2E_RUN_ID)" \
 		--set ngrok.features.cleanup.drainPolicy="Delete"
 
 .PHONY: deploy_multi_namespace
@@ -104,8 +105,9 @@ deploy_multi_namespace: _deploy-check-env-vars docker-build manifests _helm_setu
 		--set ngrok.log.format=console \
 		--set-string ngrok.log.level="8" \
 		--set ngrok.log.stacktraceLevel=panic \
+		--set ngrok.features.cleanup.drainPolicy="Delete" \
 		--set ngrok.metadata.env=local,ngrok.metadata.from=makefile \
-		$(HELM_DESCRIPTION_FLAG)
+		--set-string ngrok.description="e2e $(E2E_RUN_ID)"
 
 	helm upgrade ngrok-operator-b $(HELM_CHART_DIR) --install \
 		--kube-context=kind-$(KIND_CLUSTER_NAME) \
@@ -121,8 +123,9 @@ deploy_multi_namespace: _deploy-check-env-vars docker-build manifests _helm_setu
 		--set ngrok.log.format=console \
 		--set-string ngrok.log.level="8" \
 		--set ngrok.log.stacktraceLevel=panic \
+		--set ngrok.features.cleanup.drainPolicy="Delete" \
 		--set ngrok.metadata.env=local,ngrok.metadata.from=makefile \
-		$(HELM_DESCRIPTION_FLAG)
+		--set-string ngrok.description="e2e $(E2E_RUN_ID)"
 
 .PHONY: kind-load-image
 kind-load-image: ## Load the locally built image into the kind cluster.

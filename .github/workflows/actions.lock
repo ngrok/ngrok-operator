@@ -40,6 +40,8 @@ workflows:
         - 'docker/setup-qemu-action@v4.4.0'
         - 'dorny/paths-filter@v4.0.3'
         - 'nixbuild/nix-quick-install-action@v36'
+    '.github/workflows/e2e-gc.yaml':
+        - 'actions/checkout@v7.0.1'
     '.github/workflows/generate-chart-readme.yaml':
         - 'actions/checkout@v7.0.1'
         - 'stefanzweifel/git-auto-commit-action@v7.2.1'

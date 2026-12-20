@@ -4,7 +4,7 @@ metadata:
   name: aep-ns-a
   namespace: namespace-a
 spec:
-  url: http://aep-ns-a.internal
+  url: (join('', ['http://', $run, '.aep-ns-a.internal']))
   bindings: [internal]
   upstream:
     url: http://test-svc:80
