@@ -35,6 +35,6 @@ jobs:
           jq --indent 4 --rawfile values values.yaml -f close-schema.jq values.schema.json > values.schema.json.tmp
           mv values.schema.json.tmp values.schema.json
       - name: Push changes
-        uses: stefanzweifel/git-auto-commit-action@v7.2.1
+        uses: stefanzweifel/git-auto-commit-action@v7.3.1
         with:
           commit_message: Update README.md and values.schema.json with readme-generator-for-helm
