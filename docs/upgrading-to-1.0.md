@@ -22,7 +22,7 @@ can delete ngrok resources behind objects you never migrated.
 | 3. [Rename annotations](#rename-k8sngrokcom-annotations) | Anyone still using `k8s.ngrok.com/*` keys | Rename them to `ngrok.com/*` |
 | 4. [Update Helm values](#update-your-helm-values) | Anyone with custom values | Remove unknown and bindings keys, check the cleanup hook image |
 | 5. [Replace bindings](#replace-kubernetes-bindings) | Bindings users | Move to private endpoints |
-| 6. [Upgrade](#upgrade) | Everyone | Upgrade every operator release in the cluster |
+| 6. [Upgrade](#upgrade) | Everyone | Upgrade a separate `ngrok-crds` release first, then every operator release |
 | 7. [Clean up](#after-you-upgrade) | Everyone | Check finalizers, delete bindings leftovers |
 
 Steps 1 to 3 have commands that list what you still need to change. Run them
@@ -256,9 +256,21 @@ too, but the operator writes that object itself.
 
 ## Upgrade
 
+If you install the `ngrok-crds` chart separately (`installCRDs=false`),
+upgrade it to 1.0 first, the same way as in the
+[0.25 guide](upgrading-to-0.25.md#upgrade-ngrok-crds-helm-chart-if-installed-separately).
+**The `ngrok.com/v1` CRDs no longer carry `helm.sh/resource-policy: keep`**,
+so uninstalling the `ngrok-crds` release now deletes every `ngrok.com` object
+in the cluster.
+
 If you run more than one ngrok operator release in a cluster, upgrade all of
 them to 1.0. A 1.0 release strips finalizers from legacy objects in the
 namespaces it watches, including ones a 0.25 release there still relies on.
+
+If you use private endpoints, the forwarder now reads Pods in every namespace
+so it can send the calling Pod's identity. The chart grants this. If you
+manage RBAC yourself, give the forwarder's service account `get`, `list` and
+`watch` on `pods` cluster-wide, or it stays unready.
 
 On start, 1.0 removes the operator's finalizers (`ngrok.com/finalizer` and
 `k8s.ngrok.com/finalizer`) from every legacy object it watches, so that 1.1
