@@ -1,0 +1,24 @@
+name: E2E Orphan Sweep
+# Each E2E job deletes its own ngrok resources, including when it is cancelled
+# or times out. A lost runner can't, so this deletes any resource named for a
+# ci-<16 hex> E2E run that is older than every E2E job's timeout.
+on:
+  schedule:
+  - cron: '23 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sweep:
+    if: github.repository == 'ngrok/ngrok-operator'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
+    - name: Delete E2E resources older than two hours
+      env:
+        NGROK_ACCESS_TOKEN: ${{ secrets.NGROK_CI_ACCESS_TOKEN }}
+        SWEEP_OLDER_THAN: '7200'
+      run: ./tests/chainsaw-uninstall/_fixtures/ngrok-api-helper.sh sweep

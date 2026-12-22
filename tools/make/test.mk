@@ -1,5 +1,15 @@
 ##@ Testing
 
+# Every name the E2E tests create in the ngrok account includes this ID, so
+# concurrent runs don't collide. CI sets it per job (scripts/e2e-env.sh).
+# Locally each make invocation picks a new one; export E2E_RUN_ID to keep one
+# across invocations, such as to sweep with ngrok-api-helper.sh afterwards.
+ifeq ($(E2E_RUN_ID),)
+E2E_RUN_ID := ci-$(shell od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+endif
+export E2E_RUN_ID
+E2E_NAMESPACE ?= e2e
+
 # Domain suffix used when reserving ngrok domains in chainsaw e2e tests.
 # Defaults to ngrok.app; override via CHAINSAW_NGROK_DOMAIN_SUFFIX in .envrc-user to use
 # a domain suffix your ngrok account owns, avoiding conflicts with CI or other developers.
@@ -40,7 +50,7 @@ e2e-tests: ## Run e2e tests
 	CHAINSAW_NGROK_DOMAIN_SUFFIX_DASHES=$(CHAINSAW_NGROK_DOMAIN_SUFFIX_DASHES) \
 	chainsaw test ./tests/chainsaw \
 		--exclude-test-regex 'chainsaw/_skip_*.yaml' \
-		--namespace e2e \
+		--namespace $(E2E_NAMESPACE) \
 		--cleanup-timeout 2m
 
 .PHONY: e2e-tests-multi-ns
@@ -60,7 +70,7 @@ e2e-tests-private-endpoints: ## Run private endpoints e2e tests in parallel. Nee
 
 .PHONY: e2e-clean
 e2e-clean: ## Clean up e2e tests
-	kubectl delete ns e2e --ignore-not-found
+	kubectl delete ns $(E2E_NAMESPACE) --ignore-not-found
 	kubectl delete --all services -n ngrok-operator
 	kubectl delete --all kubernetesoperators.ngrok.com -n ngrok-operator
 	helm --namespace ngrok-operator uninstall ngrok-operator

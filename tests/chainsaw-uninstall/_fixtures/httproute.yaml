@@ -11,7 +11,7 @@ spec:
       name: uninstall-test-gateway
       namespace: uninstall-test
   hostnames:
-    - uninstall-test-gateway.internal
+    - (join('', [$run, '.uninstall-test-gateway.internal']))
   rules:
     - matches:
         - path:

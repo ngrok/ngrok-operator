@@ -4,6 +4,9 @@ kind: Test
 metadata:
   name: retain-policy-bundled-crds
 spec:
+  bindings:
+    - name: run
+      value: (env('E2E_RUN_ID'))
   namespace: uninstall-test
   skipDelete: true
   timeouts:
@@ -48,6 +51,7 @@ spec:
 
               # Install operator using base values + scenario-specific overrides
               helm upgrade ngrok-operator-uninstall-test ../../../helm/ngrok-operator --install \
+                --set-string ngrok.description="e2e $E2E_RUN_ID" \
                 --namespace uninstall-test \
                 --create-namespace \
                 --values ../_fixtures/values-base.yaml \

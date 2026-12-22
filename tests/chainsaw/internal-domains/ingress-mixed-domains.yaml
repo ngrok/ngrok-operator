@@ -6,7 +6,7 @@ spec:
   ingressClassName: ngrok
   rules:
   # This should create a Domain CRD
-  - host: app.example.com
+  - host: (join('', ['mixed-app', $ngrokDomainSuffix]))
     http:
       paths:
       - path: /
@@ -17,7 +17,7 @@ spec:
             port:
               number: 80
   # This should NOT create a Domain CRD (internal domain)
-  - host: service.namespace.internal
+  - host: (join('', [$run, '.service.namespace.internal']))
     http:
       paths:
       - path: /

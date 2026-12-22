@@ -1,0 +1,39 @@
+# CI and the merge queue
+
+Every E2E run names what it creates in the ngrok account after its own run ID, and cleans up by that ID when it finishes, even when it fails or is cancelled. A scheduled sweep removes anything a lost runner left behind.
+
+## What runs when
+
+[ci.yaml](../../.github/workflows/ci.yaml) runs on pull requests, pushes to main and merge groups. The [changes action](../../.github/actions/changes/action.yaml) selects jobs by changed paths, so a docs-only change skips the expensive ones.
+
+| Check | Pull request | Merge queue | Push to main |
+| --- | --- | --- | --- |
+| Basic Tests (lint, unit/envtest, generated files), helm, Manifest Bundle Diff | yes | yes | yes |
+| Build Images, build-and-test (demo mode, no account) | yes | yes | yes |
+| e2e, e2e-multi-namespace, e2e-uninstall (real account) | no | yes | yes |
+
+Pull requests don't run real-account E2E because forks can't read the CI token. The three E2E jobs share one concurrency group, `e2e`, so only one of them runs at a time across the repository.
+
+## Each run names its resources after its run ID
+
+Each E2E job runs [e2e-env.sh](../../scripts/e2e-env.sh) first. It picks a random `ci-<16 hex digits>` ID and sets `E2E_RUN_ID` and the domain suffix from it. Locally, `make` picks one per invocation; export `E2E_RUN_ID` to keep one across invocations.
+
+The Chainsaw tests build every name the ngrok account sees from that ID. Each test has a `run` binding, `(env('E2E_RUN_ID'))`, and fixtures write hostnames as expressions such as `url: (join('', ['https://', $run, '.uninstall-test-cloud-ep.internal']))`. Public hostnames use the domain suffix the same way, as the suite already did. Kubernetes-only names such as namespaces stay fixed, because each run has its own cluster.
+
+| Resource | Carries the run ID in |
+| --- | --- |
+| Reserved domains | the domain, such as `lb-test-ci-….ngrok.app` |
+| Cloud endpoints | the URL, such as `https://ci-….uninstall-test-cloud-ep.internal` |
+| Operator registrations | the description, `e2e ci-…`, set on every Helm install |
+| TCP addresses | the Service namespace in their metadata (`e2e-ci-…`) |
+| IP policies | the description |
+
+A new fixture must follow the same rule: build any hostname or URL the account will see from `$run` or the domain suffix. A plain string such as `url: https://my-test.internal` would be shared by every run, and reviewers need to catch it.
+
+## Cleanup has three layers
+
+1. **The test itself.** Normal Chainsaw cleanup and `helm uninstall` let the operator's finalizers delete what it created. The Retain scenarios keep some resources on purpose, and the main suite uninstalls the operator before it releases its TCP address; the next layer removes both.
+2. **An `always()` sweep in every E2E job.** It deletes the job's kind cluster, then deletes every account resource named for the job's run ID (`ngrok-api-helper.sh sweep`). It runs after failures and cancellation. A sweep error doesn't fail the job.
+3. **A scheduled orphan sweep.** [e2e-gc.yaml](../../.github/workflows/e2e-gc.yaml) runs every six hours and deletes resources named for any `ci-<16 hex>` run that are older than two hours, longer than any E2E job can run. This catches runners that died before their sweep.
+
+The sweep never touches names without a run ID, so it can't delete resources that people or older workflows created in the same account.

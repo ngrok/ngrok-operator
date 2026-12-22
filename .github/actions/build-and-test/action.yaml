@@ -14,6 +14,10 @@ inputs:
 runs:
   using: "composite"
   steps:
+    - name: Allocate isolated E2E identity
+      if: ${{ inputs.run-e2e == 'true' }}
+      shell: bash
+      run: ./scripts/e2e-env.sh
     # kind is provided by the nix devShell (see .github/actions/nix-setup),
     # so we create the cluster directly instead of installing kind separately.
     - name: Create Kind Cluster

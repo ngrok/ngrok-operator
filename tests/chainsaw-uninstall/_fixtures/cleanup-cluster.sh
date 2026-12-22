@@ -5,13 +5,13 @@
 # This script:
 # 1. Uninstalls any existing ngrok helm releases that might conflict
 # 2. Removes ngrok CRDs (after removing finalizers from CRs)
-# 3. Deletes endpoints that earlier runs left in the ngrok account
+# 3. Deletes endpoints owned by this worker's identity in the ngrok account
 # 4. Deletes specified test namespaces
 
 set -o pipefail
 
 # Default namespaces to clean up (can be overridden by args)
-NAMESPACES="${*:-uninstall-test bound-target-ns}"
+NAMESPACES="${*:-uninstall-test}"
 
 echo "=== Cleaning up ngrok helm releases ==="
 # Force delete any stuck releases (pending-install, pending-upgrade, etc.)
@@ -57,12 +57,12 @@ done
 # Wait briefly for CRD deletion to propagate
 sleep 2
 
-echo "=== Deleting endpoints left in the ngrok account by earlier runs ==="
-# The Retain scenarios delete their CloudEndpoints from the ngrok API in their
-# last step, so a run that fails earlier leaves them behind. The next run then
-# can't create a CloudEndpoint with the same URL, and every later run fails
-# the same way. Sweep them here, before anything is installed.
-"$(dirname "$0")/ngrok-api-helper.sh" endpoint delete-matching '^[a-z]+://(uninstall-test-|bound-test-svc[.])' || true
+echo "=== Deleting endpoints left by earlier scenarios in this run ==="
+# make e2e-uninstall-all runs every scenario with one E2E_RUN_ID, so a failed
+# Retain scenario can leave a CloudEndpoint whose URL the next one needs. The
+# API helper scopes this regex to the complete E2E_RUN_ID, so other runs'
+# endpoints are never touched. Best effort: the job's sweep cleans up anyway.
+"$(dirname "$0")/ngrok-api-helper.sh" endpoint delete-matching 'uninstall-test-' || true
 
 echo "=== Cleaning up resources in test namespaces ==="
 # Don't delete namespaces - chainsaw manages them
