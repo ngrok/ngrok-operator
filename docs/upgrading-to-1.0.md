@@ -6,148 +6,152 @@ guide in the same PR. The design behind the legacy CRD changes is in
 specs/crd-group-migration.md (section "R2 (1.0)").
 -->
 
-This guide covers upgrading an existing ngrok Kubernetes Operator installation
-from Helm chart `0.25.x` to `1.0.x`.
+1.0 stops reading the deprecated `v1alpha1` kinds, the `k8s.ngrok.com/*`
+annotations and Kubernetes bindings. Do the steps below in order.
 
-**Upgrade from 0.25 only, and run 1.0 before 1.1.** Both are required stops.
-See [Release plan](../specs/crd-group-migration.md#required-stops).
+**Upgrade from 0.25 only, and run 1.0 before 1.1.** The chart does not check
+this for you. Skipping 0.25 creates duplicate ngrok resources. Skipping 1.0
+can delete ngrok resources behind objects you never migrated. If you are on
+0.24, follow the [0.25 guide](upgrading-to-0.25.md) first.
+
+## Checklist
+
+| Step | Who it affects | What to do |
+| --- | --- | --- |
+| 1. [Migrate legacy objects](#before-you-upgrade-migrate-every-legacy-object-while-on-025) | Anyone who wrote `v1alpha1` manifests | Re-apply them as `ngrok.com/v1` on 0.25 |
+| 2. [Fix traffic policy references](#fix-traffic-policy-references) | Ingresses and HTTPRoutes that name `NgrokTrafficPolicy` | Change them to `TrafficPolicy` in `ngrok.com` |
+| 3. [Rename annotations](#rename-k8sngrokcom-annotations) | Anyone still using `k8s.ngrok.com/*` keys | Rename them to `ngrok.com/*` |
+| 4. [Update Helm values](#update-your-helm-values) | Helm users with custom values | Remove unknown and bindings keys, check the cleanup hook image |
+| 5. [Replace bindings](#replace-kubernetes-bindings) | Bindings users | Move to private endpoints |
+| 6. [Upgrade](#upgrade) | Everyone | Upgrade every ngrok release in the cluster |
+| 7. [Clean up](#after-you-upgrade) | Everyone | Check finalizers, delete bindings leftovers |
+
+Do steps 1 to 5 while you are on 0.25, where the old and new forms both work.
+
+## Notes for your setup
+
+- **Ingress, Gateway API or LoadBalancer Services only.** The operator
+  migrates the endpoints and domains it creates for you. Skip step 1 unless
+  you also wrote ngrok CRDs yourself.
+- **GitOps (Argo CD, Flux).** In step 1, commit the `ngrok.com/v1` manifests
+  next to the legacy ones and sync. Remove the legacy manifests in a later
+  commit, once the IDs match. Removing both in one commit lets pruning delete
+  the legacy object first. Fix your Helm values in Git before step 6, because
+  these tools render the chart with the same values check.
+- **Separate `ngrok-crds` chart (`installCRDs=false`).** Upgrade it to 1.0
+  before the operator, the same way as in the
+  [0.25 guide](upgrading-to-0.25.md#upgrade-ngrok-crds-helm-chart-if-installed-separately).
+- **Mirrored images.** Mirror the 1.0 `ngrok/ngrok-operator` image and
+  `alpine/kubectl`, which the uninstall hook now uses (see
+  [Cleanup hook image](#cleanup-hook-image)).
+- **More than one operator release, or `watchNamespace`.** Upgrade every
+  release to 1.0. A 1.0 release strips finalizers from legacy objects in the
+  namespaces it watches, including ones a 0.25 release there still relies on.
+  Objects no release watches keep theirs; step 7 covers them.
 
 ## Before you upgrade: migrate every legacy object while on 0.25
 
-0.25 reconciles each deprecated `v1alpha1` object together with its
-`ngrok.com/v1` **twin**: the `ngrok.com/v1` object of the matching kind with
-the same namespace and name. The matching kind is the same kind, except that
-an `NgrokTrafficPolicy`'s twin is a `TrafficPolicy`. While you are on 0.25,
-re-apply every legacy manifest as `ngrok.com/v1` without changing the
-namespace or name. The twin takes over the ngrok resource ID (`status.id`) of
-the legacy object, so nothing is re-created.
+Re-apply each manifest you wrote yourself under its new kind. Keep the same
+namespace and name.
 
-Some fields change shape in `ngrok.com/v1`, for example `spec.metadata` must
-be a map of strings, so a legacy manifest may need edits before it applies.
-The 0.25 guide has the steps for each kind:
-[NgrokTrafficPolicy](upgrading-to-0.25.md#migrate-ngroktrafficpolicy-to-trafficpolicy),
-[Domain](upgrading-to-0.25.md#domain-moves-to-ngrokcomv1),
-[IPPolicy](upgrading-to-0.25.md#migrate-ippolicy-to-ngrokcomv1),
-[AgentEndpoint](upgrading-to-0.25.md#agent-endpoints) and
-[CloudEndpoint](upgrading-to-0.25.md#migrate-cloudendpoint-to-ngrokcomv1).
+| 0.25 kind | 1.0 kind |
+| --- | --- |
+| `ngrok.k8s.ngrok.com/v1alpha1` `NgrokTrafficPolicy` | `ngrok.com/v1` `TrafficPolicy` |
+| `ngrok.k8s.ngrok.com/v1alpha1` `AgentEndpoint` | `ngrok.com/v1` `AgentEndpoint` |
+| `ngrok.k8s.ngrok.com/v1alpha1` `CloudEndpoint` | `ngrok.com/v1` `CloudEndpoint` |
+| `ngrok.k8s.ngrok.com/v1alpha1` `KubernetesOperator` | `ngrok.com/v1` `KubernetesOperator` (the operator creates it) |
+| `ingress.k8s.ngrok.com/v1alpha1` `Domain` | `ngrok.com/v1` `Domain` |
+| `ingress.k8s.ngrok.com/v1alpha1` `IPPolicy` | `ngrok.com/v1` `IPPolicy` |
+| `bindings.k8s.ngrok.com/v1alpha1` `BoundEndpoint` | None, see [Replace Kubernetes bindings](#replace-kubernetes-bindings) |
 
-Migrate in this order for each object:
+Some fields change shape, for example `spec.metadata` must be a map of
+strings. The [0.25 guide](upgrading-to-0.25.md#migrate-your-alpha-objects-to-their-v1-versions)
+shows the changes for each kind.
 
-1. Apply the `ngrok.com/v1` object with the same namespace and name.
-2. Wait until its `status.id` equals the legacy object's `status.id`.
-   AgentEndpoint and NgrokTrafficPolicy have no ID; wait until the v1 object's
-   `Ready` condition is `True`.
-   If the v1 object already holds a different ID, it keeps that ID, this wait
-   never ends, and both objects get an `IPPolicyIDConflict` or
-   `CloudEndpointIDConflict` warning event. Resolve it first, as described in
-   the 0.25 guide's
-   [IPPolicy](upgrading-to-0.25.md#migrate-ippolicy-to-ngrokcomv1) and
-   [CloudEndpoint](upgrading-to-0.25.md#migrate-cloudendpoint-to-ngrokcomv1)
-   steps.
-3. Only then delete the legacy object, if you want to.
+For each object:
 
-Don't delete the legacy object first. Once it is gone, so is its ID. A v1
-CloudEndpoint or IPPolicy then creates a new ngrok resource instead of
-adopting the old one. (A v1 Domain still finds its reservation by hostname.)
+1. Apply the `ngrok.com/v1` object. On 0.25 it takes over the old object's
+   ngrok resource ID (`status.id`), so nothing is re-created.
+2. Wait until its `status.id` matches the old object's. AgentEndpoint and
+   TrafficPolicy have no ID, so wait for `Ready` to be `True` instead.
+   If the ID never matches and you see an `IPPolicyIDConflict` or
+   `CloudEndpointIDConflict` event, the v1 object already had its own ngrok
+   resource and keeps it. Neither resource is deleted.
+   <!-- TODO(K8SOP-366): add the steps to resolve an ID conflict. -->
+3. Then delete the old object, if you want to. **Never delete it first**: its
+   ID goes with it, and the new object creates a new ngrok resource.
 
-The rest of this guide assumes every legacy object has a v1 twin that holds
-its ID, or is ready for kinds without an ID. This command lists the ones that
-don't. Run it before upgrading to
-1.0, and again before upgrading to 1.1. It prints nothing when you are done,
-and prints `ERROR` lines if it cannot read a kind. Ignore kubectl's `Warning:`
-lines about deprecated kinds, here and in the commands below.
+To check your work, list both sets. Every legacy row needs a v1 row with the
+same namespace and name, and the same `ID` (or `READY` `True` for
+AgentEndpoint and TrafficPolicy). Ignore kubectl's `Warning:` lines about
+deprecated kinds, here and below.
 
 ```bash
-tmp=$(mktemp -d)
-while read -r legacy v1; do
-  crd=$(kubectl get crd "$legacy" --ignore-not-found -o name) \
-    || { echo "ERROR: cannot read CRD $legacy"; continue; }
-  [ -n "$crd" ] || continue  # legacy CRD not installed
-  kubectl get "$legacy" -A -o json > "$tmp/legacy.json" \
-    || { echo "ERROR: cannot list $legacy"; continue; }
-  kubectl get "$v1" -A -o json > "$tmp/v1.json" \
-    || { echo "ERROR: cannot list $v1"; continue; }
-  jq -rn --arg res "$legacy" \
-    --slurpfile l "$tmp/legacy.json" --slurpfile v "$tmp/v1.json" '
-    ($v[0].items | map({key: "\(.metadata.namespace)/\(.metadata.name)",
-                        value: {id: (.status.id // ""),
-                                ready: (.metadata.generation as $g
-                                        | any(.status.conditions[]?; .type == "Ready" and .status == "True"
-                                                                     and .observedGeneration == $g))}})
-                 | from_entries) as $twins
-    | $l[0].items[]
-    | "\(.metadata.namespace)/\(.metadata.name)" as $key
-    | (.status.id // "") as $id
-    | if ($twins | has($key) | not) then "\($res) \($key): no ngrok.com/v1 twin"
-      elif $id != "" and $twins[$key].id != $id then "\($res) \($key): v1 twin does not hold ID \($id)"
-      elif ($res | test("^(agentendpoints|ngroktrafficpolicies)\\.")) and ($twins[$key].ready | not)
-        then "\($res) \($key): v1 twin is not Ready"
-      else empty end'
-done <<'EOF'
-agentendpoints.ngrok.k8s.ngrok.com agentendpoints.ngrok.com
-cloudendpoints.ngrok.k8s.ngrok.com cloudendpoints.ngrok.com
-kubernetesoperators.ngrok.k8s.ngrok.com kubernetesoperators.ngrok.com
-ngroktrafficpolicies.ngrok.k8s.ngrok.com trafficpolicies.ngrok.com
-domains.ingress.k8s.ngrok.com domains.ngrok.com
-ippolicies.ingress.k8s.ngrok.com ippolicies.ngrok.com
-EOF
-rm -rf "$tmp"
+kubectl get agentendpoints.ngrok.k8s.ngrok.com,cloudendpoints.ngrok.k8s.ngrok.com,ngroktrafficpolicies.ngrok.k8s.ngrok.com,domains.ingress.k8s.ngrok.com,ippolicies.ingress.k8s.ngrok.com \
+  -A -o custom-columns='KIND:.kind,NAMESPACE:.metadata.namespace,NAME:.metadata.name,ID:.status.id'
+
+kubectl get agentendpoints.ngrok.com,cloudendpoints.ngrok.com,trafficpolicies.ngrok.com,domains.ngrok.com,ippolicies.ngrok.com \
+  -A -o custom-columns='KIND:.kind,NAMESPACE:.metadata.namespace,NAME:.metadata.name,ID:.status.id,READY:.status.conditions[?(@.type=="Ready")].status'
 ```
 
-**Migrate AgentEndpoints before you upgrade to 1.0.** An AgentEndpoint's
-tunnel runs in the operator's agent, and 1.0 no longer runs tunnels for legacy
-AgentEndpoints. A legacy AgentEndpoint with no v1 twin goes offline as soon as
-1.0 starts. The other kinds keep serving, unmanaged, until 1.1.
+Expect some legacy Domains with no v1 row. The operator migrates only the
+Domains it still uses. A legacy Domain whose hostname no Ingress, Gateway or
+Service uses is left over from a deleted Ingress. It is harmless and needs no
+action.
 
-The operator creates its own KubernetesOperator and the endpoints it
-generates from Services, Ingresses and Gateways; 0.25 migrates those for you.
+### What happens to an object you miss
 
-## References must name `TrafficPolicy` in `ngrok.com`
+1.0 ignores legacy objects. Their ngrok resources are never changed or
+deleted, but nothing manages them anymore.
 
-Ingress backends and Gateway API routes can point at a traffic policy by kind
-and group. 1.0 accepts only `kind: TrafficPolicy` in group `ngrok.com` there,
-and rejects `kind: NgrokTrafficPolicy` and group `ngrok.k8s.ngrok.com` instead
-of resolving them to the migrated policy, and logs an error for each one.
+| Kind | On 1.0 | To fix it on 1.0 |
+| --- | --- | --- |
+| AgentEndpoint | **Goes offline as soon as 1.0 starts** | Apply it as `ngrok.com/v1`. It comes back online. |
+| CloudEndpoint | Keeps serving, unmanaged | Delete the old endpoint in ngrok, then apply it as `ngrok.com/v1`. The new endpoint can't take the URL while the old one holds it, unless both enable pooling. |
+| IPPolicy | Keeps working, unmanaged | Apply it as `ngrok.com/v1`. It gets a new `ipp_...` ID, so update any `restrict-ips` policy that names the old one, and delete the old policy in ngrok. |
+| Domain | Reservation stays | Apply it as `ngrok.com/v1`. It finds the reservation by hostname. |
+
+To keep a CloudEndpoint's or IPPolicy's ID, roll back to 0.25 and migrate
+there.
+
+## Fix traffic policy references
+
+Ingress backends and HTTPRoute `ExtensionRef` filters must name
+`kind: TrafficPolicy` in group `ngrok.com`. 1.0 rejects
+`kind: NgrokTrafficPolicy` and group `ngrok.k8s.ngrok.com` and logs an error:
 
 - A rejected Ingress path is not served.
 - A rejected Ingress default backend skips the whole Ingress.
-- A rejected `ExtensionRef` filter, on a route rule or on one of its
-  `backendRefs`, is dropped, and **the route keeps serving without that
-  policy**. If the policy enforces authentication or IP restrictions, the
-  route is open until you fix the reference.
+- A rejected route filter is dropped, and **the route keeps serving without
+  that policy**. If the policy does authentication or IP restriction, the
+  route is open until you fix it.
 
-Update these references while you are on 0.25, where both forms still work.
-These commands list the ones that still use the old names.
+To find them, search your Ingress and HTTPRoute manifests for the old kind
+and group. It prints nothing when you are done. It also finds your legacy
+`NgrokTrafficPolicy` manifests, which step 1 covers. References by name only,
+such as the `ngrok.com/traffic-policy` annotation, need no change.
 
 ```bash
-kubectl get ingress -A -o json | jq -r '
-  .items[] | . as $i
-  | [.spec.defaultBackend, (.spec.rules[]?.http.paths[]?.backend)][]
-  | .resource | select(. != null)
-  | select((.kind | ascii_downcase) == "ngroktrafficpolicy" or ((.apiGroup // "") | ascii_downcase) == "ngrok.k8s.ngrok.com")
-  | "ingress \($i.metadata.namespace)/\($i.metadata.name)"' | sort -u
-
-kubectl get httproutes -A -o json | jq -r '
-  .items[] | . as $r
-  | .spec.rules[]? | (.filters[]?, .backendRefs[]?.filters[]?)
-  | select(.type == "ExtensionRef") | .extensionRef
-  | select((.kind | ascii_downcase) == "ngroktrafficpolicy" or ((.group // "") | ascii_downcase) == "ngrok.k8s.ngrok.com")
-  | "httproute \($r.metadata.namespace)/\($r.metadata.name)"' | sort -u
+grep -rniE 'NgrokTrafficPolicy|ngrok\.k8s\.ngrok\.com' <your-manifests-dir>
 ```
 
-Both commands print nothing once every reference names `TrafficPolicy` in
-`ngrok.com`. References by name alone, such as the `ngrok.com/traffic-policy`
-annotation and endpoint `trafficPolicy.targetRef`, need no change.
+A directory search misses objects that a Helm chart renders and objects
+someone applied by hand. To check the live cluster too, run these. Skip the
+second one if you don't use the Gateway API. A match inside the
+`last-applied-configuration` annotation can be out of date.
 
-## `k8s.ngrok.com/*` annotations are ignored
+```bash
+kubectl get ingress -A -o yaml | grep -niE 'NgrokTrafficPolicy|ngrok\.k8s\.ngrok\.com'
+kubectl get httproutes.gateway.networking.k8s.io -A -o yaml | grep -niE 'NgrokTrafficPolicy|ngrok\.k8s\.ngrok\.com'
+```
 
-1.0 reads ngrok annotations only under the `ngrok.com/` prefix. A
-`k8s.ngrok.com/` key that 0.25 still read now has no effect, and the operator
-no longer emits `LegacyAnnotation` warning events for it. Rename these keys
-while you are on 0.25, as described in the
-[0.24 guide](upgrading-to-0.24.md#rename-user-set-annotations):
+## Rename `k8s.ngrok.com/*` annotations
 
-| Ignored in 1.0 | Use instead | Applies to |
+1.0 reads ngrok annotations only under `ngrok.com/`. A forgotten key silently
+falls back to the default. For example, a forgotten
+`k8s.ngrok.com/traffic-policy` serves the route without its policy.
+
+| Ignored in 1.0 | Use instead | Set on |
 | --- | --- | --- |
 | `k8s.ngrok.com/url` | `ngrok.com/url` | LoadBalancer Service |
 | `k8s.ngrok.com/mapping-strategy` | `ngrok.com/mapping-strategy` | Service, Ingress, Gateway |
@@ -156,285 +160,59 @@ while you are on 0.25, as described in the
 | `k8s.ngrok.com/bindings` | `ngrok.com/bindings` | Service, Ingress, Gateway |
 | `k8s.ngrok.com/metadata` | `ngrok.com/metadata` | Ingress, Gateway |
 | `k8s.ngrok.com/description` | `ngrok.com/description` | Ingress, Gateway |
-| `k8s.ngrok.com/app-protocols` | `ngrok.com/app-protocols` | Service backing an Ingress or Gateway route |
+| `k8s.ngrok.com/app-protocols` | `ngrok.com/app-protocols` | Service behind an Ingress or route |
 | `k8s.ngrok.com/terminate-tls.<option>` | `ngrok.com/terminate-tls.<option>` | Gateway listener TLS options |
-| Service port `appProtocol: k8s.ngrok.com/http2` | `appProtocol: ngrok.com/http2` | Service backing an Ingress or Gateway route |
+| port `appProtocol: k8s.ngrok.com/http2` | `appProtocol: ngrok.com/http2` | Service behind an Ingress or route |
 
-A missed key falls back to the default, so the change can be easy to miss.
-For example, a forgotten `k8s.ngrok.com/traffic-policy` serves the route
-without its policy, and a LoadBalancer Service whose forgotten
-`k8s.ngrok.com/url` set a `tls://` or `https://` URL becomes a TCP endpoint on
-a newly reserved address.
-
-The operator's own `k8s.ngrok.com/computed-url` annotation is no longer read
-either. 0.25 already rewrote it as `ngrok.com/computed-url` on every Service it
-reconciled, so there is nothing to do.
-
-These commands list the objects that still use a legacy key. They print
-nothing once you are done. The first one also lists unrelated
-`k8s.ngrok.com/*` annotations of your own; only the keys in the table matter.
+To find them, search your Service, Ingress and Gateway manifests for the
+old prefix. It may also find unrelated `k8s.ngrok.com/*` keys of your own;
+only the keys in the table matter.
 
 ```bash
-for kind in ingress gateway service; do
-  kubectl get "$kind" -A -o json | jq -r --arg kind "$kind" '
-    .items[]
-    | select((.metadata.annotations // {}) | keys | any(startswith("k8s.ngrok.com/")))
-    | "\($kind) \(.metadata.namespace)/\(.metadata.name)"'
-done
-
-kubectl get gateway -A -o json | jq -r '
-  .items[]
-  | select([.spec.listeners[]?.tls.options // {} | keys[]] | any(startswith("k8s.ngrok.com/")))
-  | "gateway \(.metadata.namespace)/\(.metadata.name)"'
-
-kubectl get service -A -o json | jq -r '
-  .items[]
-  | select(any(.spec.ports[]?; .appProtocol == "k8s.ngrok.com/http2"))
-  | "service \(.metadata.namespace)/\(.metadata.name)"'
+grep -rnE '(^|[^.])k8s\.ngrok\.com/' <your-manifests-dir>
 ```
 
-## Kubernetes bindings is removed
-
-1.0 removes Kubernetes bindings. That covers the `BoundEndpoint` controller
-and poller, the bindings-forwarder Deployment, and the `kubernetes` binding
-support in the operator's ngrok registration. Endpoints started with `--binding kubernetes`
-are no longer projected into the cluster. Use
-[private endpoints](../specs/features/private-endpoints.md)
-(`ngrok.features.privateEndpoints.enabled`) instead. The endpoint owner
-starts a private endpoint on a `*.ngrok.direct` URL instead of
-`--binding kubernetes`. Pods then call `https://my-svc.ngrok.direct` instead
-of `http://my-svc.my-ns`.
-
-### Remove the bindings Helm values
-
-The chart rejects values it does not know, so it fails to render while
-`ngrok.features.bindings` or `components.bindingsForwarder` is set, even to
-`enabled: false`. Delete both from your values before upgrading.
-
-The KubernetesOperator's `spec.binding` and `status.bindingsIngressEndpoint`
-fields and the `bindings` value of `spec.enabledFeatures` are gone from
-`ngrok.com/v1`. The operator writes its own KubernetesOperator, so there is
-nothing to change by hand.
-
-### Clean up what bindings left behind
-
-Upgrading deletes no Services. Each `BoundEndpoint` had two of them. One has
-the endpoint's name and lives in the target namespace. The other lives in the
-operator namespace.
-Both stop working when the bindings-forwarder is removed. Once nothing calls
-the old `my-svc.my-ns` names, delete them. Each one carries the operator
-namespace in a label, so these commands delete only this install's Services.
-Another install in the same cluster that still uses bindings keeps its own.
+To check the live cluster too, run these. Skip the second one if you don't
+use the Gateway API.
 
 ```bash
-kubectl delete service -A -l ngrok.com/endpoint-binding-namespace=<operator-namespace>
-kubectl delete service -A -l bindings.k8s.ngrok.com/endpoint-binding-namespace=<operator-namespace>
+kubectl get ingress,service -A -o yaml | grep -nE '(^|[^.])k8s\.ngrok\.com/'
+kubectl get gateways.gateway.networking.k8s.io -A -o yaml | grep -nE '(^|[^.])k8s\.ngrok\.com/'
 ```
 
-The second command covers Services last written before 0.24 and may find
-nothing.
+The operator's own `k8s.ngrok.com/computed-url` annotation needs nothing:
+0.25 already rewrote it.
 
-Also delete the bindings TLS Secret in the operator namespace:
+## Update your Helm values
 
-```bash
-kubectl delete secret -n <operator-namespace> ngrok-operator-default-tls --ignore-not-found
-```
+**The chart now rejects values keys it doesn't know**, so a typo fails the
+render instead of being dropped silently. Before upgrading:
 
-`BoundEndpoint` objects stay until 1.1 removes their CRD. 1.0 strips their
-finalizers (see below), so you can also delete them now:
+- Run `helm upgrade --dry-run` with your values and fix any
+  `additional properties ... not allowed` error.
+- Delete `ngrok.features.bindings` and `components.bindingsForwarder`, even
+  if they are set to `enabled: false`.
+- `ngrok.credentials.apiKey` and `ngrok.credentials.authtoken` are rejected.
+  Use `ngrok.credentials.accessToken`, as in the
+  [0.25 guide](upgrading-to-0.25.md#create-an-access-token).
 
-```bash
-kubectl delete boundendpoints.bindings.k8s.ngrok.com -n <operator-namespace> --all
-```
+### Cleanup hook image
 
-## Legacy objects lose their ngrok finalizers
+The hook that drains the operator on `helm uninstall` now runs
+`alpine/kubectl:latest` instead of `bitnami/kubectl:latest`, which Bitnami no
+longer updates. If the hook can't pull its image, `helm uninstall` fails
+before it drains.
 
-1.0 no longer reconciles the deprecated `v1alpha1` kinds:
+Nothing to do unless one of these applies:
 
-| Group | Kinds |
-| --- | --- |
-| `ngrok.k8s.ngrok.com/v1alpha1` | AgentEndpoint, CloudEndpoint, KubernetesOperator, NgrokTrafficPolicy |
-| `ingress.k8s.ngrok.com/v1alpha1` | Domain, IPPolicy |
-| `bindings.k8s.ngrok.com/v1alpha1` | BoundEndpoint |
-
-When 1.0 starts, the api-manager removes the operator's finalizers
-(`ngrok.com/finalizer` and the older `k8s.ngrok.com/finalizer`) from every
-object of these kinds that it watches, and it keeps removing them for as long
-as it runs. It watches BoundEndpoints in the operator namespace, where the
-bindings poller created them. This is what lets 1.1 delete the legacy CRDs without objects
-getting stuck in `Terminating`.
-
-What this means for you:
-
-- **No ngrok resources are changed or deleted.** Removing a finalizer never
-  calls the ngrok API. Your reserved domains, IP policies, cloud endpoints and
-  the operator registration stay as they are.
-- **Deleting a legacy object never deletes its ngrok resource.** With a v1
-  twin, the twin keeps managing it. Without one, the ngrok resource is left in
-  your account, unmanaged.
-- **A missed object can't be migrated on 1.0.** 1.0 never reads a legacy
-  object's ID, so a v1 object created on 1.0 gets a new ngrok resource. That
-  works for a Domain, which finds its reservation by hostname. For a
-  CloudEndpoint or an IPPolicy, delete the old resource in the ngrok
-  dashboard or with the ngrok API, and update anything that referenced its ID.
-  To keep the ID, roll back to 0.25 and migrate there. An AgentEndpoint has
-  no ID, so re-creating it on 1.0 brings it back (see
-  [AgentEndpoint](#agentendpoint)).
-- **Other finalizers are left alone.** Only the two ngrok keys are removed.
-
-1.0 relies on every legacy object having been migrated first (see
-[Before you upgrade](#before-you-upgrade-migrate-every-legacy-object-while-on-025)).
-It removes the finalizers from a legacy object that is being deleted straight
-away, without checking its twin. If that object was never migrated, its ID is
-gone once it is deleted, as described above.
-
-### Upgrade every release in the cluster
-
-If you run more than one ngrok operator release in a cluster, upgrade all of
-them to 1.0. A 1.0 release strips finalizers from legacy objects in the
-namespaces it watches, including objects a 0.25 release in the same
-namespaces still relies on to clean up ngrok resources.
-
-### Check that no legacy object keeps an ngrok finalizer
-
-Before upgrading to 1.1, check that this prints nothing. It prints `ERROR`
-lines if it cannot read a kind.
-
-```bash
-for res in \
-  agentendpoints.ngrok.k8s.ngrok.com \
-  cloudendpoints.ngrok.k8s.ngrok.com \
-  kubernetesoperators.ngrok.k8s.ngrok.com \
-  ngroktrafficpolicies.ngrok.k8s.ngrok.com \
-  domains.ingress.k8s.ngrok.com \
-  ippolicies.ingress.k8s.ngrok.com \
-  boundendpoints.bindings.k8s.ngrok.com
-do
-  crd=$(kubectl get crd "$res" --ignore-not-found -o name) \
-    || { echo "ERROR: cannot read CRD $res"; continue; }
-  [ -n "$crd" ] || continue  # legacy CRD not installed
-  json=$(kubectl get "$res" -A -o json) \
-    || { echo "ERROR: cannot list $res"; continue; }
-  printf '%s' "$json" | jq -r --arg res "$res" '
-    .items[]
-    | select(any(.metadata.finalizers[]?; . == "ngrok.com/finalizer" or . == "k8s.ngrok.com/finalizer"))
-    | "\($res) \(.metadata.namespace)/\(.metadata.name)"'
-done
-```
-
-### Manual fallback
-
-If an object is still listed, for example because it is outside every 1.0
-release's `watchNamespace`, remove the ngrok finalizers by hand. This removes
-only the two ngrok keys, keeps every other finalizer, and makes no ngrok API
-call.
-
-Like the api-manager, it assumes the object was migrated, so it does not check
-for a v1 twin. If the object is being deleted and was never migrated, its ID
-is lost.
-
-The `resourceVersion` in the patch makes it fail instead of overwriting a
-change made since the object was listed; run it again if it does.
-
-```bash
-for res in \
-  agentendpoints.ngrok.k8s.ngrok.com \
-  cloudendpoints.ngrok.k8s.ngrok.com \
-  kubernetesoperators.ngrok.k8s.ngrok.com \
-  ngroktrafficpolicies.ngrok.k8s.ngrok.com \
-  domains.ingress.k8s.ngrok.com \
-  ippolicies.ingress.k8s.ngrok.com \
-  boundendpoints.bindings.k8s.ngrok.com
-do
-  crd=$(kubectl get crd "$res" --ignore-not-found -o name) \
-    || { echo "ERROR: cannot read CRD $res"; continue; }
-  [ -n "$crd" ] || continue  # legacy CRD not installed
-  json=$(kubectl get "$res" -A -o json) \
-    || { echo "ERROR: cannot list $res"; continue; }
-  printf '%s' "$json" | jq -r '
-    .items[]
-    | select(any(.metadata.finalizers[]?; . == "ngrok.com/finalizer" or . == "k8s.ngrok.com/finalizer"))
-    | [ .metadata.namespace,
-        .metadata.name,
-        .metadata.resourceVersion,
-        ([.metadata.finalizers[] | select(. != "ngrok.com/finalizer" and . != "k8s.ngrok.com/finalizer")] | tojson)
-      ] | @tsv' |
-  while IFS=$'\t' read -r ns name rv keep; do
-    kubectl patch "$res" "$name" -n "$ns" --type=merge \
-      -p "{\"metadata\":{\"resourceVersion\":\"$rv\",\"finalizers\":$keep}}"
-  done
-done
-```
-
-## KubernetesOperator
-
-1.0 reconciles only the `ngrok.com/v1` KubernetesOperator, which api-manager
-creates for its release. A leftover `ngrok.k8s.ngrok.com/v1alpha1`
-KubernetesOperator is ignored apart from losing its finalizer, and the
-uninstall hook no longer deletes it before draining. Nothing to do if you
-upgraded through 0.25 (see [Upgrading to 0.25](upgrading-to-0.25.md)).
-
-## AgentEndpoint
-
-1.0 reconciles only `ngrok.com/v1` AgentEndpoints. A
-`ngrok.k8s.ngrok.com/v1alpha1` AgentEndpoint without a `ngrok.com/v1` twin
-stays in the cluster, but its endpoint goes offline as soon as the 1.0 agent
-starts. Migrate each one on 0.25 first, as described in the
-[0.25 guide](upgrading-to-0.25.md#agent-endpoints).
-
-An AgentEndpoint has no ngrok ID, so unlike the other kinds a missed one can
-still be re-created as `ngrok.com/v1` on 1.0, and its endpoint comes back
-online.
-
-## CloudEndpoint
-
-1.0 reconciles only `ngrok.com/v1` CloudEndpoints. A
-`ngrok.k8s.ngrok.com/v1alpha1` CloudEndpoint stays in the cluster but no
-longer updates or deletes its ngrok endpoint. Migrate each one on 0.25 first,
-as described in the
-[0.25 guide](upgrading-to-0.25.md#cloud-endpoints).
-
-A v1 CloudEndpoint created on 1.0 for a legacy one gets a new endpoint, not
-the legacy endpoint's ID. The old endpoint keeps its URL until you delete it in
-the ngrok dashboard or with the ngrok API, so the new one can't take that URL
-unless both enable pooling.
-
-## IPPolicy
-
-1.0 reconciles only the `ngrok.com/v1` IPPolicy. A leftover
-`ingress.k8s.ngrok.com/v1alpha1` IPPolicy is ignored apart from losing its
-finalizer: 1.0 neither updates nor deletes its ngrok IP policy. Nothing to do
-if you migrated on 0.25 (see [Upgrading to 0.25](upgrading-to-0.25.md)). A v1
-IPPolicy first created on 1.0 gets a new IP policy ID, so update any
-`restrict-ips` traffic policy that names the old `ipp_...` ID.
-
-## The uninstall hook uses a new kubectl image
-
-The pre-delete hook that drains the operator on `helm uninstall` no longer
-runs `bitnami/kubectl:latest`, which Bitnami no longer updates. It runs
-`alpine/kubectl:latest`. The hook pod also runs as UID 1001 with no
-capabilities.
-
-Nothing to do if you never set `components.cleanupHook.image`, your cluster
-pulls from Docker Hub, and you don't upgrade with `--reuse-values`.
-Otherwise, before upgrading:
-
-- If you upgrade with `--reuse-values`, Helm keeps the old chart's defaults,
-  so the hook keeps `bitnami/kubectl`. Upgrade with
-  `--reset-then-reuse-values` instead, or set
+- **You upgrade with `--reuse-values`.** Helm keeps the old default, so the
+  hook keeps `bitnami/kubectl`. Use `--reset-then-reuse-values`, or set
   `components.cleanupHook.image.repository` to `alpine/kubectl`.
-- If you set `components.cleanupHook.image.repository` to `bitnami/kubectl`,
-  change it to `alpine/kubectl`. If you mirror images, mirror
-  `alpine/kubectl` and point the repository at your mirror.
-- If you set `components.cleanupHook.image.tag` to a Bitnami tag, such as
-  `1.33.4-debian-12-r0`, remove it or use a tag that `alpine/kubectl`
-  publishes, such as `1.37.4`.
-
-If the hook can't pull its image, `helm uninstall` fails before it drains the
-operator.
-
-To pin the image, set `components.cleanupHook.image.digest`, which takes
-precedence over `tag`:
+- **You set `components.cleanupHook.image`.** Change `bitnami/kubectl` to
+  `alpine/kubectl`, and remove any Bitnami tag such as `1.33.4-debian-12-r0`
+  or replace it with an `alpine/kubectl` tag such as `1.37.4`.
+- **You mirror images.** Mirror `alpine/kubectl` and point the repository at
+  your mirror. To pin it, set `digest`, which wins over `tag`:
 
 ```yaml
 components:
@@ -443,3 +221,89 @@ components:
       repository: registry.example.com/alpine/kubectl
       digest: sha256:<digest>
 ```
+
+## Replace Kubernetes bindings
+
+1.0 removes Kubernetes bindings. Endpoints started with
+`--binding kubernetes` are no longer projected into the cluster, and the
+bindings-forwarder Deployment is gone. Use
+[private endpoints](../specs/features/private-endpoints.md)
+(`ngrok.features.privateEndpoints.enabled`) instead: the endpoint owner
+starts a private endpoint on a `*.ngrok.direct` URL, and pods call
+`https://my-svc.ngrok.direct` instead of `http://my-svc.my-ns`.
+
+Switch callers before upgrading if you can. The old `my-svc.my-ns` names stop
+working when 1.0 starts.
+
+## Upgrade
+
+Upgrade a separate `ngrok-crds` release first, then each operator release:
+
+```bash
+helm repo update ngrok
+helm upgrade <release> ngrok/ngrok-operator -n <namespace> --version <1.0.x> --values <your-values.yaml> --wait
+```
+
+On start, 1.0 removes the operator's finalizers (`ngrok.com/finalizer` and
+`k8s.ngrok.com/finalizer`) from every legacy object it watches, so that 1.1
+can delete the legacy CRDs without objects getting stuck. This never calls
+the ngrok API, and other finalizers are left alone.
+
+## After you upgrade
+
+### Check that no legacy object keeps an ngrok finalizer
+
+Run this before upgrading to 1.1. No row should list `ngrok.com/finalizer` or
+`k8s.ngrok.com/finalizer`.
+
+```bash
+kubectl get agentendpoints.ngrok.k8s.ngrok.com,cloudendpoints.ngrok.k8s.ngrok.com,kubernetesoperators.ngrok.k8s.ngrok.com,ngroktrafficpolicies.ngrok.k8s.ngrok.com,domains.ingress.k8s.ngrok.com,ippolicies.ingress.k8s.ngrok.com,boundendpoints.bindings.k8s.ngrok.com \
+  -A -o custom-columns='KIND:.kind,NAMESPACE:.metadata.namespace,NAME:.metadata.name,FINALIZERS:.metadata.finalizers'
+```
+
+If an object is still listed, for example because no 1.0 release watches its
+namespace, run `kubectl edit <kind> <name> -n <namespace>` and delete those
+two lines under `metadata.finalizers`. Leave other finalizers alone. This
+makes no ngrok API call.
+
+### Delete bindings leftovers
+
+Upgrading deletes no Services. Each `BoundEndpoint` left two Services that no
+longer work. Once nothing calls the old `my-svc.my-ns` names, delete them,
+the bindings TLS Secret and the `BoundEndpoint` objects. The label selectors
+match only this install's Services. The second Service command may find
+nothing; it covers Services last written before 0.24.
+
+```bash
+kubectl delete service -A -l ngrok.com/endpoint-binding-namespace=<operator-namespace>
+kubectl delete service -A -l bindings.k8s.ngrok.com/endpoint-binding-namespace=<operator-namespace>
+kubectl delete secret -n <operator-namespace> ngrok-operator-default-tls --ignore-not-found
+kubectl delete boundendpoints.bindings.k8s.ngrok.com -n <operator-namespace> --all
+```
+
+### Check your ngrok account for leftovers
+
+1.1 deletes the legacy objects without calling the ngrok API. So an endpoint,
+domain or IP policy behind a legacy object that you never migrated stays in
+your ngrok account. List your endpoints, domains and IP policies in the
+[ngrok dashboard](https://dashboard.ngrok.com) or with the ngrok API. For each
+one that no `ngrok.com/v1` object manages, delete it, or manage it again as
+in [What happens to an object you miss](#what-happens-to-an-object-you-miss).
+
+## Roll back
+
+`helm rollback` to 0.25 works. The legacy CRDs are still installed, and 0.25
+serves the `ngrok.com/v1` objects as before. Roll back only to 0.25, not
+further.
+
+## Coming in 1.1
+
+**1.1 removes the `v1alpha1` kinds completely.** Stop creating them now, and
+remove them from your Helm charts, GitOps repos and manifests before you
+upgrade to 1.1. After the CRDs are gone, an apply that still has those kinds
+fails.
+
+1.1 deletes the legacy CRDs from the chart. Kubernetes deletes every object
+still stored under them. Because 1.0 removed their finalizers,
+nothing gets stuck and no ngrok resource is touched. Before you upgrade to
+1.1, the finalizer check above must list no ngrok finalizers.
