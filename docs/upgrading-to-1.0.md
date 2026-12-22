@@ -94,6 +94,11 @@ kubectl get agentendpoints.ngrok.com,cloudendpoints.ngrok.com,trafficpolicies.ng
   -A -o custom-columns='KIND:.kind,NAMESPACE:.metadata.namespace,NAME:.metadata.name,ID:.status.id,READY:.status.conditions[?(@.type=="Ready")].status'
 ```
 
+Expect some legacy Domains with no v1 row. The operator migrates only the
+Domains it still uses. A legacy Domain whose hostname no Ingress, Gateway or
+Service uses is left over from a deleted Ingress. It is harmless and needs no
+action.
+
 ### What happens to an object you miss
 
 1.0 ignores legacy objects. Their ngrok resources are never changed or
@@ -130,6 +135,16 @@ such as the `ngrok.com/traffic-policy` annotation, need no change.
 grep -rniE 'NgrokTrafficPolicy|ngrok\.k8s\.ngrok\.com' <your-manifests-dir>
 ```
 
+A directory search misses objects that a Helm chart renders and objects
+someone applied by hand. To check the live cluster too, run these. Skip the
+second one if you don't use the Gateway API. A match inside the
+`last-applied-configuration` annotation can be out of date.
+
+```bash
+kubectl get ingress -A -o yaml | grep -niE 'NgrokTrafficPolicy|ngrok\.k8s\.ngrok\.com'
+kubectl get httproutes.gateway.networking.k8s.io -A -o yaml | grep -niE 'NgrokTrafficPolicy|ngrok\.k8s\.ngrok\.com'
+```
+
 ## Rename `k8s.ngrok.com/*` annotations
 
 1.0 reads ngrok annotations only under `ngrok.com/`. A forgotten key silently
@@ -155,6 +170,14 @@ only the keys in the table matter.
 
 ```bash
 grep -rnE '(^|[^.])k8s\.ngrok\.com/' <your-manifests-dir>
+```
+
+To check the live cluster too, run these. Skip the second one if you don't
+use the Gateway API.
+
+```bash
+kubectl get ingress,service -A -o yaml | grep -nE '(^|[^.])k8s\.ngrok\.com/'
+kubectl get gateways.gateway.networking.k8s.io -A -o yaml | grep -nE '(^|[^.])k8s\.ngrok\.com/'
 ```
 
 The operator's own `k8s.ngrok.com/computed-url` annotation needs nothing:
@@ -258,6 +281,15 @@ kubectl delete secret -n <operator-namespace> ngrok-operator-default-tls --ignor
 kubectl delete boundendpoints.bindings.k8s.ngrok.com -n <operator-namespace> --all
 ```
 
+### Check your ngrok account for leftovers
+
+1.1 deletes the legacy objects without calling the ngrok API. So an endpoint,
+domain or IP policy behind a legacy object that you never migrated stays in
+your ngrok account. List your endpoints, domains and IP policies in the
+[ngrok dashboard](https://dashboard.ngrok.com) or with the ngrok API. For each
+one that no `ngrok.com/v1` object manages, delete it, or manage it again as
+in [What happens to an object you miss](#what-happens-to-an-object-you-miss).
+
 ## Roll back
 
 `helm rollback` to 0.25 works. The legacy CRDs are still installed, and 0.25
@@ -266,7 +298,12 @@ further.
 
 ## Coming in 1.1
 
-1.1 deletes the legacy `v1alpha1` CRDs from the chart. Kubernetes deletes
-every object still stored under them. Because 1.0 removed their finalizers,
+**1.1 removes the `v1alpha1` kinds completely.** Stop creating them now, and
+remove them from your Helm charts, GitOps repos and manifests before you
+upgrade to 1.1. After the CRDs are gone, an apply that still has those kinds
+fails.
+
+1.1 deletes the legacy CRDs from the chart. Kubernetes deletes every object
+still stored under them. Because 1.0 removed their finalizers,
 nothing gets stuck and no ngrok resource is touched. Before you upgrade to
 1.1, the finalizer check above must list no ngrok finalizers.
