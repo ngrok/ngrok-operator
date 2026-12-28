@@ -31,8 +31,9 @@ Do steps 1 to 5 while you are on 0.25, where the old and new forms both work.
 ## Notes for your setup
 
 - **Ingress, Gateway API or LoadBalancer Services only.** The operator
-  migrates the endpoints and domains it creates for you. Skip step 1 unless
-  you also wrote ngrok CRDs yourself.
+  migrates the endpoints and domains it creates for you. In step 1, you only
+  need [the check](#check-your-work), unless you also wrote ngrok CRDs
+  yourself.
 - **GitOps (Argo CD, Flux).** In step 1, commit the `ngrok.com/v1` manifests
   next to the legacy ones and sync. Remove the legacy manifests in a later
   commit, once the IDs match. Removing both in one commit lets pruning delete
@@ -74,17 +75,13 @@ For each object:
    ngrok resource ID (`status.id`), so nothing is re-created.
 2. Wait until its `status.id` matches the old object's. AgentEndpoint and
    TrafficPolicy have no ID, so wait for `Ready` to be `True` instead.
-   If the ID never matches and you see an `IPPolicyIDConflict` or
-   `CloudEndpointIDConflict` event, the v1 object already had its own ngrok
-   resource and keeps it. Neither resource is deleted.
-   <!-- TODO(K8SOP-366): add the steps to resolve an ID conflict. -->
 3. Then delete the old object, if you want to. **Never delete it first**: its
    ID goes with it, and the new object creates a new ngrok resource.
 
-To check your work, list both sets. Every legacy row needs a v1 row with the
-same namespace and name, and the same `ID` (or `READY` `True` for
-AgentEndpoint and TrafficPolicy). Ignore kubectl's `Warning:` lines about
-deprecated kinds, here and below.
+### Check your work
+
+List both sets. Ignore kubectl's `Warning:` lines about deprecated kinds,
+here and below.
 
 ```bash
 kubectl get agentendpoints.ngrok.k8s.ngrok.com,cloudendpoints.ngrok.k8s.ngrok.com,ngroktrafficpolicies.ngrok.k8s.ngrok.com,domains.ingress.k8s.ngrok.com,ippolicies.ingress.k8s.ngrok.com \
@@ -94,10 +91,11 @@ kubectl get agentendpoints.ngrok.com,cloudendpoints.ngrok.com,trafficpolicies.ng
   -A -o custom-columns='KIND:.kind,NAMESPACE:.metadata.namespace,NAME:.metadata.name,ID:.status.id,READY:.status.conditions[?(@.type=="Ready")].status'
 ```
 
-Expect some legacy Domains with no v1 row. The operator migrates only the
-Domains it still uses. A legacy Domain whose hostname no Ingress, Gateway or
-Service uses is left over from a deleted Ingress. It is harmless and needs no
-action.
+Every legacy row with an ID needs a v1 row with the same `ID`. Match by ID,
+not by name. A Domain the operator created can have its v1 row in another
+namespace. A legacy row with no ID is fine when its v1 row has one.
+AgentEndpoint and TrafficPolicy have no ID, so their v1 row must show
+`READY` `True`.
 
 ### What happens to an object you miss
 
@@ -237,7 +235,8 @@ working when 1.0 starts.
 
 ## Upgrade
 
-Upgrade a separate `ngrok-crds` release first, then each operator release:
+Upgrade a separate `ngrok-crds` release first, then each operator release.
+The 1.0 CRDs change no objects while the operator is still on 0.25.
 
 ```bash
 helm repo update ngrok
@@ -254,7 +253,8 @@ the ngrok API, and other finalizers are left alone.
 ### Check that no legacy object keeps an ngrok finalizer
 
 Run this before upgrading to 1.1. No row should list `ngrok.com/finalizer` or
-`k8s.ngrok.com/finalizer`.
+`k8s.ngrok.com/finalizer`. It lists legacy kinds only. Your `ngrok.com/v1`
+objects keep their finalizers.
 
 ```bash
 kubectl get agentendpoints.ngrok.k8s.ngrok.com,cloudendpoints.ngrok.k8s.ngrok.com,kubernetesoperators.ngrok.k8s.ngrok.com,ngroktrafficpolicies.ngrok.k8s.ngrok.com,domains.ingress.k8s.ngrok.com,ippolicies.ingress.k8s.ngrok.com,boundendpoints.bindings.k8s.ngrok.com \
@@ -270,25 +270,14 @@ makes no ngrok API call.
 
 Upgrading deletes no Services. Each `BoundEndpoint` left two Services that no
 longer work. Once nothing calls the old `my-svc.my-ns` names, delete them,
-the bindings TLS Secret and the `BoundEndpoint` objects. The label selectors
-match only this install's Services. The second Service command may find
-nothing; it covers Services last written before 0.24.
+the bindings TLS Secret and the `BoundEndpoint` objects. The label selector
+matches only this install's Services.
 
 ```bash
 kubectl delete service -A -l ngrok.com/endpoint-binding-namespace=<operator-namespace>
-kubectl delete service -A -l bindings.k8s.ngrok.com/endpoint-binding-namespace=<operator-namespace>
 kubectl delete secret -n <operator-namespace> ngrok-operator-default-tls --ignore-not-found
 kubectl delete boundendpoints.bindings.k8s.ngrok.com -n <operator-namespace> --all
 ```
-
-### Check your ngrok account for leftovers
-
-1.1 deletes the legacy objects without calling the ngrok API. So an endpoint,
-domain or IP policy behind a legacy object that you never migrated stays in
-your ngrok account. List your endpoints, domains and IP policies in the
-[ngrok dashboard](https://dashboard.ngrok.com) or with the ngrok API. For each
-one that no `ngrok.com/v1` object manages, delete it, or manage it again as
-in [What happens to an object you miss](#what-happens-to-an-object-you-miss).
 
 ## Roll back
 
