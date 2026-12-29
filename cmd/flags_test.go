@@ -17,7 +17,7 @@ import (
 // when called.
 func newRoot() *cobra.Command {
 	root := &cobra.Command{Use: "ngrok-operator"}
-	root.AddCommand(apiCmd(), agentCmd(), privateEndpointForwarderCmd())
+	root.AddCommand(apiCmd(), agentCmd(), privateEndpointForwarderCmd(), computeAPIGatewayCmd())
 	return root
 }
 
@@ -38,7 +38,7 @@ func TestEachEnvNamesOneFlag(t *testing.T) {
 
 func TestValidateCommands(t *testing.T) {
 	flagstest.ClearEnv(t)
-	t.Setenv("NGROK_OPERATOR__ROOT_CAS", "host") // only the agent reads it
+	t.Setenv("NGROK_OPERATOR__ROOT_CAS", "host")
 	require.NoError(t, flags.Validate(newRoot()))
 
 	assert.Empty(t, flags.Unknown(newRoot()))

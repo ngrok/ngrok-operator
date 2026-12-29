@@ -311,6 +311,57 @@
                             },
                             "additionalProperties": false
                         },
+                        "compute": {
+                            "type": "object",
+                            "properties": {
+                                "mode": {
+                                    "type": "string",
+                                    "description": "Use disabled, poll for local reconciliation or remoteAccess for Ship to manage a dedicated namespace",
+                                    "default": "disabled",
+                                    "enum": [
+                                        "disabled",
+                                        "poll",
+                                        "remoteAccess"
+                                    ]
+                                },
+                                "baseURL": {
+                                    "type": "string",
+                                    "description": "URL of the Compute service. Required when Compute is enabled",
+                                    "default": ""
+                                },
+                                "poolJoinKey": {
+                                    "type": "string",
+                                    "description": "Compute pool to join. Empty selects the default pool",
+                                    "default": ""
+                                },
+                                "replicaNamespace": {
+                                    "type": "string",
+                                    "description": "Existing namespace for remote access. Empty creates a separate namespace for this release",
+                                    "default": "",
+                                    "maxLength": 63,
+                                    "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$"
+                                },
+                                "description": {
+                                    "type": "string",
+                                    "description": "Runner description",
+                                    "default": ""
+                                },
+                                "metadata": {
+                                    "type": "object",
+                                    "description": "Runner metadata as a string map",
+                                    "default": {},
+                                    "additionalProperties": {
+                                        "type": "string"
+                                    }
+                                },
+                                "schedulerProps": {
+                                    "type": "object",
+                                    "description": "Scheduling properties advertised by the runner",
+                                    "default": {}
+                                }
+                            },
+                            "additionalProperties": false
+                        },
                         "oneClickDemoMode": {
                             "type": "object",
                             "properties": {
@@ -532,6 +583,75 @@
                     },
                     "additionalProperties": false
                 },
+                "computeGateway": {
+                    "type": "object",
+                    "properties": {
+                        "replicaCount": {
+                            "type": "integer",
+                            "description": "Number of gateway pods serving the pooled endpoint",
+                            "default": 1,
+                            "minimum": 1
+                        },
+                        "clusterResourceAccess": {
+                            "type": "boolean",
+                            "description": "Allow Ship to read node capacity and usage across the cluster",
+                            "default": false
+                        },
+                        "resources": {
+                            "description": "Gateway resource requests and limits"
+                        },
+                        "podAnnotations": {
+                            "description": "Overrides `components.common.podAnnotations` for the Compute gateway"
+                        },
+                        "podLabels": {
+                            "description": "Overrides `components.common.podLabels` for the Compute gateway"
+                        },
+                        "nodeSelector": {
+                            "description": "Overrides `components.common.nodeSelector` for the Compute gateway"
+                        },
+                        "tolerations": {
+                            "description": "Overrides `components.common.tolerations` for the Compute gateway"
+                        },
+                        "affinity": {
+                            "description": "Overrides `components.common.affinity` for the Compute gateway"
+                        },
+                        "podAffinityPreset": {
+                            "description": "Overrides `components.common.podAffinityPreset` for the Compute gateway"
+                        },
+                        "podAntiAffinityPreset": {
+                            "description": "Overrides `components.common.podAntiAffinityPreset` for the Compute gateway"
+                        },
+                        "nodeAffinityPreset": {
+                            "description": "Overrides `components.common.nodeAffinityPreset` for the Compute gateway",
+                            "$ref": "#/properties/components/properties/common/properties/nodeAffinityPreset"
+                        },
+                        "topologySpreadConstraints": {
+                            "description": "Overrides `components.common.topologySpreadConstraints` for the Compute gateway"
+                        },
+                        "priorityClassName": {
+                            "description": "Overrides `components.common.priorityClassName` for the Compute gateway"
+                        },
+                        "extraEnv": {
+                            "description": "Overrides `components.common.extraEnv` for the Compute gateway"
+                        },
+                        "lifecycle": {
+                            "description": "Overrides `components.common.lifecycle` for the Compute gateway"
+                        },
+                        "extraVolumes": {
+                            "description": "Overrides `components.common.extraVolumes` for the Compute gateway"
+                        },
+                        "extraVolumeMounts": {
+                            "description": "Overrides `components.common.extraVolumeMounts` for the Compute gateway"
+                        },
+                        "terminationGracePeriodSeconds": {
+                            "description": "Overrides `components.common.terminationGracePeriodSeconds` for the Compute gateway"
+                        },
+                        "updateStrategy": {
+                            "description": "Overrides `components.common.updateStrategy` for the Compute gateway"
+                        }
+                    },
+                    "additionalProperties": false
+                },
                 "agent": {
                     "type": "object",
                     "properties": {
@@ -743,80 +863,6 @@
                                     "default": {}
                                 }
                             }
-                        }
-                    },
-                    "additionalProperties": false
-                }
-            },
-            "additionalProperties": false
-        },
-        "computeBaseURL": {
-            "type": "string",
-            "description": "Base URL for the Compute service",
-            "default": ""
-        },
-        "compute": {
-            "type": "object",
-            "description": "Compute mode configuration and metadata passed to the KubernetesOperator API resource.",
-            "default": {}
-        },
-        "computeGateway": {
-            "type": "object",
-            "properties": {
-                "podAnnotations": {
-                    "type": "object",
-                    "description": "Custom pod annotations to apply to gateway pods. If not set, falls back to podAnnotations.",
-                    "default": {}
-                },
-                "priorityClassName": {
-                    "type": "string",
-                    "description": "Priority class for pod scheduling.",
-                    "default": ""
-                },
-                "replicaCount": {
-                    "type": "number",
-                    "description": "The number of gateway replicas to run. The ngrok endpoint is pooled, so several replicas serve the same URL.",
-                    "default": 1
-                },
-                "terminationGracePeriodSeconds": {
-                    "type": "number",
-                    "description": "Grace period for gateway pod termination.",
-                    "default": 30
-                },
-                "nodeSelector": {
-                    "type": "object",
-                    "description": "Node labels for gateway pod assignment.",
-                    "default": {}
-                },
-                "tolerations": {
-                    "type": "array",
-                    "description": "Tolerations for gateway pod assignment.",
-                    "default": [],
-                    "items": {}
-                },
-                "topologySpreadConstraints": {
-                    "type": "array",
-                    "description": "Topology spread constraints for gateway pod assignment.",
-                    "default": [],
-                    "items": {}
-                },
-                "clusterResourceAccess": {
-                    "type": "boolean",
-                    "description": "Grant the gateway cluster-wide read access to nodes and node metrics, so Compute can show the cluster's CPU and memory.",
-                    "default": false
-                },
-                "resources": {
-                    "type": "object",
-                    "properties": {
-                        "limits": {
-                            "type": "object",
-                            "description": "The resources limits for the container",
-                            "default": {}
-                        },
-                        "requests": {
-                            "type": "object",
-                            "description": "The requested resources for the container",
-                            "default": {}
                         }
                     },
                     "additionalProperties": false

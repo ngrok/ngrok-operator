@@ -18,7 +18,6 @@ package cmd
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -61,6 +60,7 @@ import (
 	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
+	"github.com/ngrok/ngrok-operator/internal/compute"
 	"github.com/ngrok/ngrok-operator/internal/controller"
 	computecontroller "github.com/ngrok/ngrok-operator/internal/controller/compute"
 	gatewaycontroller "github.com/ngrok/ngrok-operator/internal/controller/gateway"
@@ -97,28 +97,18 @@ type apiManagerOpts struct {
 	flags.ManagerOptions
 
 	// flags
-	electionID              string
-	serverAddr              string
-	apiURL                  string
-	ingressControllerName   string
-	ingressWatchNamespace   string
-	ngrokMetadata           map[string]string
-	description             string
-	log                     *flags.LogOptions
-	clusterDomain           string
-	computeBaseURL          string
-	computeRemoteAccess     bool
-	computeGatewayName      string
-	computeReplicaNamespace string
-	computeMetadata         string
+	electionID            string
+	serverAddr            string
+	apiURL                string
+	ingressControllerName string
+	ingressWatchNamespace string
+	ngrokMetadata         map[string]string
+	description           string
+	log                   *flags.LogOptions
+	clusterDomain         string
+	compute               compute.Config
+	computeGatewayName    string
 
-	// when true, ngrok-op will allow required fields to be optional
-	// then it will go Ready and log errors about registration state due to missing required fields
-	// this is useful for marketplace installations where our users do not have a chance to add their required configuration
-	// yet we still want a 1-click install to work
-	//
-	// when false, ngrok-op will require all required fields to be present before going Ready
-	// and will log errors about missing required fields
 	oneClickDemoMode bool
 
 	// feature flags
@@ -156,11 +146,14 @@ func apiCmd() *cobra.Command {
 	flags.ClusterDomain(fs, &opts.clusterDomain)
 	flags.IngressControllerName(fs, &opts.ingressControllerName)
 	flags.IngressWatchNamespace(fs, &opts.ingressWatchNamespace)
-	fs.StringVar(&opts.computeMetadata, "compute-metadata", "", "JSON compute metadata block to include in the KubernetesOperator API resource metadata")
-	fs.StringVar(&opts.computeBaseURL, "compute-base-url", "", "The base URL of the compute service")
-	fs.BoolVar(&opts.computeRemoteAccess, "compute-remote-access", false, "Provision remote Kubernetes API access for Compute")
+	flags.ComputeMode(fs, (*string)(&opts.compute.Mode))
+	flags.ComputeBaseURL(fs, &opts.compute.BaseURL)
+	flags.ComputeReplicaNamespace(fs, &opts.compute.ReplicaNamespace)
+	flags.ComputePoolJoinKey(fs, &opts.compute.PoolJoinKey)
+	flags.ComputeDescription(fs, &opts.compute.Description)
+	flags.ComputeMetadata(fs, &opts.compute.Metadata)
+	flags.ComputeSchedulerProps(fs, &opts.compute.SchedulerProps)
 	fs.StringVar(&opts.computeGatewayName, "compute-gateway-name", "ngrok-operator-gateway", "Deployment serving the Compute Kubernetes API endpoint")
-	fs.StringVar(&opts.computeReplicaNamespace, "compute-replica-namespace", "ngrok-compute", "Namespace where Compute manages replicas")
 
 	// feature flags
 	flags.OneClickDemoMode(fs, &opts.oneClickDemoMode)
@@ -187,6 +180,15 @@ func startOperator(ctx context.Context, opts apiManagerOpts) error {
 
 	buildInfo := version.Get()
 	setupLog.Info("starting api-manager", "version", buildInfo.Version, "commit", buildInfo.GitCommit)
+
+	var ok bool
+	opts.namespace, ok = os.LookupEnv("POD_NAMESPACE")
+	if !ok {
+		return errors.New("POD_NAMESPACE environment variable should be set, but was not")
+	}
+	if err := opts.compute.Validate(opts.namespace); err != nil {
+		return err
+	}
 
 	// create default kubernetes config and clientset
 	k8sConfig := ctrl.GetConfigOrDie()
@@ -258,15 +260,6 @@ func startOperator(ctx context.Context, opts apiManagerOpts) error {
 			}
 
 		}
-	}
-
-	var ok bool
-	opts.namespace, ok = os.LookupEnv("POD_NAMESPACE")
-	if !ok {
-		return errors.New("POD_NAMESPACE environment variable should be set, but was not")
-	}
-	if opts.computeRemoteAccess && opts.computeReplicaNamespace == opts.namespace {
-		return errors.New("compute replica namespace must differ from the operator namespace")
 	}
 
 	mgr, err := loadManager(k8sConfig, opts)
@@ -405,91 +398,23 @@ func runNormalMode(ctx context.Context, opts apiManagerOpts, k8sClient client.Cl
 	// please attach these to a feature set
 	// +kubebuilder:scaffold:builder
 
-	computeMode := resolveComputeMode(opts.computeMetadata, opts.computeRemoteAccess)
-	if computeMode.legacyEnabledConfigured {
-		setupLog.Info("compute.enabled is deprecated; use compute.poller.enabled")
+	registration := &ngrokcontroller.KubernetesOperatorReconciler{
+		Client:            mgr.GetClient(),
+		Log:               ctrl.Log.WithName("controllers").WithName("KubernetesOperator"),
+		Scheme:            mgr.GetScheme(),
+		Recorder:          mgr.GetEventRecorder("kubernetes-operator-controller"),
+		K8sOpNamespace:    opts.namespace,
+		K8sOpName:         opts.ReleaseName,
+		NgrokClientset:    ngrokClientset,
+		DrainOrchestrator: drainOrchestrator,
 	}
-	if computeMode.remoteAccessOverridesPoller {
-		setupLog.Info("remote access enabled; app-replica poller will not start")
-	}
-
-	// Runner protocol client for compute runners. It is shared by the
-	// app-replica poller (register + status exchange), the remote-access
-	// publisher (registration precedes access publication), and the
-	// KubernetesOperator deletion path (decommission on permanent removal).
-	var computeRunnerClient *computecontroller.RunnerClient
-	computeMeta := computecontroller.ParseComputeMetadata(opts.computeMetadata)
-	if computeMode.pollerEnabled || opts.computeRemoteAccess {
-		reconcileMode := "poll"
-		if opts.computeRemoteAccess {
-			reconcileMode = "server"
-		}
-		computeRunnerClient = &computecontroller.RunnerClient{
-			NgrokBaseClient: ngrok.NewBaseClient(ngrokClientConfig),
-			ComputeBaseURL:  opts.computeBaseURL,
-			JoinKey:         computeMeta.PoolJoinKey,
-			ReconcileMode:   reconcileMode,
-			Description:     computeMeta.Description,
-			Metadata:        computeMeta.Metadata,
-			Version:         version.GetVersion(),
+	if opts.compute.Mode != compute.Disabled {
+		if err := enableComputeFeatureSet(opts, mgr, k8sClient, ngrokClientConfig, registration); err != nil {
+			return fmt.Errorf("unable to enable Compute: %w", err)
 		}
 	}
-	var decommissionComputeRunner func(context.Context, string) error
-	if computeRunnerClient != nil {
-		decommissionComputeRunner = computeRunnerClient.DecommissionByKubernetesOperatorID
-	}
-
-	// Always register the ngrok KubernetesOperator controller. It is independent of the feature set.
-	if err := (&ngrokcontroller.KubernetesOperatorReconciler{
-		Client:                    mgr.GetClient(),
-		Log:                       ctrl.Log.WithName("controllers").WithName("KubernetesOperator"),
-		Scheme:                    mgr.GetScheme(),
-		Recorder:                  mgr.GetEventRecorder("kubernetes-operator-controller"),
-		K8sOpNamespace:            opts.namespace,
-		K8sOpName:                 opts.ReleaseName,
-		NgrokClientset:            ngrokClientset,
-		DrainOrchestrator:         drainOrchestrator,
-		DecommissionComputeRunner: decommissionComputeRunner,
-		ComputeMetadata:           json.RawMessage(opts.computeMetadata),
-	}).SetupWithManager(mgr); err != nil {
-		setupLog.Error(err, "unable to create controller", "controller", "KubernetesOperator")
-		os.Exit(1)
-	}
-
-	if opts.computeRemoteAccess {
-		if err := mgr.Add(&computecontroller.RemoteAccess{
-			Client: mgr.GetClient(), Log: ctrl.Log.WithName("controllers").WithName("ComputeRemoteAccess"),
-			Namespace: opts.namespace, K8sOpName: opts.ReleaseName,
-			RunnerAPI:   computeRunnerClient,
-			GatewayName: opts.computeGatewayName, ReplicaNamespace: opts.computeReplicaNamespace,
-			Interval: 10 * time.Second,
-		}); err != nil {
-			return fmt.Errorf("unable to add Compute remote access: %w", err)
-		}
-	}
-
-	// App-replica poller: polls the runner status exchange and reconciles
-	// Deployments. Only run it for poll-mode runners (self-hosted / VM groups).
-	// Server-reconciled pools (DOKS/LKE) install the operator agent-only with
-	// the poller disabled; there compute converges replicas directly via the
-	// cluster API, and running the poller would reap compute's resources as
-	// orphans (it polls an empty desired set and deletes everything labeled with
-	// a replica id). Remote access likewise overrides the poller.
-	if computeMode.pollerEnabled {
-		if err := mgr.Add(&computecontroller.AppReplicaPoller{
-			Client:          mgr.GetClient(),
-			Log:             ctrl.Log.WithName("controllers").WithName("AppReplicaPoller"),
-			Namespace:       opts.namespace,
-			K8sOpName:       opts.ReleaseName,
-			K8sOpNamespace:  opts.namespace,
-			RunnerAPI:       computeRunnerClient,
-			ComputeMeta:     computeMeta,
-			PollingInterval: 3 * time.Second,
-		}); err != nil {
-			return fmt.Errorf("unable to add AppReplicaPoller: %w", err)
-		}
-	} else {
-		setupLog.Info("app-replica poller disabled (not a poll-mode compute runner)")
+	if err := registration.SetupWithManager(mgr); err != nil {
+		return fmt.Errorf("unable to create KubernetesOperator controller: %w", err)
 	}
 
 	// Always register the legacy finalizer sweeper. It strips ngrok finalizers
@@ -951,39 +876,44 @@ func createKubernetesOperator(ctx context.Context, client client.Client, opts ap
 	return err
 }
 
-type computeMode struct {
-	pollerEnabled               bool
-	legacyEnabledConfigured     bool
-	remoteAccessOverridesPoller bool
-}
-
-// resolveComputeMode selects exactly one Compute reconciliation mode. Remote
-// access takes precedence over polling. compute.poller.enabled takes precedence
-// over the deprecated compute.enabled field.
-func resolveComputeMode(computeMetadataJSON string, remoteAccessEnabled bool) computeMode {
-	if computeMetadataJSON == "" {
-		return computeMode{}
+// Compute works in the release namespace even when the manager cache watches a different Ingress namespace.
+func enableComputeFeatureSet(opts apiManagerOpts, mgr ctrl.Manager, k8sClient client.Client, cfg *ngrok.ClientConfig, registration *ngrokcontroller.KubernetesOperatorReconciler) error {
+	c := opts.compute
+	runner := &computecontroller.RunnerClient{
+		NgrokBaseClient: ngrok.NewBaseClient(cfg),
+		ComputeBaseURL:  c.BaseURL,
+		JoinKey:         c.PoolJoinKey,
+		Description:     c.Description,
+		Metadata:        c.Metadata,
+		SchedulerProps:  c.SchedulerProps,
+		Version:         version.GetVersion(),
 	}
-	var meta struct {
-		Enabled *bool `json:"enabled"`
-		Poller  *struct {
-			Enabled *bool `json:"enabled"`
-		} `json:"poller"`
-	}
-	if err := json.Unmarshal([]byte(computeMetadataJSON), &meta); err != nil {
-		return computeMode{}
-	}
-
-	pollerRequested := true // Preserve legacy compute metadata behavior.
-	if meta.Poller != nil && meta.Poller.Enabled != nil {
-		pollerRequested = *meta.Poller.Enabled
-	} else if meta.Enabled != nil {
-		pollerRequested = *meta.Enabled
-	}
-
-	return computeMode{
-		pollerEnabled:               pollerRequested && !remoteAccessEnabled,
-		legacyEnabledConfigured:     meta.Enabled != nil,
-		remoteAccessOverridesPoller: pollerRequested && remoteAccessEnabled,
+	registration.DecommissionComputeRunner = runner.DecommissionByKubernetesOperatorID
+	registration.ComputeMetadata = c.RegistrationMetadata()
+	switch c.Mode {
+	case compute.RemoteAccess:
+		runner.ReconcileMode = "server"
+		return mgr.Add(&computecontroller.RemoteAccess{
+			Client:           k8sClient,
+			Log:              ctrl.Log.WithName("controllers").WithName("ComputeRemoteAccess"),
+			Namespace:        opts.namespace,
+			K8sOpName:        opts.ReleaseName,
+			RunnerAPI:        runner,
+			GatewayName:      opts.computeGatewayName,
+			ReplicaNamespace: c.ReplicaNamespace,
+			Interval:         10 * time.Second,
+		})
+	case compute.Poll:
+		runner.ReconcileMode = "poll"
+		return mgr.Add(&computecontroller.AppReplicaPoller{
+			Client:          k8sClient,
+			Namespace:       opts.namespace,
+			K8sOpName:       opts.ReleaseName,
+			RunnerAPI:       runner,
+			ClusterDomain:   opts.clusterDomain,
+			PollingInterval: 3 * time.Second,
+		})
+	default:
+		return fmt.Errorf("unexpected Compute mode %q", c.Mode)
 	}
 }

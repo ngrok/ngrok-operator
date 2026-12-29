@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-logr/logr"
 	"github.com/ngrok/ngrok-operator/internal/computeapi"
+	"github.com/ngrok/ngrok-operator/internal/flags"
 	"github.com/spf13/cobra"
 	ctrl "sigs.k8s.io/controller-runtime"
 )
@@ -57,7 +58,7 @@ func computeAPIGatewayCmd() *cobra.Command {
 			}()
 
 			listener, err := computeapi.Listen(ctx, computeapi.EndpointConfig{
-				URLFile: endpointFile, Authtoken: os.Getenv("NGROK_AUTHTOKEN"),
+				URLFile: endpointFile, Authtoken: os.Getenv("NGROK_ACCESS_TOKEN"),
 				ConnectURL: serverAddr, RootCAs: rootCAs,
 				Logger: slog.New(logr.ToSlogHandler(ctrl.Log.WithName("compute-api").WithName("agent"))),
 			})
@@ -65,7 +66,11 @@ func computeAPIGatewayCmd() *cobra.Command {
 				_ = healthServer.Shutdown(context.Background())
 				return err
 			}
-			defer listener.Agent().Disconnect()
+			defer func() {
+				if err := listener.Agent().Disconnect(); err != nil {
+					ctrl.Log.Error(err, "disconnect Compute gateway")
+				}
+			}()
 			ready.Store(true)
 
 			server := &http.Server{Handler: gateway, ReadHeaderTimeout: 10 * time.Second}
@@ -99,7 +104,7 @@ func computeAPIGatewayCmd() *cobra.Command {
 	cmd.Flags().StringVar(&caFile, "ca-file", "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt", "Kubernetes CA bundle")
 	cmd.Flags().StringVar(&endpointFile, "endpoint-file", "/etc/ngrok/compute-api/endpoint", "Internal ngrok endpoint URL file")
 	cmd.Flags().StringVar(&accessKeyHashFile, "access-key-hash-file", "/etc/ngrok/compute-api/access-key-sha256", "SHA-256 verifier for the Compute access key")
-	cmd.Flags().StringVar(&serverAddr, "server-addr", "", "The address of the ngrok server to use for the endpoint")
-	cmd.Flags().StringVar(&rootCAs, "root-cas", "trusted", "trusted (default) or host: use the trusted ngrok agent CA or the host CA")
+	flags.ServerAddr(cmd.Flags(), &serverAddr)
+	flags.RootCAs(cmd.Flags(), &rootCAs)
 	return cmd
 }

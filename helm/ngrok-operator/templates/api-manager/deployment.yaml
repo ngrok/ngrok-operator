@@ -1,3 +1,23 @@
+{{- range $old := list "compute" "computeBaseURL" "computeGateway" }}
+{{- if hasKey $.Values $old }}
+{{- fail (printf "%s moved to ngrok.features.compute and components.computeGateway" $old) }}
+{{- end }}
+{{- end }}
+{{- $compute := .Values.ngrok.features.compute }}
+{{- if not (has $compute.mode (list "disabled" "poll" "remoteAccess")) }}
+{{- fail "ngrok.features.compute.mode must be disabled, poll or remoteAccess" }}
+{{- end }}
+{{- if ne $compute.mode "disabled" }}
+{{- if .Values.ngrok.features.oneClickDemoMode.enabled }}
+{{- fail "Compute requires operator credentials. Disable one-click demo mode." }}
+{{- end }}
+{{- if not $compute.baseURL }}
+{{- fail "Set ngrok.features.compute.baseURL when Compute is enabled" }}
+{{- end }}
+{{- if and (eq $compute.mode "poll") $compute.replicaNamespace }}
+{{- fail "Poll mode runs replicas in the operator namespace" }}
+{{- end }}
+{{- end }}
 {{- $component := "controller" }}
 {{- $values := fromYaml (include "ngrok-operator.componentValues" (dict "context" $ "component" "apiManager")) }}
 apiVersion: apps/v1
@@ -80,16 +100,8 @@ spec:
         - /ngrok-operator
         args:
         - api-manager
-        {{- with .Values.computeBaseURL }}
-        - --compute-base-url={{ . }}
-        {{- end }}
-        {{- with .Values.compute }}
-        - {{ printf "--compute-metadata=%s" (toJson .) | quote }}
-        {{- end }}
-        {{- if (and (hasKey .Values.compute "remoteAccess") .Values.compute.remoteAccess.enabled) }}
-        - --compute-remote-access=true
+        {{- if eq .Values.ngrok.features.compute.mode "remoteAccess" }}
         - --compute-gateway-name={{ include "ngrok-operator.computeGatewayName" . }}
-        - --compute-replica-namespace={{ include "ngrok-operator.computeReplicaNamespace" . }}
         {{- end }}
         - --release-name={{ .Release.Name }}
         - --health-probe-bind-address=:8081

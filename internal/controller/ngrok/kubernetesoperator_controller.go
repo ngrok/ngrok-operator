@@ -41,6 +41,7 @@ import (
 	"github.com/ngrok/ngrok-api-go/v9"
 	commonv1alpha1 "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
+	"github.com/ngrok/ngrok-operator/internal/compute"
 	"github.com/ngrok/ngrok-operator/internal/controller"
 	"github.com/ngrok/ngrok-operator/internal/drain"
 	"github.com/ngrok/ngrok-operator/internal/ngrokapi"
@@ -73,7 +74,7 @@ type KubernetesOperatorReconciler struct {
 	// - HandleDrain() for executing the drain workflow
 	DrainOrchestrator *drain.Orchestrator
 
-	ComputeMetadata           json.RawMessage
+	ComputeMetadata           *compute.OperatorMetadata
 	DecommissionComputeRunner func(ctx context.Context, kubernetesOperatorID string) error
 }
 
@@ -421,7 +422,7 @@ func calculateFeaturesEnabled(ko *ngrokv1.KubernetesOperator) []string {
 func (r *KubernetesOperatorReconciler) tryMergeMetadata(ctx context.Context, ko *ngrokv1.KubernetesOperator) string {
 	apiMetadata := commonv1alpha1.MetadataAPIString(commonv1alpha1.MetadataFromMap(ko.Spec.Metadata))
 	// Ship reads a nested compute object. The v1 CRD only accepts string values.
-	if len(r.ComputeMetadata) > 0 {
+	if r.ComputeMetadata != nil {
 		fields := map[string]any{}
 		for k, v := range ko.Spec.Metadata {
 			fields[k] = v

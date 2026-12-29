@@ -76,3 +76,10 @@ reduce (extras + undeclared)[] as $extra (.;
     if getpath(at($path)) == null
     then error("close-schema.jq leaves \($path) open, but the schema has no such key")
     else delpaths([at($path) + ["additionalProperties"]]) end)
+| .properties.ngrok.properties.features.properties.compute.properties |= (
+    .mode.enum = ["disabled", "poll", "remoteAccess"]
+    | .metadata.additionalProperties = {type: "string"}
+    | .replicaNamespace.maxLength = 63
+    | .replicaNamespace.pattern = "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$"
+  )
+| .properties.components.properties.computeGateway.properties.replicaCount |= (.type = "integer" | .minimum = 1)

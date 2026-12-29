@@ -153,7 +153,7 @@ func TestChartComponentOverrides(t *testing.T) {
 		common[m[1]] = true
 	}
 	require.NotEmpty(t, common)
-	for _, component := range []string{"apiManager", "agent"} {
+	for _, component := range []string{"apiManager", "agent", "computeGateway"} {
 		for key := range common {
 			path := "components." + component + "." + key
 			assert.Contains(t, string(b), "## @extra "+path+" ", "values.yaml does not document %s", path)
@@ -289,6 +289,14 @@ func TestChartEnvParses(t *testing.T) {
 // sample is a value unlike the default, of the setting's type.
 func sample(name, def string) any {
 	switch {
+	case name == "NGROK_OPERATOR__FEATURES__COMPUTE__MODE":
+		return "remoteAccess"
+	case name == "NGROK_OPERATOR__FEATURES__COMPUTE__BASE_URL":
+		return "https://compute.example"
+	case name == "NGROK_OPERATOR__FEATURES__COMPUTE__SCHEDULER_PROPS":
+		return map[string]any{"size": 2, "nested": map[string]any{"gpu": true}}
+	case name == "NGROK_OPERATOR__FEATURES__ONE_CLICK_DEMO_MODE__ENABLED":
+		return false
 	case def == "true":
 		return false
 	case def == "false":

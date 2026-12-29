@@ -1,4 +1,4 @@
-{{- if or .Values.ngrok.features.ingress.enabled (and (hasKey .Values.compute "remoteAccess") .Values.compute.remoteAccess.enabled) }}
+{{- if or .Values.ngrok.features.ingress.enabled (ne .Values.ngrok.features.compute.mode "disabled") }}
 # Operator-state RBAC for the agent: the agent reads the singleton
 # KubernetesOperator CR for drain state. The CR always lives in the release
 # namespace regardless of `watchNamespace`, and the agent's controller-runtime
@@ -11,6 +11,10 @@ metadata:
   name: {{ include "ngrok-operator.fullname" . }}-agent-operator-state-role
   namespace: {{ .Release.Namespace }}
 rules:
+{{- $ingress := .Values.ngrok.features.ingress }}
+{{- if and (eq .Values.ngrok.features.compute.mode "poll") (or (not $ingress.enabled) (and $ingress.watchNamespace (ne $ingress.watchNamespace .Release.Namespace))) }}
+{{ include "ngrok-operator.computeAgentRules" . }}
+{{- end }}
 - apiGroups:
   - ngrok.com
   resources:

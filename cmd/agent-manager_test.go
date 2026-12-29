@@ -3,43 +3,34 @@ package cmd
 import (
 	"testing"
 
+	"github.com/ngrok/ngrok-operator/internal/compute"
 	"github.com/stretchr/testify/require"
-	"sigs.k8s.io/controller-runtime/pkg/cache"
 )
 
-func TestWatchNamespaceCacheConfig(t *testing.T) {
-	t.Run("no flag watches all namespaces", func(t *testing.T) {
-		require.Nil(t, watchNamespaceCacheConfig(nil))
-		require.Nil(t, watchNamespaceCacheConfig([]string{}))
-	})
-
-	t.Run("single namespace scopes the cache", func(t *testing.T) {
-		require.Equal(t, map[string]cache.Config{"foo": {}}, watchNamespaceCacheConfig([]string{"foo"}))
-	})
-
-	t.Run("repeated flags watch the union", func(t *testing.T) {
-		require.Equal(t, map[string]cache.Config{
-			"foo": {}, "ngrok-compute": {},
-		}, watchNamespaceCacheConfig([]string{"foo", "ngrok-compute"}))
-	})
-
-	t.Run("duplicates collapse", func(t *testing.T) {
-		require.Equal(t, map[string]cache.Config{"foo": {}}, watchNamespaceCacheConfig([]string{"foo", "foo"}))
-	})
-
-	t.Run("an empty value widens to all namespaces", func(t *testing.T) {
-		require.Nil(t, watchNamespaceCacheConfig([]string{""}))
-		require.Nil(t, watchNamespaceCacheConfig([]string{"", "ngrok-compute"}))
-		require.Nil(t, watchNamespaceCacheConfig([]string{"ngrok-compute", ""}))
-	})
+func TestAgentWatchNamespaces(t *testing.T) {
+	opts := agentManagerOpts{namespace: "op", computeMode: compute.RemoteAccess, computeReplicaNamespace: "replicas", watchNamespace: "apps"}
+	got, err := opts.watchNamespaces()
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	require.Contains(t, got, "replicas")
+	opts.enableFeatureIngress = true
+	got, err = opts.watchNamespaces()
+	require.NoError(t, err)
+	require.Contains(t, got, "apps")
+	require.Contains(t, got, "replicas")
+	opts.watchNamespace = ""
+	got, err = opts.watchNamespaces()
+	require.NoError(t, err)
+	require.Nil(t, got, "cluster-wide Ingress must still see every namespace")
+	opts.computeReplicaNamespace = ""
+	_, err = opts.watchNamespaces()
+	require.Error(t, err)
 }
 
-func TestAgentWatchNamespaceFlagIsRepeatable(t *testing.T) {
-	c := agentCmd()
-	require.NoError(t, c.ParseFlags([]string{
-		"--watch-namespace=foo", "--watch-namespace=ngrok-compute",
-	}))
-	watchNamespaces, err := c.Flags().GetStringArray("watch-namespace")
+func TestPollerAgentWatchesReleaseNamespace(t *testing.T) {
+	opts := agentManagerOpts{namespace: "op", computeMode: compute.Poll, watchNamespace: "apps"}
+	watched, err := opts.watchNamespaces()
 	require.NoError(t, err)
-	require.Equal(t, []string{"foo", "ngrok-compute"}, watchNamespaces)
+	require.Contains(t, watched, "op")
+	require.NotContains(t, watched, "apps")
 }

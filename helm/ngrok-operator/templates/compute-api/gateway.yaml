@@ -1,17 +1,12 @@
-{{- if and (hasKey .Values.compute "remoteAccess") .Values.compute.remoteAccess.enabled }}
+{{- if eq .Values.ngrok.features.compute.mode "remoteAccess" }}
 {{- $component := "gateway" }}
 {{- $name := include "ngrok-operator.computeGatewayName" . }}
 {{- $replicaNamespace := include "ngrok-operator.computeReplicaNamespace" . }}
-{{- /*
-Pod-level settings live under .Values.computeGateway rather than under
-.Values.compute, because .Values.compute is serialized verbatim into
---compute-metadata and sent to the ngrok API as KubernetesOperator metadata.
-*/}}
-{{- $gateway := .Values.computeGateway }}
+{{- $gateway := fromYaml (include "ngrok-operator.componentValues" (dict "context" $ "component" "computeGateway")) }}
 {{- if eq $replicaNamespace .Release.Namespace }}
-{{- fail "compute.remoteAccess.replicaNamespace must differ from the Helm release namespace" }}
+{{- fail "ngrok.features.compute.replicaNamespace must differ from the Helm release namespace" }}
 {{- end }}
-{{- if empty .Values.compute.remoteAccess.replicaNamespace }}
+{{- if empty .Values.ngrok.features.compute.replicaNamespace }}
 ---
 apiVersion: v1
 kind: Namespace
@@ -86,6 +81,10 @@ metadata:
     app.kubernetes.io/component: {{ $component }}
 spec:
   replicas: {{ $gateway.replicaCount }}
+  {{- with $gateway.updateStrategy }}
+  strategy:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
   selector:
     matchLabels:
       {{- include "ngrok-operator.selectorLabels" . | nindent 6 }}
@@ -95,15 +94,13 @@ spec:
       annotations:
         ship.k8s.ngrok.com/chart-version: {{ .Chart.Version | quote }}
         checksum/secret: {{ include (print $.Template.BasePath "/credentials-secret.yaml") . | sha256sum }}
-        {{- if $gateway.podAnnotations }}
-          {{- toYaml $gateway.podAnnotations | nindent 8 }}
-        {{- else if .Values.components.common.podAnnotations }}
-          {{- toYaml .Values.components.common.podAnnotations | nindent 8 }}
+        {{- with $gateway.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
         {{- end }}
       labels:
         {{- include "ngrok-operator.selectorLabels" . | nindent 8 }}
-        {{- if .Values.components.common.podLabels }}
-          {{- toYaml .Values.components.common.podLabels | nindent 8 }}
+        {{- if $gateway.podLabels }}
+          {{- toYaml $gateway.podLabels | nindent 8 }}
         {{- end }}
         app.kubernetes.io/component: {{ $component }}
     spec:
@@ -113,13 +110,13 @@ spec:
       {{- if $gateway.terminationGracePeriodSeconds }}
       terminationGracePeriodSeconds: {{ $gateway.terminationGracePeriodSeconds }}
       {{- end }}
-      {{- if .Values.components.common.affinity }}
-      affinity: {{- tpl (ternary .Values.components.common.affinity (toYaml .Values.components.common.affinity) (kindIs "string" .Values.components.common.affinity)) $ | nindent 8 }}
+      {{- if $gateway.affinity }}
+      affinity: {{- tpl (ternary $gateway.affinity (toYaml $gateway.affinity) (kindIs "string" $gateway.affinity)) $ | nindent 8 }}
       {{- else }}
       affinity:
-        podAffinity: {{- include "ngrok-operator.affinities.pods" (dict "type" .Values.components.common.podAffinityPreset "component" $component "context" $) | nindent 10 }}
-        podAntiAffinity: {{- include "ngrok-operator.affinities.pods" (dict "type" .Values.components.common.podAntiAffinityPreset "component" $component "context" $) | nindent 10 }}
-        nodeAffinity: {{- include "ngrok-operator.affinities.nodes" (dict "type" .Values.components.common.nodeAffinityPreset.type "key" .Values.components.common.nodeAffinityPreset.key "values" .Values.components.common.nodeAffinityPreset.values) | nindent 10 }}
+        podAffinity: {{- include "ngrok-operator.affinities.pods" (dict "type" $gateway.podAffinityPreset "component" $component "context" $) | nindent 10 }}
+        podAntiAffinity: {{- include "ngrok-operator.affinities.pods" (dict "type" $gateway.podAntiAffinityPreset "component" $component "context" $) | nindent 10 }}
+        nodeAffinity: {{- include "ngrok-operator.affinities.nodes" (dict "type" $gateway.nodeAffinityPreset.type "key" $gateway.nodeAffinityPreset.key "values" $gateway.nodeAffinityPreset.values) | nindent 10 }}
       {{- end }}
       {{- with $gateway.nodeSelector }}
       nodeSelector:
@@ -144,22 +141,28 @@ spec:
         imagePullPolicy: {{ .Values.image.pullPolicy }}
         args:
         - compute-api-gateway
-        {{- if .Values.ngrok.serverAddr }}
-        - --server-addr={{ .Values.ngrok.serverAddr }}
-        {{- end }}
-        {{- if .Values.ngrok.rootCAs }}
-        - --root-cas={{ .Values.ngrok.rootCAs }}
-        {{- end }}
         ports:
         - name: health
           containerPort: 8081
         env:
-        - name: NGROK_AUTHTOKEN
+        - name: NGROK_ACCESS_TOKEN
           valueFrom:
             secretKeyRef:
               key: {{ include "ngrok-operator.accessTokenSecretKey" "agent" }}
               name: {{ include "ngrok-operator.credentialsSecretName" . }}
+        {{- include "ngrok-operator.componentEnv" (dict "context" $ "component" "computeGateway") | trim | nindent 8 }}
+        {{- range $key, $value := $gateway.extraEnv }}
+        - name: {{ $key }}
+          value: {{- toYaml $value | nindent 12 }}
+        {{- end }}
+        {{- with $gateway.lifecycle }}
+        lifecycle:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
         volumeMounts:
+        {{- with $gateway.extraVolumeMounts }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
         - name: endpoint-config
           mountPath: /etc/ngrok/compute-api
           readOnly: true
@@ -181,9 +184,14 @@ spec:
             port: health
           initialDelaySeconds: 15
           periodSeconds: 20
+        {{- with $gateway.resources }}
         resources:
-        {{- toYaml $gateway.resources | nindent 10 }}
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
       volumes:
+      {{- with $gateway.extraVolumes }}
+      {{- toYaml . | nindent 6 }}
+      {{- end }}
       - name: endpoint-config
         configMap:
           name: {{ $name }}
@@ -194,27 +202,7 @@ metadata:
   name: {{ $name }}-agent
   namespace: {{ $replicaNamespace }}
 rules:
-- apiGroups: ["events.k8s.io"]
-  resources: ["events"]
-  verbs: ["create", "patch", "update"]
-- apiGroups: [""]
-  resources: ["secrets"]
-  verbs: ["get", "list", "watch"]
-- apiGroups: ["ngrok.com"]
-  resources: ["domains"]
-  verbs: ["create", "delete", "get", "list", "patch", "update", "watch"]
-- apiGroups: ["ngrok.com"]
-  resources: ["agentendpoints"]
-  verbs: ["get", "list", "patch", "update", "watch"]
-- apiGroups: ["ngrok.com"]
-  resources: ["agentendpoints/finalizers"]
-  verbs: ["patch", "update"]
-- apiGroups: ["ngrok.com"]
-  resources: ["agentendpoints/status"]
-  verbs: ["get", "patch", "update"]
-- apiGroups: ["ngrok.com"]
-  resources: ["trafficpolicies"]
-  verbs: ["get", "list", "watch"]
+{{ include "ngrok-operator.computeAgentRules" . }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -231,7 +219,7 @@ subjects:
   namespace: {{ .Release.Namespace }}
 {{- $clusterResourceAccess := $gateway.clusterResourceAccess | default false }}
 {{- if not (kindIs "bool" $clusterResourceAccess) }}
-{{- fail "computeGateway.clusterResourceAccess must be a boolean" }}
+{{- fail "components.computeGateway.clusterResourceAccess must be a boolean" }}
 {{- end }}
 {{- if $clusterResourceAccess }}
 {{- /*

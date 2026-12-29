@@ -39,10 +39,6 @@ rules:
   resources:
   - secrets
   verbs:
-  {{- if .Values.compute }}
-  - create
-  - update
-  {{- end }}
   - get
   - list
   - watch
@@ -51,10 +47,6 @@ rules:
   resources:
   - services
   verbs:
-  {{- if .Values.compute }}
-  - create
-  - delete
-  {{- end }}
   - get
   - list
   - patch
@@ -77,20 +69,6 @@ rules:
   - patch
   - update
   - watch
-{{- if .Values.compute }}
-# --- apps ---
-- apiGroups:
-  - apps
-  resources:
-  - deployments
-  verbs:
-  - create
-  - delete
-  - get
-  - list
-  - update
-  - watch
-{{- end }}
 # --- networking.k8s.io ---
 - apiGroups:
   - networking.k8s.io

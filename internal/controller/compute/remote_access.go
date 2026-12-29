@@ -141,6 +141,7 @@ func (r *RemoteAccess) reconcile(ctx context.Context) error {
 	// would otherwise never acquire them.
 	if _, err := r.RunnerAPI.Status(ctx, r.runnerID, RunnerStatusRequest{
 		Description:               r.RunnerAPI.Description,
+		SchedulerProps:            r.RunnerAPI.SchedulerProps,
 		Version:                   r.RunnerAPI.Version,
 		KubernetesAccessNamespace: r.ReplicaNamespace,
 		KubernetesAccessReady:     ready,

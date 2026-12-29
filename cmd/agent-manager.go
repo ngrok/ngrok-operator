@@ -47,6 +47,7 @@ import (
 	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
+	"github.com/ngrok/ngrok-operator/internal/compute"
 	agentcontroller "github.com/ngrok/ngrok-operator/internal/controller/agent"
 	"github.com/ngrok/ngrok-operator/internal/controller/labels"
 	"github.com/ngrok/ngrok-operator/internal/drain"
@@ -72,10 +73,11 @@ type agentManagerOpts struct {
 	flags.ManagerOptions
 
 	// flags
-	serverAddr      string
-	watchNamespace  string
-	log             *flags.LogOptions
-	watchNamespaces []string
+	serverAddr              string
+	watchNamespace          string
+	log                     *flags.LogOptions
+	computeMode             compute.Mode
+	computeReplicaNamespace string
 
 	// feature flags
 	enableFeatureIngress          bool
@@ -104,7 +106,8 @@ func agentCmd() *cobra.Command {
 	fs := c.Flags()
 	flags.Manager(fs, &opts.ManagerOptions, "agent-manager")
 	flags.IngressWatchNamespace(fs, &opts.watchNamespace)
-	c.Flags().StringArrayVar(&opts.watchNamespaces, "watch-namespace", nil, "Namespace to watch for AgentEndpoint resources. May be repeated to watch several namespaces. Defaults to, and an empty value means, all namespaces.")
+	flags.ComputeMode(fs, (*string)(&opts.computeMode))
+	flags.ComputeReplicaNamespace(fs, &opts.computeReplicaNamespace)
 
 	// agent(tunnel driver) flags
 	flags.Region(fs, &opts.region)
@@ -122,24 +125,27 @@ func agentCmd() *cobra.Command {
 	return c
 }
 
-// watchNamespaceCacheConfig turns the repeatable --watch-namespace flag into a
-// cache scope. Callers may pass the flag more than once to watch the union of
-// several namespaces — the Helm chart does this to watch both a user-specified
-// ingress namespace and the dedicated Compute replica namespace. An empty value
-// means "all namespaces", so it widens the scope rather than narrowing it: a
-// nil return tells the caller to leave DefaultNamespaces unset.
-func watchNamespaceCacheConfig(watchNamespaces []string) map[string]cache.Config {
-	if len(watchNamespaces) == 0 {
-		return nil
-	}
-	watched := make(map[string]cache.Config, len(watchNamespaces))
-	for _, ns := range watchNamespaces {
-		if ns == "" {
-			return nil
+func (o agentManagerOpts) watchNamespaces() (map[string]cache.Config, error) {
+	watched := map[string]cache.Config{}
+	switch o.computeMode {
+	case compute.Disabled:
+	case compute.Poll:
+		watched[o.namespace] = cache.Config{}
+	case compute.RemoteAccess:
+		if o.computeReplicaNamespace == "" || o.computeReplicaNamespace == o.namespace {
+			return nil, errors.New("remote access requires a separate Compute replica namespace")
 		}
-		watched[ns] = cache.Config{}
+		watched[o.computeReplicaNamespace] = cache.Config{}
+	default:
+		return nil, fmt.Errorf("invalid Compute mode %q", o.computeMode)
 	}
-	return watched
+	if o.enableFeatureIngress || o.computeMode == compute.Disabled {
+		if o.watchNamespace == "" {
+			return nil, nil
+		}
+		watched[o.watchNamespace] = cache.Config{}
+	}
+	return watched, nil
 }
 
 func runAgentController(_ context.Context, opts agentManagerOpts) error {
@@ -187,10 +193,11 @@ func runAgentController(_ context.Context, opts agentManagerOpts) error {
 			},
 		},
 	}
-	if opts.enableFeatureIngress && opts.watchNamespace != "" {
-		opts.watchNamespaces = append(opts.watchNamespaces, opts.watchNamespace)
+	watched, err := opts.watchNamespaces()
+	if err != nil {
+		return err
 	}
-	if watched := watchNamespaceCacheConfig(opts.watchNamespaces); watched != nil {
+	if watched != nil {
 		setupLog.Info("watching namespaces", "namespaces", slices.Sorted(maps.Keys(watched)))
 		options.Cache.DefaultNamespaces = watched
 	} else {

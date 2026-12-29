@@ -334,47 +334,41 @@ tests:
         path: spec.template.spec.containers[0].args
         content: --election-id=RELEASE-NAME-ngrok-operator-leader
 
-- it: Passes the explicit Compute poller mode
+- it: Sends poll settings without configuring a gateway
   set:
-    compute:
-      poller:
-        enabled: true
+    ngrok.features.compute:
+      mode: poll
+      baseURL: https://compute.example
+      poolJoinKey: pool
   template: api-manager/deployment.yaml
-  documentIndex: 0
   asserts:
   - contains:
+      path: spec.template.spec.containers[0].env
+      content:
+        name: NGROK_OPERATOR__FEATURES__COMPUTE__MODE
+        value: poll
+  - notContains:
       path: spec.template.spec.containers[0].args
-      content: '--compute-metadata={"poller":{"enabled":true}}'
-- it: Passes the Compute replica namespace
+      content: --compute-gateway-name=RELEASE-NAME-ngrok-operator-gateway
+- it: Gives the remote access publisher the gateway identity
   set:
-    compute:
-      remoteAccess:
-        enabled: true
-        replicaNamespace: isolated-replicas
+    ngrok.features.compute:
+      mode: remoteAccess
+      baseURL: https://compute.example
   template: api-manager/deployment.yaml
-  documentIndex: 0
   asserts:
   - contains:
-      path: spec.template.spec.containers[0].args
-      content: --compute-replica-namespace=isolated-replicas
+      path: spec.template.spec.containers[0].env
+      content:
+        name: NGROK_OPERATOR__FEATURES__COMPUTE__REPLICA_NAMESPACE
+        value: NAMESPACE-compute
   - contains:
       path: spec.template.spec.containers[0].args
       content: --compute-gateway-name=RELEASE-NAME-ngrok-operator-gateway
-- it: Keeps gateway deployment settings out of the ngrok API metadata
-  # Every key under .Values.compute is forwarded to the ngrok API, so gateway
-  # pod settings must live under .Values.computeGateway instead.
+- it: Rejects the old remote access switch even when its value is a nonempty string
   set:
-    compute:
-      remoteAccess:
-        enabled: true
-    computeGateway:
-      replicaCount: 3
-      resources:
-        requests:
-          cpu: 100m
+    compute.remoteAccess.enabled: "false"
   template: api-manager/deployment.yaml
-  documentIndex: 0
   asserts:
-  - contains:
-      path: spec.template.spec.containers[0].args
-      content: '--compute-metadata={"remoteAccess":{"enabled":true}}'
+  - failedTemplate:
+      errorMessage: compute moved to ngrok.features.compute and components.computeGateway

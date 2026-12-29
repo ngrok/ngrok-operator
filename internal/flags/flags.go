@@ -52,6 +52,13 @@ var (
 	LogStacktraceLevel = String("log-stacktrace-level", "NGROK_OPERATOR__LOG__STACKTRACE_LEVEL", "error", "Level at and above which stacktraces are captured: info, error or panic")
 
 	// features
+	ComputeMode                   = String("features-compute-mode", "NGROK_OPERATOR__FEATURES__COMPUTE__MODE", "disabled", "Compute reconciliation mode: disabled, poll or remoteAccess")
+	ComputeBaseURL                = String("features-compute-base-url", "NGROK_OPERATOR__FEATURES__COMPUTE__BASE_URL", "", "Base URL of the Compute service")
+	ComputePoolJoinKey            = String("features-compute-pool-join-key", "NGROK_OPERATOR__FEATURES__COMPUTE__POOL_JOIN_KEY", "", "Compute pool to join. Empty selects the default pool")
+	ComputeReplicaNamespace       = String("features-compute-replica-namespace", "NGROK_OPERATOR__FEATURES__COMPUTE__REPLICA_NAMESPACE", "", "Namespace for replicas managed through remote access")
+	ComputeDescription            = String("features-compute-description", "NGROK_OPERATOR__FEATURES__COMPUTE__DESCRIPTION", "", "Description of the Compute runner")
+	ComputeMetadata               = Map("features-compute-metadata", "NGROK_OPERATOR__FEATURES__COMPUTE__METADATA", "Metadata attached to the Compute runner")
+	ComputeSchedulerProps         = mapFlag[any]("features-compute-scheduler-props", "NGROK_OPERATOR__FEATURES__COMPUTE__SCHEDULER_PROPS", "Scheduling properties advertised by the Compute runner")
 	IngressEnabled                = Bool("features-ingress-enabled", "NGROK_OPERATOR__FEATURES__INGRESS__ENABLED", true, "Enables the Ingress controller")
 	IngressControllerName         = String("features-ingress-controller-name", "NGROK_OPERATOR__FEATURES__INGRESS__CONTROLLER_NAME", "k8s.ngrok.com/ingress-controller", "The name of the controller to use for matching ingresses classes")
 	IngressWatchNamespace         = String("features-ingress-watch-namespace", "NGROK_OPERATOR__FEATURES__INGRESS__WATCH_NAMESPACE", "", "Namespace to watch for Ingress and AgentEndpoint resources. Defaults to all namespaces.")
@@ -97,9 +104,13 @@ func Bool(name, env string, def bool, usage string) func(*pflag.FlagSet, *bool) 
 // Map defines a string map setting, written as a YAML or JSON map, empty by
 // default. See String.
 func Map(name, env, usage string) func(*pflag.FlagSet, *map[string]string) {
-	return func(fs *pflag.FlagSet, p *map[string]string) {
-		*p = map[string]string{}
-		fs.Var(&yamlValue[map[string]string]{p, "map"}, name, usage)
+	return mapFlag[string](name, env, usage)
+}
+
+func mapFlag[T any](name, env, usage string) func(*pflag.FlagSet, *map[string]T) {
+	return func(fs *pflag.FlagSet, p *map[string]T) {
+		*p = map[string]T{}
+		fs.Var(&yamlValue[map[string]T]{p, "map"}, name, usage)
 		withEnv(fs, name, env)
 	}
 }

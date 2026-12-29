@@ -12,7 +12,7 @@ Expand the name of the chart.
 
 {{- define "ngrok-operator.computeReplicaNamespace" -}}
 {{- $defaultName := printf "%s-compute" (.Release.Namespace | trunc 55 | trimSuffix "-") -}}
-{{- default $defaultName .Values.compute.remoteAccess.replicaNamespace | trunc 63 | trimSuffix "-" -}}
+{{- default $defaultName .Values.ngrok.features.compute.replicaNamespace -}}
 {{- end -}}
 
 {{/*
@@ -270,6 +270,16 @@ log value inherits the shared one.
 {{- $config := omit (deepCopy .context.Values.ngrok) "credentials" -}}
 {{- $_ := unset $config.features.ingress "ingressClass" -}}
 {{- $_ = set $config.features "cleanup" (omit $config.features.cleanup "enabled" "timeout") -}}
+{{- if eq $config.features.compute.mode "remoteAccess" -}}
+{{- $_ = set $config.features.compute "replicaNamespace" (include "ngrok-operator.computeReplicaNamespace" .context) -}}
+{{- end -}}
+{{- if eq $config.features.compute.mode "disabled" -}}
+{{- $_ = unset $config.features "compute" -}}
+{{- else if eq .component "agent" -}}
+{{- $_ = set $config.features "compute" (pick $config.features.compute "mode" "replicaNamespace") -}}
+{{- else if ne .component "apiManager" -}}
+{{- $_ = unset $config.features "compute" -}}
+{{- end -}}
 {{- $log := deepCopy ($config.log | default dict) -}}
 {{- range $key, $val := ($component.log | default dict) -}}
 {{- if not (include "ngrok-operator.isEmpty" $val) -}}
@@ -372,4 +382,28 @@ These resources have no namespace and always require a ClusterRole, regardless o
   verbs:
   - patch
   - update
+{{- end -}}
+
+{{- define "ngrok-operator.computeAgentRules" -}}
+- apiGroups: ["events.k8s.io"]
+  resources: ["events"]
+  verbs: ["create", "patch", "update"]
+- apiGroups: [""]
+  resources: ["secrets"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: ["ngrok.com"]
+  resources: ["domains"]
+  verbs: ["create", "delete", "get", "list", "patch", "update", "watch"]
+- apiGroups: ["ngrok.com"]
+  resources: ["agentendpoints"]
+  verbs: ["get", "list", "patch", "update", "watch"]
+- apiGroups: ["ngrok.com"]
+  resources: ["agentendpoints/finalizers"]
+  verbs: ["patch", "update"]
+- apiGroups: ["ngrok.com"]
+  resources: ["agentendpoints/status"]
+  verbs: ["get", "patch", "update"]
+- apiGroups: ["ngrok.com"]
+  resources: ["trafficpolicies"]
+  verbs: ["get", "list", "watch"]
 {{- end -}}

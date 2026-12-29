@@ -9,6 +9,7 @@ import (
 	"github.com/ngrok/ngrok-api-go/v9"
 	commonv1alpha1 "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
+	"github.com/ngrok/ngrok-operator/internal/compute"
 	"github.com/ngrok/ngrok-operator/internal/controller"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -279,7 +280,7 @@ func TestComputeRegistrationKeepsNestedMetadata(t *testing.T) {
 	ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "operator", UID: "ns-uid"}}
 	r := KubernetesOperatorReconciler{
 		Client:          fake.NewClientBuilder().WithObjects(ns).Build(),
-		ComputeMetadata: []byte(`{"remoteAccess":{"enabled":true},"pool_join_key":"jk"}`),
+		ComputeMetadata: compute.Config{Mode: compute.RemoteAccess, PoolJoinKey: "jk", ReplicaNamespace: "private", BaseURL: "https://compute.example"}.RegistrationMetadata(),
 	}
 	ko := &ngrokv1.KubernetesOperator{Namespace: ns.Name, Spec: ngrokv1.KubernetesOperatorSpec{Metadata: map[string]string{"owner": "test"}}}
 	require.JSONEq(t, `{"owner":"test","namespace.uid":"ns-uid","compute":{"remoteAccess":{"enabled":true},"pool_join_key":"jk"}}`, r.tryMergeMetadata(t.Context(), ko))

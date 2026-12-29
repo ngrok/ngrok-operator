@@ -30,35 +30,6 @@ const (
 	LabelNgrokID = "ngrok-id"
 )
 
-// replicaEndpoint represents a single endpoint with its URL and optional traffic policy.
-type replicaEndpoint struct {
-	Name          string `json:"name"`
-	URL           string `json:"url"`
-	TrafficPolicy string `json:"traffic_policy"`
-}
-
-type registryPullCredential struct {
-	RegistryID string `json:"registry_id"`
-	Server     string `json:"server"`
-	Username   string `json:"username"`
-	Password   string `json:"password"`
-}
-
-// computeReplica represents a replica from the runner replicas endpoint.
-type computeReplica struct {
-	ID                     string                  `json:"id"`
-	ContainerImage         string                  `json:"container_image"`
-	EnvironmentName        string                  `json:"environment_name"`
-	ReplicaIndex           int32                   `json:"replica_index"`
-	Endpoints              []replicaEndpoint       `json:"endpoints"`
-	EnvironmentVars        map[string]string       `json:"environment_vars"`
-	RegistryPullCredential *registryPullCredential `json:"registry_pull_credential"`
-	// Per-replica resource requirements; zero means no request/limit.
-	CPUMillicores int32 `json:"cpu_millicores"`
-	MemoryMiB     int32 `json:"memory_mib"`
-	GPUs          int32 `json:"gpus"`
-}
-
 // urlPort extracts the port from a URL string. If no port is specified, returns 443.
 func urlPort(rawURL string) (int, error) {
 	u, err := url.Parse(rawURL)
@@ -89,11 +60,6 @@ func pullSecretName(registryID string) string {
 	return "ngrok-container-registry-" + k8sName(registryID)
 }
 
-// +kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;list;watch;create;update;delete
-// +kubebuilder:rbac:groups="",resources=services,verbs=get;list;watch;create;update;delete
-// +kubebuilder:rbac:groups="",resources=secrets,verbs=get;create;update
-// +kubebuilder:rbac:groups=ngrok.k8s.ngrok.com,resources=agentendpoints,verbs=get;list;watch;create;update;delete
-
 // errRunnerDecommissioned signals that this operator identity has been
 // decommissioned server-side: a terminal condition that must not be retried.
 var errRunnerDecommissioned = errors.New("runner identity is decommissioned")
@@ -106,23 +72,10 @@ const registerRetryInterval = 30 * time.Second
 // Deployments, Services, and AgentEndpoints in the cluster.
 type AppReplicaPoller struct {
 	client.Client
-	Log logr.Logger
-
-	// Namespace is where resources are managed.
-	Namespace string
-
-	// K8sOpName is the name of the KubernetesOperator CR to look up for the
-	// operator's registered identity.
-	K8sOpName string
-
-	// K8sOpNamespace is the namespace of the KubernetesOperator CR.
-	K8sOpNamespace string
-
-	// RunnerAPI speaks the ship runner protocol (register/status/decommission).
-	RunnerAPI *RunnerClient
-
-	// ComputeMeta is the parsed --compute-metadata block (scheduler props etc.).
-	ComputeMeta ComputeMetadata
+	Namespace     string
+	K8sOpName     string
+	RunnerAPI     *RunnerClient
+	ClusterDomain string
 
 	// PollingInterval is the status exchange cadence.
 	PollingInterval time.Duration
@@ -209,7 +162,7 @@ func (r *AppReplicaPoller) statusTick(ctx context.Context, log logr.Logger, kube
 	if r.needsInitialStatus {
 		req.Version = r.RunnerAPI.Version
 		req.Description = r.RunnerAPI.Description
-		req.SchedulerProps = r.ComputeMeta.SchedulerProps
+		req.SchedulerProps = r.RunnerAPI.SchedulerProps
 	}
 
 	resp, err := r.RunnerAPI.Status(ctx, r.runnerID, req)
@@ -345,7 +298,7 @@ func (r *AppReplicaPoller) waitForKubernetesOperatorID(ctx context.Context, log 
 			ticker.Reset(30 * time.Second)
 
 			var ko ngrokv1.KubernetesOperator
-			if err := r.Get(ctx, client.ObjectKey{Name: r.K8sOpName, Namespace: r.K8sOpNamespace}, &ko); err != nil {
+			if err := r.Get(ctx, client.ObjectKey{Name: r.K8sOpName, Namespace: r.Namespace}, &ko); err != nil {
 				log.Error(err, "Failed to get KubernetesOperator", "name", r.K8sOpName)
 				continue
 			}
@@ -488,6 +441,7 @@ func (r *AppReplicaPoller) createResources(ctx context.Context, log logr.Logger,
 						{
 							Name:      "app",
 							Image:     replica.ContainerImage,
+							Command:   replica.StartCommand,
 							Ports:     containerPorts,
 							Env:       envVars,
 							Resources: replicaResources(replica),
@@ -546,7 +500,7 @@ func (r *AppReplicaPoller) agentEndpointFor(
 		Spec: ngrokv1.AgentEndpointSpec{
 			URL: endpoint.URL,
 			Upstream: ngrokv1.EndpointUpstream{
-				URL: fmt.Sprintf("http://%s.%s.svc.cluster.local:%d", deployName, r.Namespace, port),
+				URL: fmt.Sprintf("http://%s.%s.%s:%d", deployName, r.Namespace, r.ClusterDomain, port),
 			},
 			// Travels unchanged to the tunnel record, where ship reads it to
 			// attribute a live tunnel to this replica. Replicas of one

@@ -18,6 +18,9 @@ type yamlValue[T any] struct {
 func (v *yamlValue[T]) Set(s string) error {
 	var x T
 	if err := yaml.Unmarshal([]byte(s), &x); err != nil {
+		if _, ok := any(x).(map[string]any); ok {
+			return fmt.Errorf("want a YAML or JSON map: %w", err)
+		}
 		return fmt.Errorf("want a YAML or JSON %s of strings: %w", v.typ, err)
 	}
 	*v.p = x

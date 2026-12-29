@@ -339,57 +339,22 @@ tests:
     - hasDocuments:
         count: 0
 
-- it: Watches only the Compute namespace when remote access is enabled without Ingress
+- it: Runs the agent in the dedicated Compute namespace with Ingress disabled
   set:
     ngrok.features.ingress.enabled: false
-    ngrok.features.ingress.watchNamespace: operator-workloads
-    compute:
-      remoteAccess:
-        enabled: true
-        replicaNamespace: compute-instances
-  template: agent/deployment.yaml
-  asserts:
-  - hasDocuments:
-      count: 1
-  - contains:
-      path: spec.template.spec.containers[0].args
-      content: --watch-namespace=compute-instances
-  - notContains:
-      path: spec.template.spec.containers[0].args
-      content: --watch-namespace=operator-workloads
-- it: Watches both the Ingress and Compute namespaces when remote access runs alongside Ingress
-  set:
-    ngrok.features.ingress.enabled: true
-    ngrok.features.ingress.watchNamespace: operator-workloads
-    compute:
-      remoteAccess:
-        enabled: true
-        replicaNamespace: compute-instances
+    ngrok.features.compute:
+      mode: remoteAccess
+      baseURL: https://compute.example
+      poolJoinKey: private
   template: agent/deployment.yaml
   asserts:
   - contains:
       path: spec.template.spec.containers[0].env
       content:
-        name: NGROK_OPERATOR__FEATURES__INGRESS__WATCH_NAMESPACE
-        value: operator-workloads
-  - contains:
-      path: spec.template.spec.containers[0].args
-      content: --watch-namespace=compute-instances
-- it: Watches all namespaces when remote access runs alongside cluster-wide Ingress
-  set:
-    ngrok.features.ingress.enabled: true
-    ngrok.features.ingress.watchNamespace: ""
-    compute:
-      remoteAccess:
-        enabled: true
-        replicaNamespace: compute-instances
-  template: agent/deployment.yaml
-  asserts:
-  # An empty ingress watchNamespace already covers the replica namespace, so the
-  # agent must stay cluster-wide rather than being narrowed to Compute.
+        name: NGROK_OPERATOR__FEATURES__COMPUTE__REPLICA_NAMESPACE
+        value: NAMESPACE-compute
   - notContains:
-      path: spec.template.spec.containers[0].args
-      content: --watch-namespace=compute-instances
-  - notContains:
-      path: spec.template.spec.containers[0].args
-      content: --watch-namespace=
+      path: spec.template.spec.containers[0].env
+      content:
+        name: NGROK_OPERATOR__FEATURES__COMPUTE__POOL_JOIN_KEY
+        value: private

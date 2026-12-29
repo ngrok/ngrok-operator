@@ -90,6 +90,13 @@ installCRDs: true
 ## @param ngrok.features.cleanup.enabled Run a pre-delete hook on uninstall that deletes the KubernetesOperator resource, so the operator drains before it is removed
 ## @param ngrok.features.cleanup.timeout Seconds the hook waits for the drain to finish
 ## @param ngrok.features.cleanup.drainPolicy What the drain does with the ngrok API resources the operator created: `Delete` or `Retain`. Default: `Retain`
+## @param ngrok.features.compute.mode Use disabled, poll for local reconciliation or remoteAccess for Ship to manage a dedicated namespace
+## @param ngrok.features.compute.baseURL URL of the Compute service. Required when Compute is enabled
+## @param ngrok.features.compute.poolJoinKey Compute pool to join. Empty selects the default pool
+## @param ngrok.features.compute.replicaNamespace Existing namespace for remote access. Empty creates a separate namespace for this release
+## @param ngrok.features.compute.description Runner description
+## @param ngrok.features.compute.metadata Runner metadata as a string map
+## @param ngrok.features.compute.schedulerProps Scheduling properties advertised by the runner
 ## @param ngrok.features.oneClickDemoMode.enabled Start without credentials and become Ready without reconciling, for marketplace installs. Also skips rendering the agent
 ##
 ngrok:
@@ -140,6 +147,14 @@ ngrok:
       enabled: true
       timeout: 300
       drainPolicy: ""
+    compute:
+      mode: disabled
+      baseURL: ""
+      poolJoinKey: ""
+      replicaNamespace: ""
+      description: ""
+      metadata: {}
+      schedulerProps: {}
     oneClickDemoMode:
       enabled: false
 
@@ -149,7 +164,7 @@ ngrok:
 ## Kubernetes settings for each pod the chart runs.
 ##
 ## `components.common` applies to the api-manager, agent and
-## private-endpoint-forwarder.
+## private-endpoint-forwarder and Compute gateway.
 ## Each of them can override any common key, listed commented out under the
 ## component:
 ##   - a key the component leaves unset inherits the common value;
@@ -209,6 +224,28 @@ ngrok:
 ## @extra components.apiManager.extraVolumeMounts Overrides `components.common.extraVolumeMounts` for the api-manager
 ## @extra components.apiManager.terminationGracePeriodSeconds Overrides `components.common.terminationGracePeriodSeconds` for the api-manager
 ## @extra components.apiManager.updateStrategy Overrides `components.common.updateStrategy` for the api-manager
+##
+## @section Components: Compute Gateway
+##
+## @param components.computeGateway.replicaCount Number of gateway pods serving the pooled endpoint
+## @param components.computeGateway.clusterResourceAccess Allow Ship to read node capacity and usage across the cluster
+## @extra components.computeGateway.resources Gateway resource requests and limits
+## @extra components.computeGateway.podAnnotations Overrides `components.common.podAnnotations` for the Compute gateway
+## @extra components.computeGateway.podLabels Overrides `components.common.podLabels` for the Compute gateway
+## @extra components.computeGateway.nodeSelector Overrides `components.common.nodeSelector` for the Compute gateway
+## @extra components.computeGateway.tolerations Overrides `components.common.tolerations` for the Compute gateway
+## @extra components.computeGateway.affinity Overrides `components.common.affinity` for the Compute gateway
+## @extra components.computeGateway.podAffinityPreset Overrides `components.common.podAffinityPreset` for the Compute gateway
+## @extra components.computeGateway.podAntiAffinityPreset Overrides `components.common.podAntiAffinityPreset` for the Compute gateway
+## @extra components.computeGateway.nodeAffinityPreset Overrides `components.common.nodeAffinityPreset` for the Compute gateway
+## @extra components.computeGateway.topologySpreadConstraints Overrides `components.common.topologySpreadConstraints` for the Compute gateway
+## @extra components.computeGateway.priorityClassName Overrides `components.common.priorityClassName` for the Compute gateway
+## @extra components.computeGateway.extraEnv Overrides `components.common.extraEnv` for the Compute gateway
+## @extra components.computeGateway.lifecycle Overrides `components.common.lifecycle` for the Compute gateway
+## @extra components.computeGateway.extraVolumes Overrides `components.common.extraVolumes` for the Compute gateway
+## @extra components.computeGateway.extraVolumeMounts Overrides `components.common.extraVolumeMounts` for the Compute gateway
+## @extra components.computeGateway.terminationGracePeriodSeconds Overrides `components.common.terminationGracePeriodSeconds` for the Compute gateway
+## @extra components.computeGateway.updateStrategy Overrides `components.common.updateStrategy` for the Compute gateway
 ##
 ## @section Components: Agent
 ##
@@ -384,6 +421,28 @@ components:
     # terminationGracePeriodSeconds: 30
     # updateStrategy:
     #   type: RollingUpdate
+  computeGateway:
+    replicaCount: 1
+    clusterResourceAccess: false
+    # resources: {}
+    ## Overrides of components.common:
+    # podAnnotations: {}
+    # podLabels: {}
+    # nodeSelector: {}
+    # tolerations: []
+    # affinity: {}
+    # podAffinityPreset: ""
+    # podAntiAffinityPreset: ""
+    # nodeAffinityPreset: {}
+    # topologySpreadConstraints: []
+    # priorityClassName: ""
+    # extraEnv: {}
+    # lifecycle: {}
+    # extraVolumes: []
+    # extraVolumeMounts: []
+    # terminationGracePeriodSeconds: 30
+    # updateStrategy:
+    #   type: RollingUpdate
   cleanupHook:
     image:
       repository: alpine/kubectl
@@ -393,80 +452,3 @@ components:
     resources:
       limits: {}
       requests: {}
-
-## @section Compute
-##
-## @param computeBaseURL Base URL for the Compute service
-computeBaseURL: ""
-
-## @param compute Compute mode configuration and metadata passed to the KubernetesOperator API resource.
-## Set exactly one of compute.poller.enabled or compute.remoteAccess.enabled.
-## compute.enabled is deprecated and maps to compute.poller.enabled when remote access is disabled.
-## Additional keys are used for compute pool scheduling. Pass via --set-json to preserve snake_case keys.
-## Example: --set-json 'compute={"pool_join_key":"cp_xxx","scheduler_props":{"region":"us-west-2"}}'
-## Every key under `compute` is sent to the ngrok API as KubernetesOperator
-## metadata, so keep deployment settings out of it. Pod-level settings for the
-## remote-access gateway live under `computeGateway` below.
-compute: {}
-# compute:
-#   poller:
-#     enabled: true
-# Or:
-# compute:
-#   remoteAccess:
-#     enabled: true
-#     # Remote access composes with ngrok.features.ingress.enabled: the agent watches the
-#     # replica namespace in addition to watchNamespace, not instead of it.
-#     # Defaults to a chart-created <operator namespace>-compute namespace.
-#     # A custom value must name an existing namespace.
-#     replicaNamespace: ""
-
-## Deployment settings for the Compute remote-access gateway, which serves the
-## Kubernetes API to Compute over an internal ngrok endpoint. Only used when
-## compute.remoteAccess.enabled is true. Kept separate from `compute` because
-## that block is passed through to the ngrok API as metadata.
-##
-## @param computeGateway.podAnnotations Custom pod annotations to apply to gateway pods. If not set, falls back to podAnnotations.
-## @param computeGateway.priorityClassName Priority class for pod scheduling.
-## @param computeGateway.replicaCount The number of gateway replicas to run. The ngrok endpoint is pooled, so several replicas serve the same URL.
-## @param computeGateway.terminationGracePeriodSeconds Grace period for gateway pod termination.
-## @param computeGateway.nodeSelector Node labels for gateway pod assignment.
-## @param computeGateway.tolerations Tolerations for gateway pod assignment.
-## @param computeGateway.topologySpreadConstraints Topology spread constraints for gateway pod assignment.
-## @param computeGateway.clusterResourceAccess Grant the gateway cluster-wide read access to nodes and node metrics, so Compute can show the cluster's CPU and memory.
-computeGateway:
-  podAnnotations: {}
-  priorityClassName: ""
-
-  replicaCount: 1
-
-  terminationGracePeriodSeconds: 30
-
-  nodeSelector: {}
-  tolerations: []
-  topologySpreadConstraints: []
-
-  clusterResourceAccess: false
-
-  ## Gateway container resource requests and limits
-  ## ref: https://kubernetes.io/docs/user-guide/compute-resources/
-  ## We usually recommend not to specify default resources and to leave this as a conscious
-  ## choice for the user. This also increases chances charts run on environments with little
-  ## resources, such as Minikube. If you do want to specify resources, uncomment the following
-  ## lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-  ## @param computeGateway.resources.limits The resources limits for the container
-  ## @param computeGateway.resources.requests The requested resources for the container
-  ##
-  resources:
-    ## Example:
-    ## limits:
-    ##    cpu: 100m
-    ##    memory: 128Mi
-    ##
-    limits: {}
-    ## Examples:
-    ## requests:
-    ##    cpu: 100m
-    ##    memory: 128Mi
-    ##
-    requests: {}

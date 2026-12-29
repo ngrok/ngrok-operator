@@ -13,6 +13,25 @@ metadata:
   name: {{ include "ngrok-operator.fullname" . }}-operator-state-role
   namespace: {{ .Release.Namespace }}
 rules:
+{{- if eq .Values.ngrok.features.compute.mode "remoteAccess" }}
+- apiGroups: ["apps"]
+  resources: ["deployments"]
+  resourceNames: [{{ include "ngrok-operator.computeGatewayName" . | quote }}]
+  verbs: ["get", "update"]
+{{- else if eq .Values.ngrok.features.compute.mode "poll" }}
+- apiGroups: ["apps"]
+  resources: ["deployments"]
+  verbs: ["get", "list", "create", "delete"]
+- apiGroups: [""]
+  resources: ["secrets"]
+  verbs: ["get", "create", "update"]
+- apiGroups: [""]
+  resources: ["services"]
+  verbs: ["get", "create", "delete"]
+- apiGroups: ["ngrok.com"]
+  resources: ["agentendpoints"]
+  verbs: ["get", "list", "create", "update", "delete"]
+{{- end }}
 - apiGroups:
   - ngrok.com
   resources:

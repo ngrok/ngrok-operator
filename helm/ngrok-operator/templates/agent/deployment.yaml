@@ -1,7 +1,5 @@
 {{- /* Skipped in one-click demo mode: without credentials this component can only crashloop. */}}
-{{- $remote := (and (hasKey .Values.compute "remoteAccess") .Values.compute.remoteAccess.enabled) }}
-{{- $ingress := .Values.ngrok.features.ingress }}
-{{- if and (or $ingress.enabled $remote) (not .Values.ngrok.features.oneClickDemoMode.enabled) }}
+{{- if and (or .Values.ngrok.features.ingress.enabled (ne .Values.ngrok.features.compute.mode "disabled")) (not .Values.ngrok.features.oneClickDemoMode.enabled) }}
 {{- $component := "agent" }}
 {{- $rbacChecksum := include (print $.Template.BasePath "/agent/role.yaml") . | sha256sum }}
 {{- $values := fromYaml (include "ngrok-operator.componentValues" (dict "context" $ "component" "agent")) }}
@@ -88,9 +86,6 @@ spec:
         - --health-probe-bind-address=:8081
         - --metrics-bind-address=:8080
         - --manager-name={{ include "ngrok-operator.fullname" . }}-agent-manager
-        {{- if and $remote (or (not $ingress.enabled) $ingress.watchNamespace) }}
-        - --watch-namespace={{ include "ngrok-operator.computeReplicaNamespace" . }}
-        {{- end }}
         securityContext:
           allowPrivilegeEscalation: false
         env:
