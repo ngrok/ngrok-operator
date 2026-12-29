@@ -4,8 +4,9 @@ import (
 	"context"
 	"reflect"
 
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -31,25 +32,23 @@ func (d *Driver) SyncEndpoints(ctx context.Context, c client.Client) error {
 	)
 	translationResult := translator.Translate()
 
-	// LEGACY-PREFIX-MIGRATION: BEGIN (read-side cleanup): collapse to single-selector c.List calls
-	currentAgentEndpoints, err := d.listAgentEndpointsForController(ctx, c)
-	if err != nil {
+	currentAgentEndpoints := &ngrokv1.AgentEndpointList{}
+	if err := c.List(ctx, currentAgentEndpoints, d.controllerLabels.Selector()); err != nil {
 		d.log.Error(err, "error listing agent endpoints")
 		return err
 	}
 
-	currentCloudEndpoints, err := d.listCloudEndpointsForController(ctx, c)
-	if err != nil {
+	currentCloudEndpoints := &ngrokv1.CloudEndpointList{}
+	if err := c.List(ctx, currentCloudEndpoints, d.controllerLabels.Selector()); err != nil {
 		d.log.Error(err, "error listing cloud endpoints")
 		return err
 	}
-	// LEGACY-PREFIX-MIGRATION: END
 
-	if err := d.applyAgentEndpoints(ctx, c, translationResult.AgentEndpoints, currentAgentEndpoints); err != nil {
+	if err := d.applyAgentEndpoints(ctx, c, translationResult.AgentEndpoints, currentAgentEndpoints.Items); err != nil {
 		d.log.Error(err, "applying agent endpoints")
 		return err
 	}
-	if err := d.applyCloudEndpoints(ctx, c, translationResult.CloudEndpoints, currentCloudEndpoints); err != nil {
+	if err := d.applyCloudEndpoints(ctx, c, translationResult.CloudEndpoints, currentCloudEndpoints.Items); err != nil {
 		d.log.Error(err, "applying cloud endpoints")
 		return err
 	}
@@ -57,7 +56,7 @@ func (d *Driver) SyncEndpoints(ctx context.Context, c client.Client) error {
 	return nil
 }
 
-func (d *Driver) applyAgentEndpoints(ctx context.Context, c client.Client, desired map[types.NamespacedName]*ngrokv1alpha1.AgentEndpoint, current []ngrokv1alpha1.AgentEndpoint) error {
+func (d *Driver) applyAgentEndpoints(ctx context.Context, c client.Client, desired map[types.NamespacedName]*ngrokv1.AgentEndpoint, current []ngrokv1.AgentEndpoint) error {
 	// update or delete agent endpoints we don't need anymore
 	for _, currAEP := range current {
 
@@ -107,6 +106,14 @@ func (d *Driver) applyAgentEndpoints(ctx context.Context, c client.Client, desir
 	// the set of desired agent endpoints now only contains new agent endpoints, create them
 	for _, agentEndpoint := range desired {
 		if err := c.Create(ctx, agentEndpoint); err != nil {
+			// An AgentEndpoint the operator doesn't manage already has this
+			// name, so it was skipped above. Retrying can't succeed, and
+			// failing here would stop the rest of the sync for every Ingress
+			// and Gateway.
+			if apierrors.IsAlreadyExists(err) {
+				d.log.Info("an AgentEndpoint the operator doesn't manage already uses this name; not creating it", "agent endpoint", client.ObjectKeyFromObject(agentEndpoint))
+				continue
+			}
 			d.log.Error(err, "error creating agent endpoint", "agent endpoint", agentEndpoint)
 			return err
 		}
@@ -134,7 +141,7 @@ func (d *Driver) shouldBeSkippedInApply(obj client.Object) bool {
 	return false
 }
 
-func (d *Driver) applyCloudEndpoints(ctx context.Context, c client.Client, desired map[types.NamespacedName]*ngrokv1alpha1.CloudEndpoint, current []ngrokv1alpha1.CloudEndpoint) error {
+func (d *Driver) applyCloudEndpoints(ctx context.Context, c client.Client, desired map[types.NamespacedName]*ngrokv1.CloudEndpoint, current []ngrokv1.CloudEndpoint) error {
 	// update or delete cloud endpoints we don't need anymore
 	for _, currCLEP := range current {
 
@@ -188,6 +195,13 @@ func (d *Driver) applyCloudEndpoints(ctx context.Context, c client.Client, desir
 	// the set of desired cloud endpoints now only contains new cloud endpoints, create them
 	for _, cloudEndpoint := range desired {
 		if err := c.Create(ctx, cloudEndpoint); err != nil {
+			// A CloudEndpoint the operator doesn't manage already has this
+			// name, so it was skipped above. Retrying can't succeed, and
+			// failing here would stop the rest of the sync.
+			if apierrors.IsAlreadyExists(err) {
+				d.log.Info("a CloudEndpoint the operator doesn't manage already uses this name; not creating it", "cloud endpoint", client.ObjectKeyFromObject(cloudEndpoint))
+				continue
+			}
 			d.log.Error(err, "error creating cloud endpoint", "cloud endpoint", cloudEndpoint)
 			return err
 		}

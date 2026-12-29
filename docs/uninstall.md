@@ -12,22 +12,35 @@ helm uninstall ngrok-operator -n ngrok-operator
 
 The pre-delete hook automatically triggers drain mode, waits for cleanup, then completes uninstall.
 
+For version 0.25, `helm uninstall` leaves some of the new `ngrok.com/v1` CRDs
+in place. They carry `helm.sh/resource-policy: keep`, so that a `helm rollback`
+to a release without them can't delete every object of those kinds. Once the
+uninstall has drained, delete them yourself if you don't plan to reinstall:
+
+```bash
+kubectl delete crd <CRD>
+```
+
 ### Manual / Non-Helm
 
 ```bash
 # 1. Trigger drain
-kubectl delete kubernetesoperator <name> -n <namespace>
+kubectl delete kubernetesoperators.ngrok.com <name> -n <namespace>
 
 # 2. Wait for completion
-kubectl wait --for=delete kubernetesoperator/<name> -n <namespace> --timeout=300s
+kubectl wait --for=delete kubernetesoperators.ngrok.com/<name> -n <namespace> --timeout=300s
 
 # 3. Delete operator resources
 kubectl delete -f operator-manifests.yaml
 ```
 
+Name the group in every `kubectl` command: the pre-0.25
+`ngrok.k8s.ngrok.com` KubernetesOperator shares the `kubernetesoperators`
+plural.
+
 ## Drain Policies
 
-Configure via the `drainPolicy` Helm value:
+Configure via the `ngrok.features.cleanup.drainPolicy` Helm value:
 
 | Policy | ngrok API Resources | Best For |
 |--------|---------------------|----------|
@@ -39,7 +52,7 @@ Both policies remove finalizers from all managed Kubernetes resources.
 ## Monitoring Drain Progress
 
 ```bash
-kubectl get kubernetesoperator <name> -n <namespace> -o yaml
+kubectl get kubernetesoperators.ngrok.com <name> -n <namespace> -o yaml
 ```
 
 Status fields:
@@ -53,7 +66,7 @@ When multiple operator instances exist, drain only affects resources managed by 
 
 - **Ingress**: Filtered by `IngressClass`
 - **Gateway/Routes**: Filtered by `GatewayClass`
-- **Other resources**: Filtered by namespace (if `watchNamespace` is set)
+- **Other resources**: Filtered by namespace (if `ngrok.features.ingress.watchNamespace` is set)
 
 ## Troubleshooting
 
@@ -71,8 +84,10 @@ When multiple operator instances exist, drain only affects resources managed by 
 
 Increase the hook timeout:
 ```yaml
-cleanupHook:
-  timeout: 600  # 10 minutes
+ngrok:
+  features:
+    cleanup:
+      timeout: 600  # 10 minutes
 ```
 
 ### Orphaned ngrok Resources
@@ -82,11 +97,12 @@ Delete manually from [ngrok Dashboard](https://dashboard.ngrok.com) or via the n
 ## Helm Configuration
 
 ```yaml
-drainPolicy: "Retain"  # or "Delete"
-
-cleanupHook:
-  enabled: true        # default
-  timeout: 300         # seconds
+ngrok:
+  features:
+    cleanup:
+      enabled: true          # default
+      timeout: 300           # seconds
+      drainPolicy: "Retain"  # or "Delete"
 ```
 
 ## Architecture

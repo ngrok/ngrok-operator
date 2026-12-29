@@ -1,4 +1,4 @@
-{{- if .Values.cleanupHook.enabled }}
+{{- if .Values.ngrok.features.cleanup.enabled }}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -21,17 +21,38 @@ spec:
     spec:
       serviceAccountName: {{ include "ngrok-operator.fullname" . }}-cleanup
       restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
       containers:
         - name: cleanup
-          image: "{{ .Values.cleanupHook.image.repository }}:{{ .Values.cleanupHook.image.tag }}"
-          imagePullPolicy: {{ .Values.cleanupHook.image.pullPolicy }}
+          {{- with .Values.components.cleanupHook.image }}
+          image: "{{ .repository }}{{ if .digest }}@{{ .digest }}{{ else }}:{{ .tag }}{{ end }}"
+          imagePullPolicy: {{ .pullPolicy }}
+          {{- end }}
+          # The image runs as root by default. kubectl needs a writable HOME for its cache.
+          env:
+            - name: HOME
+              value: /tmp
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
           command:
             - /bin/sh
             - -c
             - |
               set -e
-              echo "Deleting KubernetesOperator '{{ .Release.Name }}' to trigger drain..."
-              kubectl delete kubernetesoperator "{{ .Release.Name }}" -n {{ .Release.Namespace }} --wait=true --timeout={{ .Values.cleanupHook.timeout }}s || true
+              RELEASE="{{ .Release.Name }}"
+              NAMESPACE="{{ .Release.Namespace }}"
+              # The legacy KubernetesOperator CRD shares the plural
+              # "kubernetesoperators" until 1.1, so name the group.
+              # Delete the KubernetesOperator. Its finalizer runs the drain.
+              echo "Deleting KubernetesOperator '$RELEASE' to trigger drain..."
+              kubectl delete kubernetesoperators.ngrok.com "$RELEASE" -n "$NAMESPACE" \
+                --wait=true --timeout={{ .Values.ngrok.features.cleanup.timeout }}s || true
           resources:
-            {{- toYaml .Values.cleanupHook.resources | nindent 12 }}
+            {{- toYaml .Values.components.cleanupHook.resources | nindent 12 }}
 {{- end }}

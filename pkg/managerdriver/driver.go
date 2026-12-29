@@ -29,8 +29,7 @@ import (
 	gatewayv1alpha2 "sigs.k8s.io/gateway-api/apis/v1alpha2"
 
 	common "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	gatewayv1beta1 "sigs.k8s.io/gateway-api/apis/v1beta1"
 
 	"github.com/ngrok/ngrok-operator/internal/controller/labels"
@@ -66,7 +65,7 @@ type Driver struct {
 	disableGatewayReferenceGrants bool
 	gatewayControllerName         string
 
-	defaultDomainReclaimPolicy *ingressv1alpha1.DomainReclaimPolicy
+	defaultDomainReclaimPolicy *ngrokv1.DomainReclaimPolicy
 
 	recorder events.EventRecorder
 
@@ -122,7 +121,7 @@ func WithGatewayTLSRouteEnabled(enabled bool) DriverOpt {
 	}
 }
 
-func WithDefaultDomainReclaimPolicy(policy ingressv1alpha1.DomainReclaimPolicy) DriverOpt {
+func WithDefaultDomainReclaimPolicy(policy ngrokv1.DomainReclaimPolicy) DriverOpt {
 	return func(d *Driver) {
 		d.defaultDomainReclaimPolicy = &policy
 	}
@@ -268,20 +267,20 @@ func listObjectsForType(ctx context.Context, client client.Reader, v any, listOp
 	// ----------------------------------------------------------------------------
 	// Ngrok API Support
 	// ----------------------------------------------------------------------------
-	case *ingressv1alpha1.Domain:
-		domains := &ingressv1alpha1.DomainList{}
+	case *ngrokv1.Domain:
+		domains := &ngrokv1.DomainList{}
 		err := client.List(ctx, domains, listOpts...)
 		return util.ToClientObjects(domains.Items), err
-	case *ngrokv1alpha1.NgrokTrafficPolicy:
-		policies := &ngrokv1alpha1.NgrokTrafficPolicyList{}
+	case *ngrokv1.TrafficPolicy:
+		policies := &ngrokv1.TrafficPolicyList{}
 		err := client.List(ctx, policies, listOpts...)
 		return util.ToClientObjects(policies.Items), err
-	case *ngrokv1alpha1.AgentEndpoint:
-		agentEndpoints := &ngrokv1alpha1.AgentEndpointList{}
+	case *ngrokv1.AgentEndpoint:
+		agentEndpoints := &ngrokv1.AgentEndpointList{}
 		err := client.List(ctx, agentEndpoints, listOpts...)
 		return util.ToClientObjects(agentEndpoints.Items), err
-	case *ngrokv1alpha1.CloudEndpoint:
-		cloudEndpoints := &ngrokv1alpha1.CloudEndpointList{}
+	case *ngrokv1.CloudEndpoint:
+		cloudEndpoints := &ngrokv1.CloudEndpointList{}
 		err := client.List(ctx, cloudEndpoints, listOpts...)
 		return util.ToClientObjects(cloudEndpoints.Items), err
 	}
@@ -310,8 +309,16 @@ func listObjectsForType(ctx context.Context, client client.Reader, v any, listOp
 // - AgentEndpoints
 // - CloudEndpoints
 // When the sync method becomes a background process, this likely won't be needed anymore
-func (d *Driver) Seed(ctx context.Context, c client.Reader, listOpts ...client.ListOption) error {
-	typesToSeed := []any{
+// BaseSeededTypes returns the kinds the driver loads into its store at
+// startup, independent of feature flags.
+//
+// Seeding a kind only makes it correct at boot — staying correct afterwards
+// requires a controller to register a ControllerEventHandler for it. Exposing
+// this list lets controller tests assert that the two sets agree; the passive
+// TrafficPolicy migration shipped a kind that was seeded but never watched,
+// which read as working until the first post-startup edit.
+func BaseSeededTypes() []any {
+	return []any{
 		&netv1.Ingress{},
 		&netv1.IngressClass{},
 		&corev1.Service{},
@@ -319,11 +326,15 @@ func (d *Driver) Seed(ctx context.Context, c client.Reader, listOpts ...client.L
 		&corev1.Namespace{},
 		&corev1.ConfigMap{},
 		// CRDs
-		&ingressv1alpha1.Domain{},
-		&ngrokv1alpha1.NgrokTrafficPolicy{},
-		&ngrokv1alpha1.AgentEndpoint{},
-		&ngrokv1alpha1.CloudEndpoint{},
+		&ngrokv1.Domain{},
+		&ngrokv1.TrafficPolicy{},
+		&ngrokv1.AgentEndpoint{},
+		&ngrokv1.CloudEndpoint{},
 	}
+}
+
+func (d *Driver) Seed(ctx context.Context, c client.Reader, listOpts ...client.ListOption) error {
+	typesToSeed := BaseSeededTypes()
 
 	if d.gatewayEnabled {
 		typesToSeed = append(typesToSeed,
@@ -637,32 +648,27 @@ func (d *Driver) Sync(ctx context.Context, c client.Client) error {
 	)
 	translationResult := translator.Translate()
 
-	// LEGACY-PREFIX-MIGRATION: BEGIN
-	// listAgentEndpointsForController / listCloudEndpointsForController
-	// dual-match controller labels. The read-side cleanup replaces these calls
-	// with a single c.List(ctx, &out, d.controllerLabels.Selector()) per type.
-	currAgentEndpoints, err := d.listAgentEndpointsForController(ctx, c)
-	if err != nil {
+	currAgentEndpoints := &ngrokv1.AgentEndpointList{}
+	if err := c.List(ctx, currAgentEndpoints, d.controllerLabels.Selector()); err != nil {
 		d.log.Error(err, "error listing agent endpoints")
 		return err
 	}
-	currCloudEndpoints, err := d.listCloudEndpointsForController(ctx, c)
-	if err != nil {
+	currCloudEndpoints := &ngrokv1.CloudEndpointList{}
+	if err := c.List(ctx, currCloudEndpoints, d.controllerLabels.Selector()); err != nil {
 		d.log.Error(err, "error listing cloud endpoints")
 		return err
 	}
-	// LEGACY-PREFIX-MIGRATION: END
 
 	if err := d.applyDomains(ctx, c, domains.totalDomains); err != nil {
 		return err
 	}
 
-	if err := d.applyAgentEndpoints(ctx, c, translationResult.AgentEndpoints, currAgentEndpoints); err != nil {
+	if err := d.applyAgentEndpoints(ctx, c, translationResult.AgentEndpoints, currAgentEndpoints.Items); err != nil {
 		d.log.Error(err, "applying agent endpoints")
 		return err
 	}
 
-	if err := d.applyCloudEndpoints(ctx, c, translationResult.CloudEndpoints, currCloudEndpoints); err != nil {
+	if err := d.applyCloudEndpoints(ctx, c, translationResult.CloudEndpoints, currCloudEndpoints.Items); err != nil {
 		d.log.Error(err, "applying cloud endpoints")
 		return err
 	}
@@ -671,10 +677,10 @@ func (d *Driver) Sync(ctx context.Context, c client.Client) error {
 	return d.updateStatuses(ctx, c)
 }
 
-func getDomainsByDomain(ctx context.Context, c client.Client) (map[string]ingressv1alpha1.Domain, error) {
-	domainsByDomain := map[string]ingressv1alpha1.Domain{}
+func getDomainsByDomain(ctx context.Context, c client.Client) (map[string]ngrokv1.Domain, error) {
+	domainsByDomain := map[string]ngrokv1.Domain{}
 
-	domains := &ingressv1alpha1.DomainList{}
+	domains := &ngrokv1.DomainList{}
 	if err := c.List(ctx, domains); err != nil {
 		return domainsByDomain, err
 	}
@@ -682,6 +688,7 @@ func getDomainsByDomain(ctx context.Context, c client.Client) (map[string]ingres
 	for _, domain := range domains.Items {
 		domainsByDomain[domain.Spec.Domain] = domain
 	}
+
 	return domainsByDomain, nil
 }
 
@@ -773,7 +780,7 @@ func (d *Driver) updateIngressStatuses(ctx context.Context, c client.Client) err
 // recordDomainEventsForIngress records events to the ingress based on the Ready condition
 // of its associated domains. This helps users understand domain-related issues (e.g., using
 // an invalid domain on a free account) without needing to inspect Domain CRs directly.
-func (d *Driver) recordDomainEventsForIngress(ingress *netv1.Ingress, domains map[string]ingressv1alpha1.Domain) {
+func (d *Driver) recordDomainEventsForIngress(ingress *netv1.Ingress, domains map[string]ngrokv1.Domain) {
 	if d.recorder == nil {
 		return
 	}
@@ -1071,9 +1078,9 @@ type AddHeadersConfig struct {
 
 func (d *Driver) handleExtensionRef(extensionRef *gatewayv1.LocalObjectReference, namespace string, trafficPolicy util.TrafficPolicy) error {
 	switch extensionRef.Kind {
-	case "NgrokTrafficPolicy":
+	case "TrafficPolicy":
 		// look up Policy CRD
-		policy, err := d.store.GetNgrokTrafficPolicyV1(string(extensionRef.Name), namespace)
+		policy, err := d.store.GetTrafficPolicyV1(string(extensionRef.Name), namespace)
 		if err != nil {
 			return err
 		}

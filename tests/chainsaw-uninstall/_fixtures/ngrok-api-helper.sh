@@ -9,9 +9,11 @@
 #   ngrok-api-helper.sh endpoint delete-matching <pattern>
 #   ngrok-api-helper.sh k8sop exists <id>
 #   ngrok-api-helper.sh k8sop absent <id>
+#   ngrok-api-helper.sh api exists <path>
+#   ngrok-api-helper.sh api delete <path>
 #
 # Environment:
-#   NGROK_API_KEY - Required for ngrok API access
+#   NGROK_ACCESS_TOKEN - Required for ngrok API access
 #
 # Examples:
 #   ngrok-api-helper.sh endpoint exists "my-app.internal"
@@ -50,8 +52,8 @@ log_error() { echo -e "${RED}✗${NC} $1" >&2; }
 log_info() { echo -e "${YELLOW}→${NC} $1"; }
 
 # Check for required env var
-if [[ -z "${NGROK_API_KEY:-}" ]]; then
-    log_error "NGROK_API_KEY environment variable is required"
+if [[ -z "${NGROK_ACCESS_TOKEN:-}" ]]; then
+    log_error "NGROK_ACCESS_TOKEN environment variable is required"
     exit 1
 fi
 
@@ -59,8 +61,22 @@ fi
 # Endpoint functions
 # ============================================================
 
+# Prints {"endpoints": [...]} with every page of the account's endpoints. The
+# API returns at most 100 per page, and a match beyond the first page would
+# otherwise be missed.
 fetch_endpoints() {
-    ngrok api endpoints list --api-key "${NGROK_API_KEY}" 2>/dev/null
+    local url="${NGROK_API_URL}/endpoints?limit=100"
+    local pages=()
+    local page
+    while [[ -n "$url" ]]; do
+        page=$(curl -sf \
+            -H "Authorization: Bearer ${NGROK_ACCESS_TOKEN}" \
+            -H "Ngrok-Version: 2" \
+            "$url") || return 1
+        pages+=("$page")
+        url=$(jq -r '.next_page_uri // empty' <<<"$page")
+    done
+    printf '%s\n' "${pages[@]}" | jq -s '{endpoints: (map(.endpoints) | add // [])}'
 }
 
 get_endpoint_urls() {
@@ -134,7 +150,7 @@ endpoint_delete_matching() {
 
     echo "$MATCHING" | while read -r id url; do
         log_info "Deleting endpoint: $url ($id)"
-        DELETE_OUTPUT=$(ngrok api endpoints delete "$id" --api-key "${NGROK_API_KEY}" 2>&1) || {
+        DELETE_OUTPUT=$(ngrok api endpoints delete "$id" --api-key "${NGROK_ACCESS_TOKEN}" 2>&1) || {
             log_error "Failed to delete $id: $DELETE_OUTPUT"
             echo "1" > "$FAIL_FILE"
         }
@@ -157,7 +173,7 @@ endpoint_delete_matching() {
 k8sop_get() {
     local id="${1:?Missing k8sop ID argument}"
     curl -s -X GET \
-        -H "Authorization: Bearer ${NGROK_API_KEY}" \
+        -H "Authorization: Bearer ${NGROK_ACCESS_TOKEN}" \
         -H "Ngrok-Version: 2" \
         "${NGROK_API_URL}/kubernetes_operators/${id}"
 }
@@ -210,6 +226,50 @@ k8sop_absent() {
 }
 
 # ============================================================
+# Generic API functions, by path (e.g. /ip_policies/ipp_123)
+# ============================================================
+
+# api_status prints the HTTP status of a GET on path.
+api_status() {
+    local path="${1:?Missing API path argument}"
+    curl -s -o /dev/null -w '%{http_code}' -X GET \
+        -H "Authorization: Bearer ${NGROK_ACCESS_TOKEN}" \
+        -H "Ngrok-Version: 2" \
+        "${NGROK_API_URL}${path}"
+}
+
+api_exists() {
+    local path="${1:?Missing API path argument}"
+    local status
+    status=$(api_status "$path")
+    if [ "$status" = "200" ]; then
+        log_success "$path exists"
+        return 0
+    fi
+    log_error "$path: got HTTP $status, want 200"
+    return 1
+}
+
+# api_delete deletes path. A resource that is already gone counts as deleted.
+api_delete() {
+    local path="${1:?Missing API path argument}"
+    local status
+    status=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE \
+        -H "Authorization: Bearer ${NGROK_ACCESS_TOKEN}" \
+        -H "Ngrok-Version: 2" \
+        "${NGROK_API_URL}${path}")
+    case "$status" in
+        204|404)
+            log_success "$path deleted (HTTP $status)"
+            ;;
+        *)
+            log_error "deleting $path: got HTTP $status"
+            return 1
+            ;;
+    esac
+}
+
+# ============================================================
 # Main command handling
 # ============================================================
 
@@ -240,6 +300,18 @@ case "${1:-help}" in
         esac
         ;;
 
+    api)
+        case "${2:-}" in
+            exists) api_exists "${3:-}" ;;
+            delete) api_delete "${3:-}" ;;
+            *)
+                log_error "Unknown api command: ${2:-}"
+                echo "Usage: $0 api {exists|delete} <path>"
+                exit 1
+                ;;
+        esac
+        ;;
+
     help|--help|-h)
         echo "Usage: $0 <resource> <command> [args]"
         echo ""
@@ -253,8 +325,12 @@ case "${1:-help}" in
         echo "  k8sop exists <id>                 Assert KubernetesOperator exists in ngrok API"
         echo "  k8sop absent <id>                 Assert KubernetesOperator is gone from ngrok API"
         echo ""
+        echo "Generic commands (path such as /ip_policies/<id>):"
+        echo "  api exists <path>                 Assert GET <path> returns 200"
+        echo "  api delete <path>                 Delete <path>; already gone is fine"
+        echo ""
         echo "Environment:"
-        echo "  NGROK_API_KEY          Required for ngrok API access"
+        echo "  NGROK_ACCESS_TOKEN     Required for ngrok API access"
         echo "  MAX_RETRIES            Max retry attempts (default: 10)"
         echo "  RETRY_DELAY            Base seconds for backoff (default: 3)"
         echo "  MAX_RETRY_DELAY        Max backoff delay cap (default: 30)"

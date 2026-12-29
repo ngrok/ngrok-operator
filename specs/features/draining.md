@@ -35,12 +35,14 @@ User-created resources (HTTPRoute, TCPRoute, TLSRoute, Ingress, Service, Gateway
 
 ### Operator Resources
 
-Operator-managed resources (CloudEndpoint, AgentEndpoint, Domain, IPPolicy, BoundEndpoint) are processed according to the drain policy:
+Operator-managed resources (CloudEndpoint, AgentEndpoint, Domain, IPPolicy) are processed according to the drain policy:
 
 | Policy   | Behavior                                                        |
 |----------|-----------------------------------------------------------------|
 | `Delete` | Issues delete on the CR. The controller handles ngrok API cleanup before removing the finalizer. |
 | `Retain` | Only removes finalizers. ngrok API resources are preserved.     |
+
+PrivateEndpoint CRs and their per-hostname Services carry no finalizer and have no ngrok-side state, so the drain does not touch them under either policy. See [private-endpoints.md](private-endpoints.md#uninstall).
 
 Deletion polling waits up to 60 seconds at 500ms intervals for each resource to be fully deleted.
 
@@ -57,20 +59,20 @@ Deletion polling waits up to 60 seconds at 500ms intervals for each resource to 
 | Source                         | Parameter              | Default    |
 |--------------------------------|------------------------|------------|
 | KubernetesOperator CR          | `spec.drain.policy`    | `Retain`   |
-| Helm values                    | `features.drainPolicy` | `"Retain"` |
+| Helm values                    | `ngrok.features.cleanup.drainPolicy` | `"Retain"` |
 
 ## Cleanup Hook
 
 The Helm chart includes a pre-delete hook that automates the drain process during `helm uninstall`:
 
 1. A Kubernetes Job runs with `helm.sh/hook: pre-delete` annotation.
-2. The job executes `kubectl delete kubernetesoperator <release-name> -n <namespace>`.
-3. It waits for the KubernetesOperator CR to be fully deleted (with timeout).
-4. The job self-deletes on success.
+2. It runs `kubectl delete kubernetesoperators.ngrok.com <release-name> -n <namespace>`
+   and waits for the KubernetesOperator CR to be fully deleted (with timeout).
+3. The job self-deletes on success.
 
 | Helm Value                | Description                    | Default            |
 |---------------------------|--------------------------------|--------------------|
-| `cleanupHook.enabled`     | Enable the pre-delete hook     | `true`             |
-| `cleanupHook.timeout`     | Timeout in seconds             | `300`              |
-| `cleanupHook.image`       | kubectl image configuration    | `bitnami/kubectl`  |
-| `cleanupHook.resources`   | Job resource limits/requests   | 100m/128Mi         |
+| `ngrok.features.cleanup.enabled` | Enable the pre-delete hook    | `true`             |
+| `ngrok.features.cleanup.timeout` | Timeout in seconds            | `300`              |
+| `components.cleanupHook.image`       | kubectl image configuration    | `alpine/kubectl`   |
+| `components.cleanupHook.resources`   | Job resource limits/requests   | 100m/128Mi         |

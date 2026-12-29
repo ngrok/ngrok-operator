@@ -10,7 +10,8 @@ import (
 	"testing"
 
 	"github.com/go-logr/logr"
-	ngrok "github.com/ngrok/ngrok-api-go/v7"
+	ngrok "github.com/ngrok/ngrok-api-go/v9"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/stretchr/testify/require"
 	appsv1 "k8s.io/api/apps/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -152,6 +153,11 @@ func TestRunnerRegisterAndStatusHappyPath(t *testing.T) {
 
 	var deploy appsv1.Deployment
 	require.NoError(t, poller.Get(ctx, client.ObjectKey{Namespace: "default", Name: "prod-0-dplyrep-upper"}, &deploy))
+
+	var endpoints ngrokv1.AgentEndpointList
+	require.NoError(t, poller.List(ctx, &endpoints))
+	require.Len(t, endpoints.Items, 1)
+	require.Equal(t, "dplyrep_UPPER", endpoints.Items[0].Spec.Metadata["ngrok.com/replica-id"])
 
 	// Subsequent ticks send an empty body; the server keeps prior values.
 	require.False(t, poller.statusTick(ctx, logr.Discard(), "ko_abc"))

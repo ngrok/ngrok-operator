@@ -17,7 +17,7 @@ input:
     kind: Ingress
     metadata:
       annotations:
-        k8s.ngrok.com/mapping-strategy: "endpoints-verbose"
+        ngrok.com/mapping-strategy: "endpoints-verbose"
       name: test-ingress-1
       namespace: aaa
     spec:
@@ -37,7 +37,7 @@ input:
     kind: Ingress
     metadata:
       annotations:
-        k8s.ngrok.com/mapping-strategy: "endpoints-verbose"
+        ngrok.com/mapping-strategy: "endpoints-verbose"
       name: test-ingress-2
       namespace: zzz
     spec:
@@ -83,13 +83,11 @@ expected:
   # Generated cloud endpoint should have the first traffic policy, but the second ingress will not be processed due to the
   # traffic policy conflict
   cloudEndpoints:
-  - apiVersion: ngrok.k8s.ngrok.com/v1alpha1
+  - apiVersion: ngrok.com/v1
     kind: CloudEndpoint
     metadata:
       labels:
-        k8s.ngrok.com/controller-name: test-manager-name
         ngrok.com/controller-name: test-manager-name
-        k8s.ngrok.com/controller-namespace: test-manager-namespace
         ngrok.com/controller-namespace: test-manager-namespace
       name: test-ingresses.ngrok.io
       namespace: aaa
@@ -114,13 +112,11 @@ expected:
                 headers:
                   content-type: text/plain
   agentEndpoints:
-  - apiVersion: ngrok.k8s.ngrok.com/v1alpha1
+  - apiVersion: ngrok.com/v1
     kind: AgentEndpoint
     metadata:
       labels:
-        k8s.ngrok.com/controller-name: test-manager-name
         ngrok.com/controller-name: test-manager-name
-        k8s.ngrok.com/controller-namespace: test-manager-namespace
         ngrok.com/controller-namespace: test-manager-namespace
       name: e3b0c-test-service-1-aaa-8080
       namespace: aaa

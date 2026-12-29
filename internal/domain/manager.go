@@ -15,21 +15,10 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-logr/logr"
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
-	"github.com/ngrok/ngrok-operator/internal/controller/ingress"
 	"github.com/ngrok/ngrok-operator/internal/controller/labels"
 	"github.com/ngrok/ngrok-operator/internal/util"
-)
-
-const (
-	ConditionDomainReady = "DomainReady"
-)
-
-const (
-	ReasonDomainReady    = "DomainReady"
-	ReasonDomainCreating = "DomainCreating"
-	ReasonNgrokAPIError  = "NgrokAPIError"
 )
 
 var (
@@ -38,7 +27,7 @@ var (
 
 // DomainResult contains the result of domain operations
 type DomainResult struct {
-	Domain       *ingressv1alpha1.Domain
+	Domain       *ngrokv1.Domain
 	IsReady      bool
 	ReadyReason  string // Reason from domain's Ready condition
 	ReadyMessage string // Message from domain's Ready condition
@@ -56,7 +45,7 @@ func (r *DomainResult) RequeueError() error {
 type ManagerOption func(*Manager)
 
 // WithDefaultDomainReclaimPolicy sets the default domain reclaim policy for the Domain Manager
-func WithDefaultDomainReclaimPolicy(policy ingressv1alpha1.DomainReclaimPolicy) ManagerOption {
+func WithDefaultDomainReclaimPolicy(policy ngrokv1.DomainReclaimPolicy) ManagerOption {
 	return func(m *Manager) {
 		m.defaultDomainReclaimPolicy = &policy
 	}
@@ -73,7 +62,7 @@ func WithControllerLabels(clv labels.ControllerLabelValues) ManagerOption {
 type Manager struct {
 	Client                     client.Client
 	Recorder                   events.EventRecorder
-	defaultDomainReclaimPolicy *ingressv1alpha1.DomainReclaimPolicy
+	defaultDomainReclaimPolicy *ngrokv1.DomainReclaimPolicy
 	controllerLabels           *labels.ControllerLabelValues
 }
 
@@ -115,7 +104,7 @@ func (m *Manager) parseAndValidateURL(endpoint ngrokv1alpha1.EndpointWithDomain)
 	urlStr := endpoint.GetURL()
 	parsedURL, err := util.ParseAndSanitizeEndpointURL(urlStr, true)
 	if err != nil {
-		m.setDomainCondition(endpoint, false, ReasonNgrokAPIError, err.Error())
+		m.setDomainCondition(endpoint, false, ngrokv1.EndpointReasonNgrokAPIError, err.Error())
 		return nil, fmt.Errorf("failed to parse URL %q: %w", urlStr, err)
 	}
 	return parsedURL, nil
@@ -130,11 +119,11 @@ func (m *Manager) checkSkippedDomains(ctx context.Context, endpoint ngrokv1alpha
 		if err := m.deleteStaleBindingDomain(ctx, endpoint); err != nil {
 			return nil, err
 		}
-		m.setDomainCondition(endpoint, true, ReasonDomainReady, msg)
+		m.setDomainCondition(endpoint, true, ngrokv1.EndpointReasonDomainReady, msg)
 		endpoint.SetDomainRef(nil)
 		return &DomainResult{
 			IsReady:      true,
-			ReadyReason:  ReasonDomainReady,
+			ReadyReason:  ngrokv1.EndpointReasonDomainReady,
 			ReadyMessage: msg,
 		}, nil
 	}
@@ -142,11 +131,11 @@ func (m *Manager) checkSkippedDomains(ctx context.Context, endpoint ngrokv1alpha
 	// Skip internal-bound endpoints (no domain reservation needed)
 	if slices.Contains(bindings, "internal") {
 		msg := "Domain ready (internal binding - no domain reservation needed)"
-		m.setDomainCondition(endpoint, true, ReasonDomainReady, msg)
+		m.setDomainCondition(endpoint, true, ngrokv1.EndpointReasonDomainReady, msg)
 		endpoint.SetDomainRef(nil)
 		return &DomainResult{
 			IsReady:      true,
-			ReadyReason:  ReasonDomainReady,
+			ReadyReason:  ngrokv1.EndpointReasonDomainReady,
 			ReadyMessage: msg,
 		}, nil
 	}
@@ -154,11 +143,11 @@ func (m *Manager) checkSkippedDomains(ctx context.Context, endpoint ngrokv1alpha
 	// Skip TCP ngrok URLs
 	if parsedURL.Scheme == "tcp" {
 		msg := "Domain ready (TCP ngrok URL - no domain reservation needed)"
-		m.setDomainCondition(endpoint, true, ReasonDomainReady, msg)
+		m.setDomainCondition(endpoint, true, ngrokv1.EndpointReasonDomainReady, msg)
 		endpoint.SetDomainRef(nil)
 		return &DomainResult{
 			IsReady:      true,
-			ReadyReason:  ReasonDomainReady,
+			ReadyReason:  ngrokv1.EndpointReasonDomainReady,
 			ReadyMessage: msg,
 		}, nil
 	}
@@ -166,11 +155,11 @@ func (m *Manager) checkSkippedDomains(ctx context.Context, endpoint ngrokv1alpha
 	// Skip internal domains
 	if util.IsInternalDomain(parsedURL.Hostname()) {
 		msg := "Domain ready (internal domain - no domain reservation needed)"
-		m.setDomainCondition(endpoint, true, ReasonDomainReady, msg)
+		m.setDomainCondition(endpoint, true, ngrokv1.EndpointReasonDomainReady, msg)
 		endpoint.SetDomainRef(nil)
 		return &DomainResult{
 			IsReady:      true,
-			ReadyReason:  ReasonDomainReady,
+			ReadyReason:  ngrokv1.EndpointReasonDomainReady,
 			ReadyMessage: msg,
 		}, nil
 	}
@@ -181,10 +170,10 @@ func (m *Manager) checkSkippedDomains(ctx context.Context, endpoint ngrokv1alpha
 // getOrCreateDomain gets an existing domain or creates a new one
 func (m *Manager) getOrCreateDomain(ctx context.Context, endpoint ngrokv1alpha1.EndpointWithDomain, domain string) (*DomainResult, error) {
 	log := ctrl.LoggerFrom(ctx).WithValues("domain", domain)
-	hyphenatedDomain := ingressv1alpha1.HyphenatedDomainNameFromURL(domain)
+	hyphenatedDomain := ngrokv1.HyphenatedDomainNameFromURL(domain)
 	domainKey := client.ObjectKey{Name: hyphenatedDomain, Namespace: endpoint.GetNamespace()}
 
-	domainObj := &ingressv1alpha1.Domain{}
+	domainObj := &ngrokv1.Domain{}
 	err := m.Client.Get(ctx, domainKey, domainObj)
 	if err == nil {
 		if err := m.ensureControllerLabels(ctx, log, domainObj); err != nil {
@@ -195,24 +184,21 @@ func (m *Manager) getOrCreateDomain(ctx context.Context, endpoint ngrokv1alpha1.
 
 	if client.IgnoreNotFound(err) != nil {
 		log.Error(err, "failed to check Domain CRD existence")
-		m.setDomainCondition(endpoint, false, ReasonNgrokAPIError, err.Error())
+		m.setDomainCondition(endpoint, false, ngrokv1.EndpointReasonNgrokAPIError, err.Error())
 		return nil, err
 	}
 
 	return m.createNewDomain(ctx, endpoint, domain, hyphenatedDomain)
 }
 
-func (m *Manager) ensureControllerLabels(ctx context.Context, log logr.Logger, domainObj *ingressv1alpha1.Domain) error {
+func (m *Manager) ensureControllerLabels(ctx context.Context, log logr.Logger, domainObj *ngrokv1.Domain) error {
 	if m.controllerLabels == nil {
 		return nil
 	}
 
 	// Clone-and-probe: EnsureLabels reports whether it would change anything.
-	// Running it against a copy tells us whether every label the operator wants
-	// (during the migration window, both the new and legacy pairs) is already
-	// present with the correct value, without mutating domainObj. When
-	// EnsureLabels later stops dual-writing the legacy pair, this probe collapses
-	// along with it — there is no migration-specific code to clean up here.
+	// Running it against a copy tells us whether domainObj already carries every
+	// label the operator wants, without mutating it.
 	if !m.controllerLabels.EnsureLabels(domainObj.DeepCopy()) {
 		return nil
 	}
@@ -233,7 +219,7 @@ func (m *Manager) ensureControllerLabels(ctx context.Context, log logr.Logger, d
 }
 
 // checkExistingDomain checks the status of an existing domain
-func (m *Manager) checkExistingDomain(endpoint ngrokv1alpha1.EndpointWithDomain, domainObj *ingressv1alpha1.Domain) (*DomainResult, error) {
+func (m *Manager) checkExistingDomain(endpoint ngrokv1alpha1.EndpointWithDomain, domainObj *ngrokv1.Domain) (*DomainResult, error) {
 	domainRef := &ngrokv1alpha1.K8sObjectRefOptionalNamespace{
 		Name:      domainObj.Name,
 		Namespace: &domainObj.Namespace,
@@ -241,15 +227,15 @@ func (m *Manager) checkExistingDomain(endpoint ngrokv1alpha1.EndpointWithDomain,
 	endpoint.SetDomainRef(domainRef)
 
 	// Get domain's Ready condition to propagate reason/message to endpoint
-	readyCondition := meta.FindStatusCondition(domainObj.Status.Conditions, ingress.ConditionDomainReady)
-	readyReason := ReasonDomainCreating
+	readyCondition := meta.FindStatusCondition(domainObj.Status.Conditions, ngrokv1.DomainConditionReady)
+	readyReason := ngrokv1.EndpointReasonDomainCreating
 	readyMessage := "Domain is being created"
 	if readyCondition != nil {
 		readyReason = readyCondition.Reason
 		readyMessage = readyCondition.Message
 	}
 
-	isReady := ingress.IsDomainReady(domainObj)
+	isReady := IsReady(domainObj)
 	m.setDomainCondition(endpoint, isReady, readyReason, readyMessage)
 
 	return &DomainResult{
@@ -262,12 +248,10 @@ func (m *Manager) checkExistingDomain(endpoint ngrokv1alpha1.EndpointWithDomain,
 
 // createNewDomain creates a new Domain CRD
 func (m *Manager) createNewDomain(ctx context.Context, endpoint ngrokv1alpha1.EndpointWithDomain, domain, hyphenatedDomain string) (*DomainResult, error) {
-	newDomain := &ingressv1alpha1.Domain{
-		ObjectMeta: ctrl.ObjectMeta{
-			Name:      hyphenatedDomain,
-			Namespace: endpoint.GetNamespace(),
-		},
-		Spec: ingressv1alpha1.DomainSpec{
+	newDomain := &ngrokv1.Domain{
+		Name:      hyphenatedDomain,
+		Namespace: endpoint.GetNamespace(),
+		Spec: ngrokv1.DomainSpec{
 			Domain: domain,
 		},
 	}
@@ -281,7 +265,7 @@ func (m *Manager) createNewDomain(ctx context.Context, endpoint ngrokv1alpha1.En
 	}
 
 	if err := m.Client.Create(ctx, newDomain); err != nil {
-		m.setDomainCondition(endpoint, false, ReasonNgrokAPIError, err.Error())
+		m.setDomainCondition(endpoint, false, ngrokv1.EndpointReasonNgrokAPIError, err.Error())
 		return nil, err
 	}
 
@@ -290,12 +274,12 @@ func (m *Manager) createNewDomain(ctx context.Context, endpoint ngrokv1alpha1.En
 		Namespace: &newDomain.Namespace,
 	}
 	endpoint.SetDomainRef(domainRef)
-	m.setDomainCondition(endpoint, false, ReasonDomainCreating, "Domain is being created")
+	m.setDomainCondition(endpoint, false, ngrokv1.EndpointReasonDomainCreating, "Domain is being created")
 
 	return &DomainResult{
 		Domain:       newDomain,
 		IsReady:      false,
-		ReadyReason:  ReasonDomainCreating,
+		ReadyReason:  ngrokv1.EndpointReasonDomainCreating,
 		ReadyMessage: "Domain is being created",
 	}, nil
 }
@@ -308,7 +292,7 @@ func (m *Manager) setDomainCondition(endpoint ngrokv1alpha1.EndpointWithDomain, 
 	}
 
 	condition := metav1.Condition{
-		Type:               ConditionDomainReady,
+		Type:               ngrokv1.EndpointConditionDomainReady,
 		Status:             status,
 		Reason:             reason,
 		Message:            message,
@@ -328,7 +312,7 @@ func (m *Manager) deleteStaleBindingDomain(ctx context.Context, endpoint ngrokv1
 		return nil
 	}
 
-	domain := &ingressv1alpha1.Domain{}
+	domain := &ngrokv1.Domain{}
 	domain.SetNamespace(endpoint.GetNamespace())
 	domain.SetName(domainRef.Name)
 

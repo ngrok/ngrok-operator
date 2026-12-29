@@ -12,6 +12,22 @@ metadata:
   {{- end }}
 rules:
 - apiGroups:
+  - ngrok.com
+  resources:
+  - cloudendpoints
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - ngrok.com
+  resources:
+  - cloudendpoints/status
+  verbs:
+  - get
+# LEGACY-cloudendpoint-kind: BEGIN — drop these two rule blocks in 1.1. The role
+# keeps its name, so bindings to it keep working.
+- apiGroups:
   - ngrok.k8s.ngrok.com
   resources:
   - cloudendpoints
@@ -25,4 +41,5 @@ rules:
   - cloudendpoints/status
   verbs:
   - get
+# LEGACY-cloudendpoint-kind: END
 {{- end }}

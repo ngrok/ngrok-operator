@@ -20,7 +20,7 @@ spec:
         file: ./domain-no-labels.yaml
     - assert:
         resource:
-          apiVersion: ingress.k8s.ngrok.com/v1alpha1
+          apiVersion: ngrok.com/v1
           kind: Domain
           metadata:
             name: (join('', ['dom-labels', $ngrokDomainSuffixDashes]))
@@ -37,13 +37,13 @@ spec:
     - assert:
         timeout: 30s
         resource:
-          apiVersion: ingress.k8s.ngrok.com/v1alpha1
+          apiVersion: ngrok.com/v1
           kind: Domain
           metadata:
             name: (join('', ['dom-labels', $ngrokDomainSuffixDashes]))
             labels:
-              k8s.ngrok.com/controller-name: ngrok-operator-agent-manager
-              k8s.ngrok.com/controller-namespace: ngrok-operator
+              ngrok.com/controller-name: ngrok-operator-agent-manager
+              ngrok.com/controller-namespace: ngrok-operator
 
   - name: verify no update errors on agent endpoint
     try:

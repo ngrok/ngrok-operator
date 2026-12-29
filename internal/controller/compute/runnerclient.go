@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"strings"
 
-	ngrok "github.com/ngrok/ngrok-api-go/v7"
+	ngrok "github.com/ngrok/ngrok-api-go/v9"
 )
 
 // ComputeMetadata is the parsed form of the free-form --compute-metadata JSON
@@ -145,7 +145,7 @@ func (c *RunnerClient) Register(ctx context.Context, kubernetesOperatorID string
 
 // Status performs one bidirectional status exchange: uploads any runner facts
 // in req and returns the desired replica set plus any decommission
-// instruction. Replica IDs are lowercased for use in Kubernetes names.
+// instruction.
 func (c *RunnerClient) Status(ctx context.Context, runnerID string, req RunnerStatusRequest) (*RunnerStatusResponse, error) {
 	reqURL, err := c.runnerURL(url.PathEscape(runnerID) + "/status")
 	if err != nil {
@@ -154,9 +154,6 @@ func (c *RunnerClient) Status(ctx context.Context, runnerID string, req RunnerSt
 	var resp RunnerStatusResponse
 	if err := c.NgrokBaseClient.Do(ctx, http.MethodPut, reqURL, req, &resp); err != nil {
 		return nil, fmt.Errorf("exchanging runner status: %w", err)
-	}
-	for i := range resp.Replicas {
-		resp.Replicas[i].ID = strings.ToLower(resp.Replicas[i].ID)
 	}
 	return &resp, nil
 }

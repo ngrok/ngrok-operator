@@ -1,5 +1,5 @@
-# Tests that when two Ingresses share the same hostname and have different k8s.ngrok.com/metadata
-# and k8s.ngrok.com/description annotations, the alphabetically-first resource (by namespace/name)
+# Tests that when two Ingresses share the same hostname and have different ngrok.com/metadata
+# and ngrok.com/description annotations, the alphabetically-first resource (by namespace/name)
 # wins. Here ingress-aaa comes before ingress-bbb, so its annotations are used.
 # endpoints-verbose is set on both ingresses to ensure a CloudEndpoint is always produced,
 # making the expected output deterministic regardless of service iteration order.
@@ -18,9 +18,9 @@ input:
       name: ingress-aaa
       namespace: default
       annotations:
-        k8s.ngrok.com/mapping-strategy: "endpoints-verbose"
-        k8s.ngrok.com/metadata: '{"owner":"team-a"}'
-        k8s.ngrok.com/description: "Team A description"
+        ngrok.com/mapping-strategy: "endpoints-verbose"
+        ngrok.com/metadata: '{"owner":"team-a"}'
+        ngrok.com/description: "Team A description"
     spec:
       ingressClassName: ngrok
       rules:
@@ -40,9 +40,9 @@ input:
       name: ingress-bbb
       namespace: default
       annotations:
-        k8s.ngrok.com/mapping-strategy: "endpoints-verbose"
-        k8s.ngrok.com/metadata: '{"owner":"team-b"}'
-        k8s.ngrok.com/description: "Team B description"
+        ngrok.com/mapping-strategy: "endpoints-verbose"
+        ngrok.com/metadata: '{"owner":"team-b"}'
+        ngrok.com/description: "Team B description"
     spec:
       ingressClassName: ngrok
       rules:
@@ -84,19 +84,17 @@ input:
   trafficPolicies:
 expected:
   cloudEndpoints:
-  - apiVersion: ngrok.k8s.ngrok.com/v1alpha1
+  - apiVersion: ngrok.com/v1
     kind: CloudEndpoint
     metadata:
       labels:
-        k8s.ngrok.com/controller-name: test-manager-name
         ngrok.com/controller-name: test-manager-name
-        k8s.ngrok.com/controller-namespace: test-manager-namespace
         ngrok.com/controller-namespace: test-manager-namespace
       name: shared-host.ngrok.io
       namespace: default
     spec:
       url: "https://shared-host.ngrok.io"
-      metadata: '{"owner":"team-a"}'
+      metadata: {"owner":"team-a"}
       description: "Team A description"
       trafficPolicy:
         inline:
@@ -124,35 +122,31 @@ expected:
                 headers:
                   content-type: text/plain
   agentEndpoints:
-  - apiVersion: ngrok.k8s.ngrok.com/v1alpha1
+  - apiVersion: ngrok.com/v1
     kind: AgentEndpoint
     metadata:
       labels:
-        k8s.ngrok.com/controller-name: test-manager-name
         ngrok.com/controller-name: test-manager-name
-        k8s.ngrok.com/controller-namespace: test-manager-namespace
         ngrok.com/controller-namespace: test-manager-namespace
       name: e3b0c-service-a-default-8080
       namespace: default
     spec:
       url: "https://e3b0c-service-a-default-8080.internal"
-      metadata: '{"owner":"team-a"}'
+      metadata: {"owner":"team-a"}
       description: "Team A description"
       upstream:
         url: "http://service-a.default:8080"
-  - apiVersion: ngrok.k8s.ngrok.com/v1alpha1
+  - apiVersion: ngrok.com/v1
     kind: AgentEndpoint
     metadata:
       labels:
-        k8s.ngrok.com/controller-name: test-manager-name
         ngrok.com/controller-name: test-manager-name
-        k8s.ngrok.com/controller-namespace: test-manager-namespace
         ngrok.com/controller-namespace: test-manager-namespace
       name: e3b0c-service-b-default-9090
       namespace: default
     spec:
       url: "https://e3b0c-service-b-default-9090.internal"
-      metadata: '{"owner":"team-a"}'
+      metadata: {"owner":"team-a"}
       description: "Team A description"
       upstream:
         url: "http://service-b.default:9090"

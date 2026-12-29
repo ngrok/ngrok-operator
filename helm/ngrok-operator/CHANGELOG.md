@@ -5,6 +5,79 @@ All notable changes to the helm chart will be documented in this file. Please se
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.0.0-rc.1
+**Full Changelog**: https://github.com/ngrok/ngrok-operator/compare/helm-chart-ngrok-operator-0.25.0...helm-chart-ngrok-operator-1.0.0-rc.1
+
+Before upgrading, review the
+[Helm chart 0.25 to 1.0 upgrade guide](../../docs/upgrading-to-1.0.md).
+Upgrade from 0.25.x only.
+
+- Update ngrok-operator image version to `1.0.0-rc.1`
+- Update Helm chart version to `1.0.0-rc.1`
+- Update [ngrok-crds](../ngrok-crds/CHANGELOG.md) dependency version to `1.0.0-rc.1`
+
+### Breaking Changes
+- The values schema rejects unknown keys, so a typo in a values path fails the render instead of being dropped by @jackmcclary-ngrok in [#946](https://github.com/ngrok/ngrok-operator/pull/946)
+- Removed the pre-0.25 values checks. `ngrok.credentials.apiKey` and `ngrok.credentials.authtoken` now fail with the schema error, and pre-0.25 top-level keys render silently by @alex-bezek in [#959](https://github.com/ngrok/ngrok-operator/pull/959)
+- Removed the Kubernetes bindings values, the bindings forwarder templates and the bindings ClusterRole. Leftover `ngrok.features.bindings` or `components.bindingsForwarder` keys fail the values schema by @alex-bezek in [#973](https://github.com/ngrok/ngrok-operator/pull/973)
+- The cleanup hook runs `alpine/kubectl:latest` as non-root (UID 1001) instead of `bitnami/kubectl:latest`. Mirror `alpine/kubectl` if you mirror images by @alex-bezek in [#984](https://github.com/ngrok/ngrok-operator/pull/984)
+
+### Added
+- `components.cleanupHook.image.digest` pins the cleanup hook image by digest by @alex-bezek in [#984](https://github.com/ngrok/ngrok-operator/pull/984)
+- A ClusterRole that lets the private endpoint forwarder get, list and watch Pods by @alex-bezek in [#957](https://github.com/ngrok/ngrok-operator/pull/957)
+
+### Changed
+- Removed the Bitnami `common` chart dependency. Chart setup downloads nothing, and the affinity presets render the same output by @alex-bezek in [#984](https://github.com/ngrok/ngrok-operator/pull/984)
+- RBAC on the legacy `v1alpha1` kinds is reduced to what the finalizer sweeper needs, and the agent role loses its legacy rules by @jackmcclary-ngrok and @alex-bezek in [#965](https://github.com/ngrok/ngrok-operator/pull/965), [#968](https://github.com/ngrok/ngrok-operator/pull/968), [#969](https://github.com/ngrok/ngrok-operator/pull/969), [#970](https://github.com/ngrok/ngrok-operator/pull/970), [#971](https://github.com/ngrok/ngrok-operator/pull/971), [#972](https://github.com/ngrok/ngrok-operator/pull/972), [#974](https://github.com/ngrok/ngrok-operator/pull/974)
+- The cleanup hook no longer deletes the legacy KubernetesOperator before draining by @jackmcclary-ngrok in [#969](https://github.com/ngrok/ngrok-operator/pull/969)
+
+## 0.25.0
+**Full Changelog**: https://github.com/ngrok/ngrok-operator/compare/helm-chart-ngrok-operator-0.24.2...helm-chart-ngrok-operator-0.25.0
+
+Before upgrading, review the
+[Helm chart 0.24 to 0.25 upgrade guide](../../docs/upgrading-to-0.25.md).
+Upgrade from 0.24.x only.
+
+- Update ngrok-operator image version to `0.23.0`
+- Update Helm chart version to `0.25.0`
+- Update [ngrok-crds](../ngrok-crds/CHANGELOG.md) dependency version to `0.5.0`
+
+### Breaking Changes
+- `credentials.apiKey` and `credentials.authtoken` are replaced by a single `ngrok.credentials.accessToken`, optionally set per component. A self-managed Secret now uses the `AGENT_ACCESS_TOKEN` and `API_MANAGER_ACCESS_TOKEN` keys. Passing the old values fails the render by @alex-bezek in [#894](https://github.com/ngrok/ngrok-operator/pull/894)
+- Restructured the values: operator settings move under `ngrok`, pod settings under `components`. Old keys fail the render with their new location. Top-level pod settings such as `podAnnotations` and `tolerations` now apply to every component by @alex-bezek in [#899](https://github.com/ngrok/ngrok-operator/pull/899)
+
+### Added
+- RBAC for the `ngrok.com/v1` `TrafficPolicy`, `IPPolicy`, `Domain`, `KubernetesOperator`, `AgentEndpoint`, and `CloudEndpoint` kinds by @jackmcclary-ngrok and @alex-bezek in [#875](https://github.com/ngrok/ngrok-operator/pull/875), [#913](https://github.com/ngrok/ngrok-operator/pull/913), [#921](https://github.com/ngrok/ngrok-operator/pull/921), [#923](https://github.com/ngrok/ngrok-operator/pull/923), [#929](https://github.com/ngrok/ngrok-operator/pull/929), [#930](https://github.com/ngrok/ngrok-operator/pull/930)
+- Private endpoints (preview, off by default) with the `ngrok.features.privateEndpoints.*` values and a `components.privateEndpointForwarder` component by @alex-bezek in [#912](https://github.com/ngrok/ngrok-operator/pull/912), [#928](https://github.com/ngrok/ngrok-operator/pull/928)
+
+## 0.24.2
+**Full Changelog**: https://github.com/ngrok/ngrok-operator/compare/helm-chart-ngrok-operator-0.24.1...helm-chart-ngrok-operator-0.24.2
+
+- Update ngrok-operator image version to `0.22.2`
+- Update Helm chart version to `0.24.2`
+
+No chart or values changes. See the container [0.22.2 notes](../../CHANGELOG.md#0222) for the security fix.
+
+## 0.24.1
+**Full Changelog**: https://github.com/ngrok/ngrok-operator/compare/helm-chart-ngrok-operator-0.24.0...helm-chart-ngrok-operator-0.24.1
+
+- Update ngrok-operator image version to `0.22.1`
+- Update Helm chart version to `0.24.1`
+
+No chart or values changes. See the container [0.22.1 notes](../../CHANGELOG.md#0221) for the fix.
+
+## 0.24.0
+**Full Changelog**: https://github.com/ngrok/ngrok-operator/compare/helm-chart-ngrok-operator-0.23.0...helm-chart-ngrok-operator-0.24.0
+
+Before upgrading, review the
+[Helm chart 0.23 to 0.24 upgrade guide](../../docs/upgrading-to-0.24.md).
+
+- Update ngrok-operator image version to `0.22.0`
+- Update Helm chart version to `0.24.0`
+- Update [ngrok-crds](../ngrok-crds/CHANGELOG.md) dependency version to `0.4.0`
+
+Moving `0.24.0-rc.2` to `0.24.0`. See the `0.24.0-rc.1` and `0.24.0-rc.2` notes below for changes.
+
 ## 0.24.0-rc.2
 **Full Changelog**: https://github.com/ngrok/ngrok-operator/compare/helm-chart-ngrok-operator-0.24.0-rc.1...helm-chart-ngrok-operator-0.24.0-rc.2
 
@@ -17,6 +90,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## 0.24.0-rc.1
 **Full Changelog**: https://github.com/ngrok/ngrok-operator/compare/helm-chart-ngrok-operator-0.23.0...helm-chart-ngrok-operator-0.24.0-rc.1
+
+Before upgrading, review the
+[Helm chart 0.23 to 0.24 upgrade guide](../../docs/upgrading-to-0.24.md).
 
 - Update ngrok-operator image version to `0.22.0-rc.1`
 - Update Helm chart version to `0.24.0-rc.1`

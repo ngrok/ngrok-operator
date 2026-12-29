@@ -1,4 +1,4 @@
-# Tests that k8s.ngrok.com/metadata and k8s.ngrok.com/description annotations are propagated
+# Tests that ngrok.com/metadata and ngrok.com/description annotations are propagated
 # to the generated AgentEndpoint when the upstream comes from a defaultBackend (not a rule path).
 # This exercises the buildAgentEndpoint call for the default-backend code path.
 input:
@@ -16,8 +16,8 @@ input:
       name: test-ingress
       namespace: default
       annotations:
-        k8s.ngrok.com/metadata: '{"env":"prod","team":"platform"}'
-        k8s.ngrok.com/description: "My production service"
+        ngrok.com/metadata: '{"env":"prod","team":"platform"}'
+        ngrok.com/description: "My production service"
     spec:
       ingressClassName: ngrok
       defaultBackend:
@@ -53,19 +53,17 @@ input:
 expected:
   cloudEndpoints: []
   agentEndpoints:
-  - apiVersion: ngrok.k8s.ngrok.com/v1alpha1
+  - apiVersion: ngrok.com/v1
     kind: AgentEndpoint
     metadata:
       labels:
-        k8s.ngrok.com/controller-name: test-manager-name
         ngrok.com/controller-name: test-manager-name
-        k8s.ngrok.com/controller-namespace: test-manager-namespace
         ngrok.com/controller-namespace: test-manager-namespace
       name: e3b0c-test-service-1-default-8080
       namespace: default
     spec:
       url: "https://test-ingress.ngrok.io"
-      metadata: '{"env":"prod","team":"platform"}'
+      metadata: {"env":"prod","team":"platform"}
       description: "My production service"
       upstream:
         url: "http://test-service-1.default:8080"

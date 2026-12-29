@@ -38,7 +38,7 @@ type IPPolicyRule struct {
 	// Metadata is arbitrary key/value data associated with the object in the
 	// ngrok API/Dashboard. A raw JSON string is also accepted for backward
 	// compatibility and is deprecated; use a map of string values instead.
-	// The ngrokMetadata Helm value is not merged into this field.
+	// The ngrok.metadata Helm value is not merged into this field.
 	//
 	// +kubebuilder:validation:Schemaless
 	// +kubebuilder:pruning:PreserveUnknownFields
@@ -63,7 +63,7 @@ type IPPolicySpec struct {
 	// Metadata is arbitrary key/value data associated with the object in the
 	// ngrok API/Dashboard. A raw JSON string is also accepted for backward
 	// compatibility and is deprecated; use a map of string values instead.
-	// The ngrokMetadata Helm value is not merged into this field.
+	// The ngrok.metadata Helm value is not merged into this field.
 	//
 	// +kubebuilder:validation:Schemaless
 	// +kubebuilder:pruning:PreserveUnknownFields
@@ -92,13 +92,20 @@ type IPPolicyStatus struct {
 
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
+// +kubebuilder:deprecatedversion:warning="ingress.k8s.ngrok.com/v1alpha1 IPPolicy is deprecated and 1.0 no longer reconciles it; use ngrok.com/v1 IPPolicy instead. Migrate on 0.25 before upgrading to 1.0: a v1 IPPolicy first created on 1.0 gets a new IP policy ID."
 // +kubebuilder:printcolumn:name="ID",type=string,JSONPath=`.status.id`,description="IPPolicy ID"
 // +kubebuilder:printcolumn:name="Ready",type=string,JSONPath=`.status.conditions[?(@.type=='Ready')].status`,description="IPPolicy Ready"
 // +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`,description="Age"
 // +kubebuilder:printcolumn:name="Reason",type=string,JSONPath=`.status.conditions[?(@.type=='Ready')].reason`,description="Ready Reason",priority=1
 // +kubebuilder:printcolumn:name="Message",type=string,JSONPath=`.status.conditions[?(@.type=='Ready')].message`,description="Ready Message",priority=1
 
-// IPPolicy is the Schema for the ippolicies API
+// IPPolicy is the Schema for the ippolicies API.
+//
+// Deprecated: use the canonical ngrok.com/v1 IPPolicy. Since 1.0 this kind is
+// still served but no longer reconciled; see
+// docs/developer-guide/passivity-shims.md.
+//
+// LEGACY-ippolicy-kind: 1.1 removes this type and its CRD.
 type IPPolicy struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`

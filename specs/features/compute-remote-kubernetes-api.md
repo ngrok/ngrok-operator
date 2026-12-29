@@ -138,12 +138,10 @@ namespace, while its Role and RoleBinding exist only in the dedicated replica
 namespace. The agent manager also watches the replica namespace and has a
 separate Role there so it can reconcile AgentEndpoints created by Compute.
 
-Remote access adds the replica namespace to the agent's watch scope rather than
-replacing it, so it composes with Ingress support: the chart passes
-`--watch-namespace` once per namespace when `ingress.watchNamespace` is set, and
-passes no `--watch-namespace` at all when Ingress is already cluster-wide (which
-covers the replica namespace). See
-[namespace-watching.md](namespace-watching.md).
+The agent reads `ngrok.features.ingress.watchNamespace` from the environment.
+The chart adds `--watch-namespace` for the replica namespace when the agent
+needs it. A cluster-wide Ingress watch already covers that namespace.
+See [namespace-watching.md](namespace-watching.md).
 
 The gateway ServiceAccount is currently granted:
 
@@ -158,7 +156,7 @@ The gateway ServiceAccount is currently granted:
 | Events | read, watch |
 | Services | read, watch, create, update, patch, delete |
 | Secrets | read, list, create, update, patch, delete |
-| AgentEndpoints | read, watch, create, update, patch, delete |
+| AgentEndpoints in `ngrok.com/v1` | read, watch, create, update, patch, delete |
 
 Exec, attach, port-forward, proxy subresources, ServiceAccount token creation,
 RBAC, impersonation, cluster-scoped resources, and other namespaces are denied

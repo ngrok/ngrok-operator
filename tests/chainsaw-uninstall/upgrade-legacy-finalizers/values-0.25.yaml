@@ -1,0 +1,10 @@
+# Values for the published 0.25.0 chart the test starts from. Unlike
+# ../_fixtures/values-base.yaml, this uses the released image.
+
+ngrok:
+  log:
+    format: console
+    level: debug
+  features:
+    cleanup:
+      drainPolicy: Delete

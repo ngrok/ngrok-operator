@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/go-logr/logr"
-	"github.com/ngrok/ngrok-api-go/v7"
+	"github.com/ngrok/ngrok-api-go/v9"
 	"github.com/ngrok/ngrok-operator/internal/drain"
 	"github.com/ngrok/ngrok-operator/internal/ngrokapi"
 	"github.com/ngrok/ngrok-operator/internal/util"
@@ -66,27 +66,12 @@ type BaseController[T client.Object] struct {
 	Update    func(ctx context.Context, obj T) error
 	Delete    func(ctx context.Context, obj T) error
 	ErrResult func(op BaseControllerOp, obj T, err error) (ctrl.Result, error)
-
-	// DeleteByKey is an optional callback invoked when the object is not found
-	// during reconcile (already deleted from the API server). This allows
-	// controllers to clean up local resources (e.g., in-memory forwarders)
-	// that would otherwise be stranded when the object is fully removed
-	// before this controller can process the deletion.
-	DeleteByKey func(ctx context.Context, key client.ObjectKey) error
 }
 
 // reconcile is the primary function that a manager calls for this controller to reconcile an event for the give client.Object
 func (self *BaseController[T]) Reconcile(ctx context.Context, req ctrl.Request, obj T) (ctrl.Result, error) {
 	// fill in the obj
 	if err := self.Kube.Get(ctx, req.NamespacedName, obj); err != nil {
-		if client.IgnoreNotFound(err) == nil && self.DeleteByKey != nil {
-			if deleteErr := self.DeleteByKey(ctx, req.NamespacedName); deleteErr != nil {
-				self.Log.Error(deleteErr, "DeleteByKey failed for missing object",
-					"name", req.Name,
-					"namespace", req.Namespace,
-				)
-			}
-		}
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
 
@@ -185,7 +170,7 @@ type ObservedGenerationSetter interface {
 //
 // This is safe for controllers where BaseController is the sole status writer for
 // the resource (AgentEndpoint, CloudEndpoint, Domain, IPPolicy, etc.). For
-// resources with multiple concurrent status writers (BoundEndpoint, Gateway), the
+// resources with multiple concurrent status writers (Gateway), the
 // callers manage their own retry/conflict logic and should not use this method.
 func (self *BaseController[T]) ReconcileStatus(ctx context.Context, obj T, origErr error) error {
 	log := ctrl.LoggerFrom(ctx).WithValues("originalError", origErr)
@@ -222,8 +207,7 @@ func (self *BaseController[T]) ReconcileStatus(ctx context.Context, obj T, origE
 
 // CtrlResultForErr is a helper function to convert an error into a ctrl.Result passing through ngrok error mappings
 func CtrlResultForErr(err error) (ctrl.Result, error) {
-	var nerr *ngrok.Error
-	if errors.As(err, &nerr) {
+	if nerr, ok := errors.AsType[*ngrok.Error](err); ok {
 		switch {
 		case nerr.StatusCode >= 500:
 			return ctrl.Result{}, err
@@ -244,8 +228,7 @@ func CtrlResultForErr(err error) (ctrl.Result, error) {
 	}
 
 	// if error was because of status update, requeue for 10 seconds
-	var serr StatusError
-	if errors.As(err, &serr) {
+	if serr, ok := errors.AsType[StatusError](err); ok {
 		return ctrl.Result{RequeueAfter: 10 * time.Second}, serr
 	}
 
