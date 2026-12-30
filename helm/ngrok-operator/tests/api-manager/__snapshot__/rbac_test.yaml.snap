@@ -257,12 +257,6 @@ should match snapshot in default mode:
       - apiGroups:
           - ngrok.com
         resources:
-          - trafficpolicies/finalizers
-        verbs:
-          - update
-      - apiGroups:
-          - ngrok.com
-        resources:
           - trafficpolicies/status
         verbs:
           - get
@@ -688,12 +682,6 @@ should match snapshot in namespaced mode:
           - get
           - list
           - watch
-      - apiGroups:
-          - ngrok.com
-        resources:
-          - trafficpolicies/finalizers
-        verbs:
-          - update
       - apiGroups:
           - ngrok.com
         resources:
