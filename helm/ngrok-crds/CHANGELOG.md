@@ -6,14 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
-## 1.0.0-rc.1
-**Full Changelog**: https://github.com/ngrok/ngrok-operator/compare/helm-chart-ngrok-crds-0.5.0...helm-chart-ngrok-crds-1.0.0-rc.1
+## 1.0.0
+**Full Changelog**: https://github.com/ngrok/ngrok-operator/compare/helm-chart-ngrok-crds-0.5.0...helm-chart-ngrok-crds-1.0.0
 
 Before upgrading, review the
 [Helm chart 0.25 to 1.0 upgrade guide](../../docs/upgrading-to-1.0.md).
 If you install this chart separately, upgrade it before the operator chart.
 
-- Update CRDs Helm chart version to `1.0.0-rc.1`
+- Update CRDs Helm chart version to `1.0.0`
 
 ### Breaking Changes
 - Removed `spec.binding`, `status.bindingsIngressEndpoint` and the `bindings` feature from the `ngrok.com/v1` KubernetesOperator by @alex-bezek in [#973](https://github.com/ngrok/ngrok-operator/pull/973)

@@ -5,8 +5,8 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## 1.0.0-rc.1
-**Full Changelog**: https://github.com/ngrok/ngrok-operator/compare/ngrok-operator-0.23.0...ngrok-operator-1.0.0-rc.1
+## 1.0.0
+**Full Changelog**: https://github.com/ngrok/ngrok-operator/compare/ngrok-operator-0.23.0...ngrok-operator-1.0.0
 
 For upgrade steps, see the
 [Helm chart 0.25 to 1.0 upgrade guide](https://github.com/ngrok/ngrok-operator/blob/main/docs/upgrading-to-1.0.md).
