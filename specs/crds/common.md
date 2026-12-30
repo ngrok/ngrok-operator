@@ -8,8 +8,6 @@ All ngrok-operator CRDs belong to a single API group `ngrok.com` at version `v1`
 |-------------|---------|----------------------------------------------------------------------------------|
 | `ngrok.com` | `v1`    | AgentEndpoint, CloudEndpoint, KubernetesOperator, TrafficPolicy, Domain, IPPolicy |
 
-See [migration-v1.md](../migration-v1.md) for the upgrade path from `v1alpha1` to `v1`.
-
 ## Scope
 
 All CRDs are **Namespaced**.

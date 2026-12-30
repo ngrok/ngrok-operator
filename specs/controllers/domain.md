@@ -5,8 +5,7 @@
 The Domain controller reconciles `Domain` resources by creating and managing domain reservations in the ngrok API. It handles DNS provisioning delays, CNAME target resolution, and certificate management status.
 
 It lives in `internal/controller/ngrok/domain_controller.go` and reconciles
-`ngrok.com/v1` Domains. Legacy `ingress.k8s.ngrok.com/v1alpha1` Domains are
-not reconciled; see [Legacy Domains](#legacy-domains).
+`ngrok.com/v1` Domains.
 
 ## Watches
 
@@ -148,14 +147,3 @@ the wildcard existed keeps its reservation.
 
 A covered domain re-verifies its coverage hourly, so if the wildcard reservation
 is removed from the account the domain reserves itself on the next check.
-
-## Legacy Domains
-
-<!-- LEGACY-domain-kind: delete this section in 1.1. -->
-
-From 1.0, the operator no longer reconciles `ingress.k8s.ngrok.com/v1alpha1`
-Domains, and it creates only `ngrok.com/v1` Domains. The legacy finalizer
-sweeper (`internal/legacy`) removes the operator's finalizer from them so they
-can be deleted. A v1 Domain for the same hostname re-finds the reservation by
-hostname. The legacy CRD is still installed in 1.0; 1.1 removes it, together
-with any legacy Domains still stored under it.

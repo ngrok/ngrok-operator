@@ -4,7 +4,7 @@
 
 The CloudEndpoint controller reconciles `CloudEndpoint` resources by creating and managing ngrok cloud endpoints via the ngrok API. It ensures associated domains exist, resolves traffic policies, and keeps the endpoint synchronized with the desired state.
 
-It reconciles only the `ngrok.com/v1` `CloudEndpoint`. The deprecated `ngrok.k8s.ngrok.com/v1alpha1` `CloudEndpoint` is no longer reconciled. The legacy finalizer sweeper (`internal/legacy`) strips its ngrok finalizers.
+It reconciles only the `ngrok.com/v1` `CloudEndpoint`.
 
 ## Watches
 

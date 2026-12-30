@@ -4,7 +4,7 @@
 
 The AgentEndpoint controller reconciles `AgentEndpoint` resources by creating and managing ngrok agent endpoints. It ensures associated domains exist, resolves traffic policies, fetches client certificates, and keeps endpoint status up to date.
 
-It reconciles only the `ngrok.com/v1` `AgentEndpoint`. The deprecated `ngrok.k8s.ngrok.com/v1alpha1` `AgentEndpoint` is no longer reconciled, so one without a v1 twin goes offline. The legacy finalizer sweeper (`internal/legacy`) strips its ngrok finalizers.
+It reconciles only the `ngrok.com/v1` `AgentEndpoint`.
 
 ## Watches
 

@@ -23,7 +23,7 @@ The `policy` field contains the raw traffic policy JSON. The operator validates 
 |--------------|-------------|---------------|
 | `conditions` | []Condition | MaxItems: 8   |
 
-TrafficPolicy is not reconciled against the ngrok API directly; conditions reflect local parse/validation of `spec.policy` only. The legacy `status.policy` field (a mirror of `spec.policy`) was removed — `observedGeneration` on conditions is the "what did the controller see" signal.
+TrafficPolicy is not reconciled against the ngrok API directly; conditions reflect local parse/validation of `spec.policy` only. `observedGeneration` on conditions is the "what did the controller see" signal.
 
 ## Conditions
 

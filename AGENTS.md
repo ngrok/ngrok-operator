@@ -25,7 +25,8 @@ The ngrok-operator is a Kubernetes Operator that reconciles:
 ## Directory Map
 
 ```
-api/<group>/v1alpha1/        # CRD definitions (ingress, ngrok, bindings)
+api/ngrok/v1/                # CRD definitions (ngrok.com/v1)
+api/common/v1alpha1/         # Shared types and helpers used by the v1 CRDs
 internal/controller/<group>/ # Reconcilers organized by API group
 internal/controller/base_controller.go  # Common CRUD/finalizers/status helpers
 internal/ngrokapi/           # ngrok API client wrappers
@@ -42,13 +43,10 @@ helm/ngrok-operator/         # Helm chart
 
 | API Group | Resources | Controller Location |
 |-----------|-----------|---------------------|
-| **ingress.k8s.ngrok.com/v1alpha1** | Domain, IPPolicy (both deprecated; not reconciled since 1.0; CRDs removed in 1.1) | [internal/controller/ngrok/](internal/controller/ngrok/) |
-| **ingress.k8s.ngrok.com/v1alpha1** | Ingress (networking.k8s.io/v1) | [internal/controller/ingress/](internal/controller/ingress/) |
-| **ngrok.k8s.ngrok.com/v1alpha1** | KubernetesOperator | [internal/controller/ngrok/](internal/controller/ngrok/) |
+| **networking.k8s.io/v1** | Ingress | [internal/controller/ingress/](internal/controller/ingress/) |
 | **ngrok.com/v1** | TrafficPolicy, Domain, IPPolicy, KubernetesOperator, CloudEndpoint | [internal/controller/ngrok/](internal/controller/ngrok/) |
 | **ngrok.com/v1** | AgentEndpoint | [internal/controller/agent/](internal/controller/agent/) |
 | **ngrok.com/v1** | PrivateEndpoint | [internal/controller/privateendpoints/](internal/controller/privateendpoints/) |
-| **bindings.k8s.ngrok.com/v1alpha1** | BoundEndpoint (inert since 1.0, CRD deleted in 1.1, touched only by the finalizer sweeper) | [internal/legacy/](internal/legacy/) |
 | **gateway.networking.k8s.io/v1** | Gateway, GatewayClass, HTTPRoute, TLSRoute, TCPRoute | [internal/controller/gateway/](internal/controller/gateway/) |
 | **core/v1** | Service | [internal/controller/service/](internal/controller/service/) |
 

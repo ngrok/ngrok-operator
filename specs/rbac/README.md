@@ -14,7 +14,7 @@ The ngrok-operator uses Kubernetes Role-Based Access Control (RBAC) to authorize
 
 | Deployment          | ServiceAccount                          | Controllers                                                                                                                                                            | Conditional?          |
 |---------------------|-----------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------|
-| api-manager         | `ngrok-operator`                        | Ingress, Domain, IPPolicy, CloudEndpoint, TrafficPolicy, KubernetesOperator, Gateway, HTTPRoute, TCPRoute, TLSRoute, GatewayClass, Namespace, ReferenceGrant, Service, PrivateEndpoint (when enabled) + Drain + legacy finalizer sweeper | No |
+| api-manager         | `ngrok-operator`                        | Ingress, Domain, IPPolicy, CloudEndpoint, TrafficPolicy, KubernetesOperator, Gateway, HTTPRoute, TCPRoute, TLSRoute, GatewayClass, Namespace, ReferenceGrant, Service, PrivateEndpoint (when enabled) + Drain | No |
 | agent-manager       | `ngrok-operator-agent`                  | AgentEndpoint                                                                                                                                                          | Yes (`ngrok.features.ingress.enabled`) |
 | private-endpoint-forwarder | `ngrok-operator-private-endpoint-forwarder` | Private Endpoint Forwarder                                                                                                                                  | Yes (`ngrok.features.privateEndpoints.enabled`) |
 
@@ -27,7 +27,7 @@ All RBAC is hand-managed in Helm templates. `controller-gen` is used only for CR
 The api-manager's permissions split into two categories based on where the underlying resources actually live, not just on `watchNamespace`:
 
 - **User workloads** (Ingress, Gateway routes, AgentEndpoint, CloudEndpoint, Domain, IPPolicy, TrafficPolicy, Service, etc.) — follow `watchNamespace`. Role in the watched namespace, or ClusterRole when watchNamespace is unset.
-- **Operator state** (KubernetesOperator CR, leftover BoundEndpoints for the finalizer sweeper) — always in the release namespace. The KubernetesOperator CR is a singleton owned by the operator, so it never lives in a user-chosen `watchNamespace`. BoundEndpoints were only ever created in the release namespace.
+- **Operator state** (KubernetesOperator CR) — always in the release namespace. The KubernetesOperator CR is a singleton owned by the operator, so it never lives in a user-chosen `watchNamespace`.
 
 Cluster-scoped K8s resources (namespaces, ingressclasses, gatewayclasses) always require a ClusterRole regardless.
 
@@ -41,7 +41,7 @@ Cluster-scoped K8s resources (namespaces, ingressclasses, gatewayclasses) always
 | private-endpoint-forwarder | Role + RoleBinding (always release ns) **plus** ClusterRole + ClusterRoleBinding (pods only) | No change — callers can be in any namespace |
 | leader-election | Role + RoleBinding (always release ns) | No change |
 
-> **KubernetesOperator cache scope**: the `KubernetesOperator` CR is a singleton owned by the operator and always lives in the release namespace, regardless of `watchNamespace`. Both `cmd/api-manager.go` and `cmd/agent-manager.go` use a per-resource cache scope (`cache.Options.ByObject`) to pin this resource to the release namespace, so the cache list/watch matches the release-namespace-only RBAC grant. The api-manager pins leftover BoundEndpoints to the release namespace the same way, for the finalizer sweeper.
+> **KubernetesOperator cache scope**: the `KubernetesOperator` CR is a singleton owned by the operator and always lives in the release namespace, regardless of `watchNamespace`. Both `cmd/api-manager.go` and `cmd/agent-manager.go` use a per-resource cache scope (`cache.Options.ByObject`) to pin this resource to the release namespace, so the cache list/watch matches the release-namespace-only RBAC grant.
 
 ### Helm template organization
 
@@ -51,7 +51,7 @@ RBAC lives in per-component directories under `helm/ngrok-operator/templates/`:
 api-manager/        role.yaml (watchNamespace-following Role/ClusterRole)
                     rolebinding.yaml
                     leader-election-role.yaml (always release ns — controller-runtime infra)
-                    release-namespace-role.yaml (always release ns — KubernetesOperator CR + legacy BoundEndpoint sweep)
+                    release-namespace-role.yaml (always release ns — KubernetesOperator CR)
 agent/              role.yaml (watchNamespace-following Role/ClusterRole)
                     rolebinding.yaml
                     release-namespace-role.yaml (always release ns — KubernetesOperator drain reads)
@@ -97,7 +97,6 @@ Each CRD gets an editor role (full CRUD + status read) and a viewer role (read-o
 | TrafficPolicy | ngrok.com | Yes | Yes |
 | Domain | ngrok.com | Yes | Yes |
 | IPPolicy | ngrok.com | Yes | Yes |
-| BoundEndpoint (inert, deleted in 1.1) | bindings.k8s.ngrok.com | Yes | Yes |
 
 Annotations for RBAC aggregation (e.g., `rbac.authorization.k8s.io/aggregate-to-admin`) are configurable via `crdAccessRoles.annotations` in values.yaml.
 

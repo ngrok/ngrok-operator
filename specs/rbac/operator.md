@@ -127,12 +127,6 @@ These resources live in the release namespace regardless of `watchNamespace` bec
 | `kubernetesoperators/finalizers` | patch, update | KubernetesOperator controller |
 | `kubernetesoperators/status` | get, patch, update | KubernetesOperator controller |
 
-### Bindings (`bindings.k8s.ngrok.com`)
-
-| Resource | Verbs | Used by |
-|---|---|---|
-| `boundendpoints` | get, list, patch, watch | Legacy finalizer sweeper strips finalizers from leftover BoundEndpoints. Dropped in 1.1 with the CRD. |
-
 ## Private endpoints (Role in release namespace, conditional)
 
 The PrivateEndpoint poller and controller act only in the release namespace: the CRs and the per-hostname Services both live there, regardless of `watchNamespace`. The Role (`<fullname>-private-endpoints-manager`, in `templates/api-manager/private-endpoints-role.yaml`) is rendered only when `ngrok.features.privateEndpoints.enabled: true`, because nothing else reads PrivateEndpoints.
