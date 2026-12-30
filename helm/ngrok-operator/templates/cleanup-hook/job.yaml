@@ -47,8 +47,6 @@ spec:
               set -e
               RELEASE="{{ .Release.Name }}"
               NAMESPACE="{{ .Release.Namespace }}"
-              # The legacy KubernetesOperator CRD shares the plural
-              # "kubernetesoperators" until 1.1, so name the group.
               # Delete the KubernetesOperator. Its finalizer runs the drain.
               echo "Deleting KubernetesOperator '$RELEASE' to trigger drain..."
               kubectl delete kubernetesoperators.ngrok.com "$RELEASE" -n "$NAMESPACE" \

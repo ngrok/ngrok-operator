@@ -37,8 +37,7 @@ echo "=== Removing finalizers from ngrok CRs and deleting CRDs ==="
 # This is necessary because CRDs are not removed by helm uninstall by default
 for crd in $(kubectl get crds -o name 2>/dev/null | grep ngrok); do
   crd_name=$(echo "$crd" | sed 's|customresourcedefinition.apiextensions.k8s.io/||')
-  # Use plural.group: the legacy and ngrok.com CRDs of a moved kind share a
-  # plural, so the bare plural would only reach one of them.
+  # Use plural.group, so the name can't resolve to another group's kind.
   resource_name="$crd_name"
   
   # Remove finalizers from all CRs of this CRD type first

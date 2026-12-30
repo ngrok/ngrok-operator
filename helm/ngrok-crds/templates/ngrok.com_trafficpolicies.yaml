@@ -30,10 +30,7 @@ spec:
     name: v1
     schema:
       openAPIV3Schema:
-        description: |-
-          TrafficPolicy is the Schema for the trafficpolicies API in the canonical
-          ngrok.com/v1 group. It replaces the deprecated
-          ngrok.k8s.ngrok.com/v1alpha1 NgrokTrafficPolicy.
+        description: TrafficPolicy is the Schema for the trafficpolicies API.
         properties:
           apiVersion:
             description: |-
@@ -53,13 +50,7 @@ spec:
           metadata:
             type: object
           spec:
-            description: |-
-              TrafficPolicySpec defines the desired state of TrafficPolicy.
-
-              The spec is byte-compatible with the deprecated
-              ngrok.k8s.ngrok.com/v1alpha1 NgrokTrafficPolicySpec so a manual migration is
-              a manifest re-stamp (change kind + apiVersion, re-apply, delete the legacy
-              object).
+            description: TrafficPolicySpec defines the desired state of TrafficPolicy.
             properties:
               policy:
                 description: |-

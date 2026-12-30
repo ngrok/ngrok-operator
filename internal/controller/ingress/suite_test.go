@@ -35,8 +35,6 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes/scheme"
@@ -95,8 +93,6 @@ var _ = BeforeSuite(func() {
 
 	schemeAdders := []func(*runtime.Scheme) error{
 		scheme.AddToScheme,
-		ngrokv1alpha1.AddToScheme,
-		ingressv1alpha1.AddToScheme,
 		gatewayv1.Install,
 		gatewayv1alpha2.Install,
 	}

@@ -6,7 +6,7 @@ import (
 )
 
 // Condition type and reason constants live in the api package
-// (api/ngrok/v1alpha1/kubernetesoperator_types.go) because the drain package
+// (api/ngrok/v1/kubernetesoperator_types.go) because the drain package
 // also sets these conditions and cannot import this package without a cycle.
 
 // setKubernetesOperatorRegisteredCondition sets the Registered condition

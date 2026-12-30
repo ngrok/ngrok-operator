@@ -63,7 +63,6 @@ All use separate CRDs and namespace scoping (`watchNamespace`).
 
 | Scenario | What it checks |
 |----------|----------------|
-| `upgrade-legacy-finalizers` | Upgrading the published 0.25.0 chart to this build removes the ngrok finalizers from every legacy `v1alpha1` object, keeps their remote IDs, and lets the legacy CRDs be deleted without deleting any ngrok resource (K8SOP-365). Reserves two domains under `CHAINSAW_NGROK_DOMAIN_SUFFIX`. Delete it with `internal/legacy` in 1.1. |
 
 ## Directory Structure
 

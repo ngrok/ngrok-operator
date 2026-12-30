@@ -25,20 +25,4 @@ rules:
   - agentendpoints/status
   verbs:
   - get
-# LEGACY-agentendpoint-kind: BEGIN — drop these two rule blocks at cleanup.
-- apiGroups:
-  - ngrok.k8s.ngrok.com
-  resources:
-  - agentendpoints
-  verbs:
-  - get
-  - list
-  - watch
-- apiGroups:
-  - ngrok.k8s.ngrok.com
-  resources:
-  - agentendpoints/status
-  verbs:
-  - get
-# LEGACY-agentendpoint-kind: END
 {{- end }}

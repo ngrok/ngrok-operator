@@ -14,17 +14,6 @@ func TestMetadataAPIString(t *testing.T) {
 	}{
 		{name: "unset", json: `null`, want: ""},
 		{name: "empty object", json: `{}`, want: "{}"},
-		{name: "legacy empty string", json: `""`, want: ""},
-		{
-			name: "legacy json-object string passthrough",
-			json: `"{\"owned-by\":\"ngrok-operator\"}"`,
-			want: `{"owned-by":"ngrok-operator"}`,
-		},
-		{
-			name: "legacy non-json string passthrough",
-			json: `"some free text"`,
-			want: "some free text",
-		},
 		{
 			name: "object form single key",
 			json: `{"owned-by":"ngrok-operator"}`,
@@ -68,18 +57,8 @@ func TestMetadataConstructors(t *testing.T) {
 	if got := MetadataAPIString(MetadataFromMap(map[string]string{"owned-by": "ngrok-operator"})); got != `{"owned-by":"ngrok-operator"}` {
 		t.Errorf("MetadataFromMap = %q", got)
 	}
-	// legacy constructor passes the string through verbatim
-	if got := MetadataAPIString(MetadataFromLegacyString(`{"owned-by":"ngrok-operator"}`)); got != `{"owned-by":"ngrok-operator"}` {
-		t.Errorf("MetadataFromLegacyString(json) = %q", got)
-	}
-	if got := MetadataAPIString(MetadataFromLegacyString("free text")); got != "free text" {
-		t.Errorf("MetadataFromLegacyString(non-json) = %q", got)
-	}
 	// Empty inputs return nil so the field is omitted and the CRD default applies
 	// (rather than sending an empty value to ngrok).
-	if got := MetadataFromLegacyString(""); got != nil {
-		t.Errorf("MetadataFromLegacyString(\"\") = %v, want nil", got)
-	}
 	if got := MetadataFromMap(nil); got != nil {
 		t.Errorf("MetadataFromMap(nil) = %v, want nil", got)
 	}
@@ -113,26 +92,11 @@ func TestMetadataToMap(t *testing.T) {
 			json: "  {\"a\":\"b\"}\n",
 			want: map[string]string{"a": "b"},
 		},
-		{
-			name: "legacy json-object string unwrapped",
-			json: `"{\"owned-by\":\"ngrok-operator\"}"`,
-			want: map[string]string{"owned-by": "ngrok-operator"},
-		},
-		{
-			name: "legacy json-object string with inner whitespace",
-			json: `"  {\"a\":\"b\"}  "`,
-			want: map[string]string{"a": "b"},
-		},
-		{name: "legacy empty string", json: `""`, want: nil},
-		{name: "legacy whitespace-only string", json: `"   "`, want: nil},
-		{name: "legacy non-json string", json: `"some free text"`, want: nil},
-		{name: "legacy string holding non-flat object", json: `"{\"a\":1}"`, want: nil},
+		{name: "json string holding an object is not unwrapped", json: `"{\"a\":\"b\"}"`, want: nil},
 		{name: "invalid json", json: `{"a":`, want: nil},
-		{name: "malformed legacy string", json: `"unterminated`, want: nil},
 		{name: "nested object not flat", json: `{"a":{"b":"c"}}`, want: nil},
 		{name: "numeric value not a string", json: `{"a":1}`, want: nil},
 		{name: "null value not a string", json: `{"a":"b","c":null}`, want: nil},
-		{name: "legacy string holding a null value", json: `"{\"a\":null}"`, want: nil},
 		{name: "array not an object", json: `["a","b"]`, want: nil},
 		{name: "bare number", json: `42`, want: nil},
 	}
@@ -153,8 +117,5 @@ func TestMetadataToMapRoundTrip(t *testing.T) {
 	in := map[string]string{"owned-by": "ngrok-operator", "team": "edge"}
 	if got := MetadataToMap(MetadataFromMap(in)); !reflect.DeepEqual(got, in) {
 		t.Errorf("MetadataToMap(MetadataFromMap(%v)) = %v", in, got)
-	}
-	if got := MetadataToMap(MetadataFromLegacyString(`{"owned-by":"ngrok-operator"}`)); !reflect.DeepEqual(got, map[string]string{"owned-by": "ngrok-operator"}) {
-		t.Errorf("MetadataToMap(MetadataFromLegacyString(json)) = %v", got)
 	}
 }

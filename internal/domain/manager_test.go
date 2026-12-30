@@ -14,7 +14,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/controller/labels"
 )
 
@@ -22,7 +21,6 @@ import (
 
 func setupScheme() *runtime.Scheme {
 	scheme := runtime.NewScheme()
-	_ = ngrokv1alpha1.AddToScheme(scheme)
 	_ = ngrokv1.AddToScheme(scheme)
 	return scheme
 }
@@ -134,7 +132,7 @@ func createNotReadyDomain(name, namespace, domainName string) *ngrokv1.Domain {
 
 // Assertion helpers
 
-func assertDomainCondition(t *testing.T, ep ngrokv1alpha1.EndpointWithDomain, status metav1.ConditionStatus, msgContains string) {
+func assertDomainCondition(t *testing.T, ep ngrokv1.EndpointWithDomain, status metav1.ConditionStatus, msgContains string) {
 	t.Helper()
 	conds := ep.GetConditions()
 	require.Len(t, *conds, 1)
@@ -146,7 +144,7 @@ func assertDomainCondition(t *testing.T, ep ngrokv1alpha1.EndpointWithDomain, st
 	}
 }
 
-func assertDomainRef(t *testing.T, ep ngrokv1alpha1.EndpointWithDomain, wantName, wantNamespace string) {
+func assertDomainRef(t *testing.T, ep ngrokv1.EndpointWithDomain, wantName, wantNamespace string) {
 	t.Helper()
 	ref := ep.GetDomainRef()
 	require.NotNil(t, ref)
@@ -157,7 +155,7 @@ func assertDomainRef(t *testing.T, ep ngrokv1alpha1.EndpointWithDomain, wantName
 	}
 }
 
-func assertNoDomainRef(t *testing.T, ep ngrokv1alpha1.EndpointWithDomain) {
+func assertNoDomainRef(t *testing.T, ep ngrokv1.EndpointWithDomain) {
 	t.Helper()
 	assert.Nil(t, ep.GetDomainRef())
 }
@@ -378,7 +376,7 @@ func TestManager_setDomainCondition(t *testing.T) {
 func TestManager_EnsureDomainExists_SkipsKubernetesBinding(t *testing.T) {
 	tests := []struct {
 		name     string
-		endpoint ngrokv1alpha1.EndpointWithDomain
+		endpoint ngrokv1.EndpointWithDomain
 	}{
 		{
 			name: "AgentEndpoint",
@@ -418,7 +416,7 @@ func TestManager_EnsureDomainExists_SkipsKubernetesBinding(t *testing.T) {
 func TestManager_EnsureDomainExists_SkipsInternalBinding(t *testing.T) {
 	tests := []struct {
 		name     string
-		endpoint ngrokv1alpha1.EndpointWithDomain
+		endpoint ngrokv1.EndpointWithDomain
 	}{
 		{
 			name: "AgentEndpoint",
@@ -458,7 +456,7 @@ func TestManager_EnsureDomainExists_SkipsInternalBinding(t *testing.T) {
 func TestManager_EnsureDomainExists_SkipsTCPURLs(t *testing.T) {
 	tests := []struct {
 		name     string
-		endpoint ngrokv1alpha1.EndpointWithDomain
+		endpoint ngrokv1.EndpointWithDomain
 	}{
 		{
 			name: "AgentEndpoint with tcp ngrok URL",
@@ -519,7 +517,7 @@ func TestManager_EnsureDomainExists_KubernetesBinding_DeletesStaleDomain(t *test
 		Name: "test-endpoint", Namespace: "default",
 		Spec: ngrokv1.AgentEndpointSpec{URL: "http://example.com", Bindings: []string{"kubernetes"}},
 		Status: ngrokv1.AgentEndpointStatus{
-			DomainRef:  &ngrokv1alpha1.K8sObjectRefOptionalNamespace{Name: "example-com"},
+			DomainRef:  &ngrokv1.K8sObjectRefOptionalNamespace{Name: "example-com"},
 			Conditions: []metav1.Condition{},
 		},
 	}
@@ -564,7 +562,7 @@ func TestEndpointReferencesDomain(t *testing.T) {
 			endpoint: func() *ngrokv1.AgentEndpoint {
 				ep := createTestEndpoint("test-endpoint", "default", "https://example.com")
 				ns := "default"
-				ep.Status.DomainRef = &ngrokv1alpha1.K8sObjectRefOptionalNamespace{Name: "example-com", Namespace: &ns}
+				ep.Status.DomainRef = &ngrokv1.K8sObjectRefOptionalNamespace{Name: "example-com", Namespace: &ns}
 				return ep
 			},
 			domain: &ngrokv1.Domain{Name: "example-com", Namespace: "default"},
@@ -574,7 +572,7 @@ func TestEndpointReferencesDomain(t *testing.T) {
 			name: "matching name with nil namespace",
 			endpoint: func() *ngrokv1.AgentEndpoint {
 				ep := createTestEndpoint("test-endpoint", "default", "https://example.com")
-				ep.Status.DomainRef = &ngrokv1alpha1.K8sObjectRefOptionalNamespace{Name: "example-com", Namespace: nil}
+				ep.Status.DomainRef = &ngrokv1.K8sObjectRefOptionalNamespace{Name: "example-com", Namespace: nil}
 				return ep
 			},
 			domain: &ngrokv1.Domain{Name: "example-com", Namespace: "default"},
@@ -585,7 +583,7 @@ func TestEndpointReferencesDomain(t *testing.T) {
 			endpoint: func() *ngrokv1.AgentEndpoint {
 				ep := createTestEndpoint("test-endpoint", "default", "https://example.com")
 				emptyNs := ""
-				ep.Status.DomainRef = &ngrokv1alpha1.K8sObjectRefOptionalNamespace{Name: "example-com", Namespace: &emptyNs}
+				ep.Status.DomainRef = &ngrokv1.K8sObjectRefOptionalNamespace{Name: "example-com", Namespace: &emptyNs}
 				return ep
 			},
 			domain: &ngrokv1.Domain{Name: "example-com", Namespace: "default"},
@@ -596,7 +594,7 @@ func TestEndpointReferencesDomain(t *testing.T) {
 			endpoint: func() *ngrokv1.AgentEndpoint {
 				ep := createTestEndpoint("test-endpoint", "default", "https://example.com")
 				ns := "other-namespace"
-				ep.Status.DomainRef = &ngrokv1alpha1.K8sObjectRefOptionalNamespace{Name: "example-com", Namespace: &ns}
+				ep.Status.DomainRef = &ngrokv1.K8sObjectRefOptionalNamespace{Name: "example-com", Namespace: &ns}
 				return ep
 			},
 			domain: &ngrokv1.Domain{Name: "example-com", Namespace: "default"},
@@ -607,7 +605,7 @@ func TestEndpointReferencesDomain(t *testing.T) {
 			endpoint: func() *ngrokv1.AgentEndpoint {
 				ep := createTestEndpoint("test-endpoint", "default", "https://example.com")
 				ns := "default"
-				ep.Status.DomainRef = &ngrokv1alpha1.K8sObjectRefOptionalNamespace{Name: "different-domain", Namespace: &ns}
+				ep.Status.DomainRef = &ngrokv1.K8sObjectRefOptionalNamespace{Name: "different-domain", Namespace: &ns}
 				return ep
 			},
 			domain: &ngrokv1.Domain{Name: "example-com", Namespace: "default"},

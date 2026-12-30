@@ -5,8 +5,6 @@
 #  - KubernetesOperator is a singleton CR that the api-manager creates and
 #    reconciles for its own state; it always lives where the operator is
 #    installed (`POD_NAMESPACE`).
-#  - BoundEndpoints were created here by the bindings poller, removed in 1.0.
-#    The legacy finalizer sweeper strips their finalizers.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -39,29 +37,6 @@ rules:
   - get
   - patch
   - update
-# LEGACY-kubernetesoperator-kind: drop with the legacy CRD in 1.1. The
-# finalizer sweeper (internal/legacy) strips the operator's finalizer from the
-# legacy KubernetesOperator.
-- apiGroups:
-  - ngrok.k8s.ngrok.com
-  resources:
-  - kubernetesoperators
-  verbs:
-  - get
-  - list
-  - patch
-  - watch
-# LEGACY-boundendpoint-kind: BEGIN — drop in 1.1 with the BoundEndpoint CRD.
-- apiGroups:
-  - bindings.k8s.ngrok.com
-  resources:
-  - boundendpoints
-  verbs:
-  - get
-  - list
-  - patch
-  - watch
-# LEGACY-boundendpoint-kind: END
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

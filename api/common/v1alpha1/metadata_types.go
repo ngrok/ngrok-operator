@@ -12,33 +12,16 @@ import (
 // json.RawMessage with schemaless/preserve-unknown-fields markers, so
 // encoding/json and controller-gen handle (un)marshaling and deepcopy — no
 // wrapper type is needed.
-//
-// LEGACY-metadata-format: during the migration window the value also accepts a
-// raw JSON string (the wire form the operator previously required, e.g.
-// `metadata: '{"owned-by":"ngrok-operator"}'`), passed through verbatim. In the
-// cleanup release the string form is dropped and these fields become plain
-// map[string]string.
 
 // MetadataAPIString converts a raw CRD metadata value into the string the ngrok
 // API expects:
 //
 //   - object form -> compact JSON object with sorted keys (stable, no spurious
 //     diffs against the API's stored value)
-//   - legacy string form -> the string verbatim
 //   - unset/null / non-flat object -> "" / raw JSON verbatim respectively
 func MetadataAPIString(raw json.RawMessage) string {
 	t := bytes.TrimSpace(raw)
 	if len(t) == 0 || string(t) == "null" {
-		return ""
-	}
-
-	// LEGACY-metadata-format (read-side cleanup): drop this string branch; the
-	// value is always object form once the string form is removed.
-	if t[0] == '"' {
-		var s string
-		if err := json.Unmarshal(t, &s); err == nil {
-			return s
-		}
 		return ""
 	}
 
@@ -73,29 +56,11 @@ func allStringValues(m map[string]json.RawMessage) bool {
 // MetadataToMap parses a raw CRD metadata value into a map[string]string:
 //
 //   - object form -> the decoded key/value pairs
-//   - legacy string form -> the string, itself parsed as an object (the
-//     deprecated wire form was JSON-encoded twice: a JSON string containing a
-//     JSON object)
 //   - unset/null / anything that doesn't decode into a flat string map -> nil
-//
-// LEGACY-metadata-format (read-side cleanup): drop the string-unwrapping
-// branch once the string form is removed; the value will always be object
-// form.
 func MetadataToMap(raw json.RawMessage) map[string]string {
 	t := bytes.TrimSpace(raw)
 	if len(t) == 0 || string(t) == "null" {
 		return nil
-	}
-
-	if t[0] == '"' {
-		var s string
-		if err := json.Unmarshal(t, &s); err != nil {
-			return nil
-		}
-		t = bytes.TrimSpace([]byte(s))
-		if len(t) == 0 {
-			return nil
-		}
 	}
 
 	// Decode values as raw messages first, as MetadataAPIString does:
@@ -120,26 +85,6 @@ func MetadataFromMap(m map[string]string) json.RawMessage {
 		return nil
 	}
 	b, err := json.Marshal(m)
-	if err != nil {
-		return nil
-	}
-	return b
-}
-
-// MetadataFromLegacyString builds a legacy (string-form) metadata value that is
-// passed through to the ngrok API verbatim. Used by operator-generated objects,
-// which keep writing the string form during the migration window for rollback
-// safety.
-//
-// LEGACY-metadata-format: delete in the cleanup release once operator-generated
-// objects write the object form only.
-func MetadataFromLegacyString(s string) json.RawMessage {
-	// Empty input returns nil so the field is omitted (via omitempty) and the CRD
-	// default applies — matching the pre-migration `string` + omitempty behavior.
-	if s == "" {
-		return nil
-	}
-	b, err := json.Marshal(s)
 	if err != nil {
 		return nil
 	}

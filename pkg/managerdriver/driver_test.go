@@ -26,9 +26,7 @@ import (
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	common "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/controller"
 	"github.com/ngrok/ngrok-operator/internal/errors"
 	"github.com/ngrok/ngrok-operator/internal/testutils"
@@ -46,11 +44,9 @@ var _ = Describe("Driver", func() {
 	var scheme = runtime.NewScheme()
 	cname := "cnametarget.com"
 	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
-	utilruntime.Must(ingressv1alpha1.AddToScheme(scheme))
 	utilruntime.Must(gatewayv1.Install(scheme))
 	utilruntime.Must(gatewayv1alpha2.Install(scheme))
 	utilruntime.Must(gatewayv1beta1.Install(scheme))
-	utilruntime.Must(ngrokv1alpha1.AddToScheme(scheme))
 	utilruntime.Must(ngrokv1.AddToScheme(scheme))
 
 	BeforeEach(func() {
@@ -1900,7 +1896,6 @@ var _ = Describe("RecordDomainEventsForIngress", func() {
 	var scheme = runtime.NewScheme()
 
 	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
-	utilruntime.Must(ingressv1alpha1.AddToScheme(scheme))
 
 	BeforeEach(func() {
 		fakeRecorder = events.NewFakeRecorder(10)

@@ -7,7 +7,6 @@ import (
 	"github.com/go-logr/logr"
 	commonv1alpha1 "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/annotations"
 	"github.com/ngrok/ngrok-operator/internal/annotations/parser"
 	"github.com/ngrok/ngrok-operator/internal/errors"
@@ -265,7 +264,7 @@ func (t *translator) IRToEndpoints(irVHosts []*ir.IRVirtualHost) (cloudEndpoints
 			// If this is a collapsed AgentEndpoint, we might not need a traffic policy
 			if listenerTrafficPolicy != nil && !listenerTrafficPolicy.IsEmpty() {
 				if agentEndpoint, exists := agentEndpointCache[*irVHost.CollapseIntoServiceKey]; exists {
-					agentEndpoint.Spec.TrafficPolicy = &ngrokv1alpha1.TrafficPolicyCfg{
+					agentEndpoint.Spec.TrafficPolicy = &ngrokv1.TrafficPolicyCfg{
 						Inline: json.RawMessage(listenerPolicyJSON),
 					}
 				}
@@ -281,7 +280,7 @@ func (t *translator) IRToEndpoints(irVHosts []*ir.IRVirtualHost) (cloudEndpoints
 				)
 				continue
 			}
-			cloudEndpoint.Spec.TrafficPolicy = &ngrokv1alpha1.TrafficPolicyCfg{
+			cloudEndpoint.Spec.TrafficPolicy = &ngrokv1.TrafficPolicyCfg{
 				Inline: json.RawMessage(listenerPolicyJSON),
 			}
 			cloudEndpoints[types.NamespacedName{

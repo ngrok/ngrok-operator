@@ -28,7 +28,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 )
 
 // RefIndex is the canonical field-indexer name used by endpoint controllers
@@ -41,7 +41,7 @@ const RefIndex = ".spec.trafficPolicy.targetRef"
 // canonical TrafficPolicy targetRef, or empty string when no ref is set
 // (inline policies and missing configs alike). The referenced TrafficPolicy
 // is always resolved in the endpoint's own namespace.
-func IndexKey(ep ngrokv1alpha1.EndpointWithTrafficPolicy) string {
+func IndexKey(ep ngrokv1.EndpointWithTrafficPolicy) string {
 	cfg := ep.GetTrafficPolicyCfg()
 	if cfg == nil || cfg.Reference == nil {
 		return ""
@@ -54,7 +54,7 @@ func IndexKey(ep ngrokv1alpha1.EndpointWithTrafficPolicy) string {
 // EndpointWithTrafficPolicy. Returns the composite ref key, or nil if the
 // object does not implement the interface or has no ref configured.
 func IndexKeyForObject(o client.Object) []string {
-	ep, ok := o.(ngrokv1alpha1.EndpointWithTrafficPolicy)
+	ep, ok := o.(ngrokv1.EndpointWithTrafficPolicy)
 	if !ok {
 		return nil
 	}

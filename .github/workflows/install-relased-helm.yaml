@@ -58,9 +58,9 @@ jobs:
       run: kubectl get pods --all-namespaces
     - name: Try to list CRs of the CRDs we installed
       run: |
-        kubectl get domains.ingress.k8s.ngrok.com
-        kubectl get cloudendpoints.ngrok.k8s.ngrok.com -A
-        kubectl get agentendpoints.ngrok.k8s.ngrok.com -A
+        kubectl get domains.ngrok.com -A
+        kubectl get cloudendpoints.ngrok.com -A
+        kubectl get agentendpoints.ngrok.com -A
     - name: Show logs of the ngrok-operator
       continue-on-error: true
       run: |

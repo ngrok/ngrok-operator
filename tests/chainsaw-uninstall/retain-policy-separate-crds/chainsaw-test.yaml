@@ -409,14 +409,6 @@ spec:
             content: |
               ../_fixtures/assert-crds-removed.sh
 
-              # The legacy CRD is gone with its CRs.
-              if ! kubectl get cloudendpoints.ngrok.k8s.ngrok.com -n uninstall-test 2>&1 | grep -qE "(NotFound|doesn't have a resource type)"; then
-                echo "✗ legacy CloudEndpoint resources may still exist"
-                kubectl get cloudendpoints.ngrok.k8s.ngrok.com -n uninstall-test 2>&1 || true
-                exit 1
-              fi
-              echo "✓ legacy CloudEndpoint CRD and CRs cleaned up"
-
     # ============================================================
     # PHASE 7: Cleanup
     # ============================================================

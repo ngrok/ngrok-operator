@@ -27,7 +27,7 @@ import (
 // that a real CEL rejection lands in this error class.
 func invalidDomainErr(name string) error {
 	return apierrors.NewInvalid(
-		schema.GroupKind{Group: "ingress.k8s.ngrok.com", Kind: "Domain"},
+		schema.GroupKind{Group: "ngrok.com", Kind: "Domain"},
 		name,
 		field.ErrorList{
 			field.Invalid(

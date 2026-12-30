@@ -16,7 +16,6 @@ import (
 
 	"github.com/go-logr/logr"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/controller/labels"
 	"github.com/ngrok/ngrok-operator/internal/util"
 )
@@ -85,7 +84,7 @@ func NewManager(client client.Client, recorder events.EventRecorder, opts ...Man
 }
 
 // EnsureDomainExists checks if the Domain CRD exists, creates it if needed, and sets conditions/domainRef
-func (m *Manager) EnsureDomainExists(ctx context.Context, endpoint ngrokv1alpha1.EndpointWithDomain) (*DomainResult, error) {
+func (m *Manager) EnsureDomainExists(ctx context.Context, endpoint ngrokv1.EndpointWithDomain) (*DomainResult, error) {
 	parsedURL, err := m.parseAndValidateURL(endpoint)
 	if err != nil {
 		return nil, err
@@ -100,7 +99,7 @@ func (m *Manager) EnsureDomainExists(ctx context.Context, endpoint ngrokv1alpha1
 }
 
 // parseAndValidateURL parses and validates the endpoint URL
-func (m *Manager) parseAndValidateURL(endpoint ngrokv1alpha1.EndpointWithDomain) (*url.URL, error) {
+func (m *Manager) parseAndValidateURL(endpoint ngrokv1.EndpointWithDomain) (*url.URL, error) {
 	urlStr := endpoint.GetURL()
 	parsedURL, err := util.ParseAndSanitizeEndpointURL(urlStr, true)
 	if err != nil {
@@ -111,7 +110,7 @@ func (m *Manager) parseAndValidateURL(endpoint ngrokv1alpha1.EndpointWithDomain)
 }
 
 // checkSkippedDomains checks if the domain should be skipped (TCP, internal, or Kubernetes bindings)
-func (m *Manager) checkSkippedDomains(ctx context.Context, endpoint ngrokv1alpha1.EndpointWithDomain, parsedURL *url.URL) (*DomainResult, error) {
+func (m *Manager) checkSkippedDomains(ctx context.Context, endpoint ngrokv1.EndpointWithDomain, parsedURL *url.URL) (*DomainResult, error) {
 	bindings := endpoint.GetBindings()
 	// Skip Kubernetes-bound endpoints (no domain reservation needed)
 	if slices.Contains(bindings, "kubernetes") {
@@ -168,7 +167,7 @@ func (m *Manager) checkSkippedDomains(ctx context.Context, endpoint ngrokv1alpha
 }
 
 // getOrCreateDomain gets an existing domain or creates a new one
-func (m *Manager) getOrCreateDomain(ctx context.Context, endpoint ngrokv1alpha1.EndpointWithDomain, domain string) (*DomainResult, error) {
+func (m *Manager) getOrCreateDomain(ctx context.Context, endpoint ngrokv1.EndpointWithDomain, domain string) (*DomainResult, error) {
 	log := ctrl.LoggerFrom(ctx).WithValues("domain", domain)
 	hyphenatedDomain := ngrokv1.HyphenatedDomainNameFromURL(domain)
 	domainKey := client.ObjectKey{Name: hyphenatedDomain, Namespace: endpoint.GetNamespace()}
@@ -219,8 +218,8 @@ func (m *Manager) ensureControllerLabels(ctx context.Context, log logr.Logger, d
 }
 
 // checkExistingDomain checks the status of an existing domain
-func (m *Manager) checkExistingDomain(endpoint ngrokv1alpha1.EndpointWithDomain, domainObj *ngrokv1.Domain) (*DomainResult, error) {
-	domainRef := &ngrokv1alpha1.K8sObjectRefOptionalNamespace{
+func (m *Manager) checkExistingDomain(endpoint ngrokv1.EndpointWithDomain, domainObj *ngrokv1.Domain) (*DomainResult, error) {
+	domainRef := &ngrokv1.K8sObjectRefOptionalNamespace{
 		Name:      domainObj.Name,
 		Namespace: &domainObj.Namespace,
 	}
@@ -247,7 +246,7 @@ func (m *Manager) checkExistingDomain(endpoint ngrokv1alpha1.EndpointWithDomain,
 }
 
 // createNewDomain creates a new Domain CRD
-func (m *Manager) createNewDomain(ctx context.Context, endpoint ngrokv1alpha1.EndpointWithDomain, domain, hyphenatedDomain string) (*DomainResult, error) {
+func (m *Manager) createNewDomain(ctx context.Context, endpoint ngrokv1.EndpointWithDomain, domain, hyphenatedDomain string) (*DomainResult, error) {
 	newDomain := &ngrokv1.Domain{
 		Name:      hyphenatedDomain,
 		Namespace: endpoint.GetNamespace(),
@@ -269,7 +268,7 @@ func (m *Manager) createNewDomain(ctx context.Context, endpoint ngrokv1alpha1.En
 		return nil, err
 	}
 
-	domainRef := &ngrokv1alpha1.K8sObjectRefOptionalNamespace{
+	domainRef := &ngrokv1.K8sObjectRefOptionalNamespace{
 		Name:      newDomain.Name,
 		Namespace: &newDomain.Namespace,
 	}
@@ -285,7 +284,7 @@ func (m *Manager) createNewDomain(ctx context.Context, endpoint ngrokv1alpha1.En
 }
 
 // setDomainCondition sets the DomainReady condition on the endpoint
-func (m *Manager) setDomainCondition(endpoint ngrokv1alpha1.EndpointWithDomain, ready bool, reason, message string) {
+func (m *Manager) setDomainCondition(endpoint ngrokv1.EndpointWithDomain, ready bool, reason, message string) {
 	status := metav1.ConditionTrue
 	if !ready {
 		status = metav1.ConditionFalse
@@ -304,7 +303,7 @@ func (m *Manager) setDomainCondition(endpoint ngrokv1alpha1.EndpointWithDomain, 
 
 // deleteStaleBindingDomain deletes a domain if it exists for an endpoint that now has kubernetes or internal bindings.
 // This cleans up domains that were created before bindings were added to the endpoint.
-func (m *Manager) deleteStaleBindingDomain(ctx context.Context, endpoint ngrokv1alpha1.EndpointWithDomain) error {
+func (m *Manager) deleteStaleBindingDomain(ctx context.Context, endpoint ngrokv1.EndpointWithDomain) error {
 	log := ctrl.LoggerFrom(ctx)
 
 	domainRef := endpoint.GetDomainRef()

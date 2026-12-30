@@ -174,9 +174,7 @@ func TestChartSchemaClosed(t *testing.T) {
 	var schema map[string]any
 	require.NoError(t, json.Unmarshal(b, &schema))
 
-	// The root takes the subchart values Helm keeps there, and
-	// templates/_legacy-values.tpl reports a pre-0.25 top-level key itself,
-	// naming the path it moved to.
+	// The root takes the subchart values Helm keeps there.
 	assert.Nil(t, schema["additionalProperties"], "the root must stay open")
 
 	// close-schema.jq's "opened" list, which must stay in step with this one.

@@ -30,15 +30,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// LEGACY-trafficpolicy-kind: drop the NgrokTrafficPolicy mention in the doc
-// comment below with the NgrokTrafficPolicy type in 1.1. It shows in kubectl explain.
-
 // TrafficPolicySpec defines the desired state of TrafficPolicy.
-//
-// The spec is byte-compatible with the deprecated
-// ngrok.k8s.ngrok.com/v1alpha1 NgrokTrafficPolicySpec so a manual migration is
-// a manifest re-stamp (change kind + apiVersion, re-apply, delete the legacy
-// object).
 type TrafficPolicySpec struct {
 	// The raw json encoded policy that was applied to the ngrok API.
 	// Intentionally schemaless: the traffic policy language is defined and
@@ -68,9 +60,6 @@ type TrafficPolicyStatus struct {
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
 }
 
-// LEGACY-trafficpolicy-kind: drop the NgrokTrafficPolicy mention in the doc
-// comment below with the NgrokTrafficPolicy type in 1.1. It shows in kubectl explain.
-
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
 // +kubebuilder:resource:categories=ngrok
@@ -78,9 +67,7 @@ type TrafficPolicyStatus struct {
 // +kubebuilder:printcolumn:name="Reason",type="string",JSONPath=".status.conditions[?(@.type=='Ready')].reason",priority=1
 // +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`
 
-// TrafficPolicy is the Schema for the trafficpolicies API in the canonical
-// ngrok.com/v1 group. It replaces the deprecated
-// ngrok.k8s.ngrok.com/v1alpha1 NgrokTrafficPolicy.
+// TrafficPolicy is the Schema for the trafficpolicies API.
 type TrafficPolicy struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
