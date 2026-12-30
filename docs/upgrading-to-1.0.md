@@ -21,9 +21,10 @@ version numbers:
 In the rest of this guide, "1.0" means the `ngrok/ngrok-operator` Helm chart
 release.
 
-**Upgrade from 0.25 only.** Do not upgrade directly from 0.24 or earlier. 1.0
-no longer reads the `v1alpha1` objects, so the move to `v1` has to happen on
-0.25. A 0.24 installation must first follow the
+**Upgrade from 0.25 only.** Do not upgrade directly from 0.24 or earlier. 0.25
+creates the `v1` versions of your objects and moves their ngrok IDs over. 1.0
+stops reading the `v1alpha1` objects, so jumping straight to 1.0 can take
+endpoints offline. A 0.24 installation must first follow the
 [0.25 upgrade guide](upgrading-to-0.25.md).
 
 Most of 1.0 removes things that 0.24 and 0.25 deprecated. If you finished the
@@ -76,20 +77,22 @@ Gut check. List the legacy objects, then the v1 objects. Ignore kubectl's
 deprecation warnings.
 
 ```bash
-kubectl get agentendpoints.ngrok.k8s.ngrok.com,cloudendpoints.ngrok.k8s.ngrok.com,ngroktrafficpolicies.ngrok.k8s.ngrok.com,domains.ingress.k8s.ngrok.com,ippolicies.ingress.k8s.ngrok.com -A -o custom-columns='KIND:.kind,NAMESPACE:.metadata.namespace,NAME:.metadata.name,ID:.status.id'
+kubectl get agentendpoints.ngrok.k8s.ngrok.com,cloudendpoints.ngrok.k8s.ngrok.com,ngroktrafficpolicies.ngrok.k8s.ngrok.com,domains.ingress.k8s.ngrok.com,ippolicies.ingress.k8s.ngrok.com -A -o custom-columns='KIND:.kind,NAMESPACE:.metadata.namespace,NAME:.metadata.name,ID:.status.id,REASON:.status.conditions[?(@.type=="Ready")].reason'
 kubectl get agentendpoints.ngrok.com,cloudendpoints.ngrok.com,trafficpolicies.ngrok.com,domains.ngrok.com,ippolicies.ngrok.com -A -o custom-columns='KIND:.kind,NAMESPACE:.metadata.namespace,NAME:.metadata.name,ID:.status.id,READY:.status.conditions[?(@.type=="Ready")].status'
 ```
 
-Every ID in the first list should also appear in the second. AgentEndpoints
-and TrafficPolicies have no ID, so check that each one has a v1 version with
-the same name and namespace that is `Ready`.
+Every legacy object should show `SupersededByV1`, which means its v1 version
+took over. Two exceptions. A Domain the operator created may not, as long as
+its ID appears in the second list. An `NgrokTrafficPolicy` never does, so check
+for a `TrafficPolicy` with the same name and namespace instead. Every v1 object
+should be `Ready`.
 
 > [!WARNING]
 > Migrate on 0.25, not after. An `AgentEndpoint` you missed goes offline when
 > 1.0 starts. Other missed objects keep working in ngrok but are no longer
 > managed, and a v1 object first created on 1.0 gets a new ngrok resource
 > instead of taking over the old one. If you find a miss after upgrading, roll
-> back to 0.25 and migrate there.
+> back to 0.25 and migrate them there.
 
 ## Remove deprecated items dropped by 1.0
 
