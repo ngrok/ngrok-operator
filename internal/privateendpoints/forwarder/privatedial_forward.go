@@ -51,14 +51,17 @@ import (
 	"io"
 	"net"
 	"time"
+
+	"github.com/ngrok/ngrok-operator/internal/podidentity"
 )
 
-// DialFunc dials a private endpoint at host:port.
-type DialFunc func(ctx context.Context, address string) (net.Conn, error)
+// DialFunc dials a private endpoint at host:port on behalf of the Pod id.
+type DialFunc func(ctx context.Context, address string, id podidentity.Identity) (net.Conn, error)
 
-// ForwardConn dials target and joins it with client. It always closes client.
-func ForwardConn(ctx context.Context, dial DialFunc, client net.Conn, target string, drain time.Duration) error {
-	upstream, err := dial(ctx, target)
+// ForwardConn dials target as id and joins it with client. It always closes
+// client.
+func ForwardConn(ctx context.Context, dial DialFunc, client net.Conn, target string, id podidentity.Identity, drain time.Duration) error {
+	upstream, err := dial(ctx, target, id)
 	if err != nil {
 		abort(client)
 		return fmt.Errorf("private dial to %s: %w", target, err)

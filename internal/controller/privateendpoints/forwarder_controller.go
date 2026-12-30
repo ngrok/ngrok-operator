@@ -7,14 +7,18 @@ import (
 	"net"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-logr/logr"
+	"golang.org/x/time/rate"
+	corev1 "k8s.io/api/core/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
+	"github.com/ngrok/ngrok-operator/internal/podidentity"
 	"github.com/ngrok/ngrok-operator/internal/privateendpoints/forwarder"
 	"github.com/ngrok/ngrok-operator/pkg/bindingsdriver"
 )
@@ -45,6 +49,15 @@ type ForwarderReconciler struct {
 // Listeners opened from Reconcile use the ctx controller-runtime passes to
 // reconcilers, which is the controller's run ctx, not a per-request one.
 func (r *ForwarderReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	if err := podidentity.RegisterIndex(context.Background(), mgr.GetFieldIndexer()); err != nil {
+		return err
+	}
+	// Start the Pod informer with the manager, so the first sync waits for
+	// it. A lazy informer would make the first connection wait for it, and
+	// one that never syncs (no Pod RBAC) would hang every connection.
+	if _, err := mgr.GetCache().GetInformer(context.Background(), &corev1.Pod{}); err != nil {
+		return fmt.Errorf("getting the Pod informer: %w", err)
+	}
 	if err := mgr.Add(manager.RunnableFunc(func(ctx context.Context) error {
 		if !mgr.GetCache().WaitForCacheSync(ctx) {
 			return errors.New("PrivateEndpoint cache did not sync")
@@ -141,12 +154,45 @@ func (r *ForwarderReconciler) handler(ctx context.Context, port int32) bindingsd
 		if !ok {
 			return c.Close()
 		}
-		err := forwarder.ForwardConn(ctx, r.Dial, c, target, r.DrainTimeout)
+		err := forwarder.ForwardConn(ctx, r.Dial, c, target, r.callerIdentity(ctx, c), r.DrainTimeout)
 		if err != nil {
 			r.Log.Error(err, "forwarding connection", "port", port)
 		}
 		return err
 	}
+}
+
+// unmatchedLog limits the "no pod has the caller's IP" line to one a minute.
+// Host-network callers, or a CNI that SNATs Service traffic, miss on every
+// connection, so unlimited it floods the log. unmatched counts the misses
+// each line stands for, so a limited line still shows how often it happens.
+var (
+	unmatchedLog = rate.Sometimes{Interval: time.Minute}
+	unmatched    atomic.Int64
+)
+
+// callerIdentity finds the Pod that opened c by its source IP. A caller whose
+// Pod can't be found gets an empty identity rather than none, so ngrok reports
+// the missing identity to Traffic Policy instead of treating the dial as
+// identity-free. The identity is best effort: it never fails the connection.
+func (r *ForwarderReconciler) callerIdentity(ctx context.Context, c net.Conn) podidentity.Identity {
+	var ip string
+	if addr, ok := c.RemoteAddr().(*net.TCPAddr); ok {
+		ip = addr.IP.String()
+	}
+	id, matches, err := podidentity.Lookup(ctx, r.Client, ip)
+	switch {
+	case err != nil:
+		r.Log.Error(err, "listing pods with the caller's IP; sending an empty pod identity", "podIP", ip)
+	case matches == 0:
+		unmatched.Add(1)
+		unmatchedLog.Do(func() {
+			r.Log.Info("no pod has the caller's IP; sending an empty pod identity", "podIP", ip, "unmatchedConnections", unmatched.Swap(0))
+		})
+	case matches > 1:
+		r.Log.Info("several pods have the caller's IP; sending an empty pod identity", "podIP", ip, "count", matches)
+	}
+	return id
 }
 
 func (r *ForwarderReconciler) Ports() []int32 {
