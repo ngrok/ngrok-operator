@@ -11,7 +11,7 @@ import (
 
 	"github.com/go-logr/logr"
 	"github.com/gobwas/glob"
-	common "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
+	common "github.com/ngrok/ngrok-operator/api/common"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/ngrok/ngrok-operator/internal/errors"
 	"github.com/ngrok/ngrok-operator/internal/ir"

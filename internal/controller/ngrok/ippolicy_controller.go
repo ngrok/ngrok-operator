@@ -39,7 +39,7 @@ import (
 
 	"github.com/go-logr/logr"
 	"github.com/ngrok/ngrok-api-go/v9"
-	commonv1alpha1 "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
+	common "github.com/ngrok/ngrok-operator/api/common"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/ngrok/ngrok-operator/internal/controller"
 	"github.com/ngrok/ngrok-operator/internal/ngrokapi"
@@ -108,7 +108,7 @@ func (r *IPPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 func (r *IPPolicyReconciler) create(ctx context.Context, policy *ngrokv1.IPPolicy) error {
 	remotePolicy, err := r.IPPoliciesClient.Create(ctx, &ngrok.IPPolicyCreate{
 		Description: policy.Spec.Description,
-		Metadata:    commonv1alpha1.MetadataAPIString(commonv1alpha1.MetadataFromMap(policy.Spec.Metadata)),
+		Metadata:    common.MetadataAPIString(common.MetadataFromMap(policy.Spec.Metadata)),
 	})
 	if err != nil {
 		setIPPolicyCreatedCondition(policy, false, ngrokv1.IPPolicyReasonCreationFailed, err.Error())
@@ -144,12 +144,12 @@ func (r *IPPolicyReconciler) update(ctx context.Context, policy *ngrokv1.IPPolic
 	setIPPolicyCreatedCondition(policy, true, ngrokv1.IPPolicyReasonCreated, "IP Policy already exists")
 
 	if remotePolicy.Description != policy.Spec.Description ||
-		remotePolicy.Metadata != commonv1alpha1.MetadataAPIString(commonv1alpha1.MetadataFromMap(policy.Spec.Metadata)) {
+		remotePolicy.Metadata != common.MetadataAPIString(common.MetadataFromMap(policy.Spec.Metadata)) {
 		r.Recorder.Eventf(policy, nil, v1.EventTypeNormal, "Updating", "Update", fmt.Sprintf("Updating IPPolicy %s", policy.Name))
 		_, err := r.IPPoliciesClient.Update(ctx, &ngrok.IPPolicyUpdate{
 			ID:          policy.Status.ID,
 			Description: new(policy.Spec.Description),
-			Metadata:    new(commonv1alpha1.MetadataAPIString(commonv1alpha1.MetadataFromMap(policy.Spec.Metadata))),
+			Metadata:    new(common.MetadataAPIString(common.MetadataFromMap(policy.Spec.Metadata))),
 		})
 		if err != nil {
 			setIPPolicyReadyCondition(policy, false, ngrokv1.IPPolicyReasonCreationFailed, err.Error())
@@ -406,7 +406,7 @@ func (d *IPPolicyDiff) createRule(rule ngrokv1.IPPolicyRule) *ngrok.IPPolicyRule
 		IPPolicyID:  d.policyID,
 		CIDR:        rule.CIDR,
 		Action:      new(rule.Action),
-		Metadata:    commonv1alpha1.MetadataAPIString(commonv1alpha1.MetadataFromMap(rule.Metadata)),
+		Metadata:    common.MetadataAPIString(common.MetadataFromMap(rule.Metadata)),
 		Description: rule.Description,
 	}
 }
@@ -414,14 +414,14 @@ func (d *IPPolicyDiff) createRule(rule ngrokv1.IPPolicyRule) *ngrok.IPPolicyRule
 func (d *IPPolicyDiff) addUpdateIfNeeded(rule ngrokv1.IPPolicyRule, remoteRule *ngrok.IPPolicyRule) {
 	updatedNeeded := rule.CIDR == remoteRule.CIDR &&
 		rule.Action == remoteRule.Action &&
-		(commonv1alpha1.MetadataAPIString(commonv1alpha1.MetadataFromMap(rule.Metadata)) != remoteRule.Metadata || rule.Description != remoteRule.Description)
+		(common.MetadataAPIString(common.MetadataFromMap(rule.Metadata)) != remoteRule.Metadata || rule.Description != remoteRule.Description)
 	if !updatedNeeded {
 		return
 	}
 
 	d.updates = append(d.updates, &ngrok.IPPolicyRuleUpdate{
 		ID:          remoteRule.ID,
-		Metadata:    new(commonv1alpha1.MetadataAPIString(commonv1alpha1.MetadataFromMap(rule.Metadata))),
+		Metadata:    new(common.MetadataAPIString(common.MetadataFromMap(rule.Metadata))),
 		Description: new(rule.Description),
 		CIDR:        new(rule.CIDR),
 	})

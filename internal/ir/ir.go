@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	common "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
+	common "github.com/ngrok/ngrok-operator/api/common"
 	"github.com/ngrok/ngrok-operator/internal/trafficpolicy"
 )
 

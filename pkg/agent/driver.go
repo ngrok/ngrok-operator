@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/go-logr/logr"
-	commonv1alpha1 "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
+	common "github.com/ngrok/ngrok-operator/api/common"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/ngrok/ngrok-operator/internal/healthcheck"
 	"github.com/ngrok/ngrok-operator/internal/util"
@@ -292,7 +292,7 @@ func (d *driver) CreateAgentEndpoint(ctx context.Context, name string, spec ngro
 	endpointOpts := []ngrok.EndpointOption{
 		ngrok.WithURL(spec.URL),
 		ngrok.WithBindings(spec.Bindings...),
-		ngrok.WithMetadata(commonv1alpha1.MetadataAPIString(commonv1alpha1.MetadataFromMap(spec.Metadata))),
+		ngrok.WithMetadata(common.MetadataAPIString(common.MetadataFromMap(spec.Metadata))),
 		ngrok.WithPoolingEnabled(true),
 		ngrok.WithDescription(spec.Description),
 	}

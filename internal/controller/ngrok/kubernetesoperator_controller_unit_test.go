@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-logr/logr"
 	"github.com/ngrok/ngrok-api-go/v9"
-	commonv1alpha1 "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
+	common "github.com/ngrok/ngrok-operator/api/common"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/ngrok/ngrok-operator/internal/controller"
 	"github.com/stretchr/testify/assert"
@@ -268,7 +268,7 @@ func TestKubernetesOperatorReconcilePredicate(t *testing.T) {
 }
 
 func TestMergeMetadataAddsNamespaceUID(t *testing.T) {
-	apiMetadata := commonv1alpha1.MetadataAPIString(commonv1alpha1.MetadataFromMap(map[string]string{"owned-by": "ngrok-operator"}))
+	apiMetadata := common.MetadataAPIString(common.MetadataFromMap(map[string]string{"owned-by": "ngrok-operator"}))
 	merged, err := mergeMetadata(apiMetadata, "ns-uid")
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"owned-by":"ngrok-operator","namespace.uid":"ns-uid"}`, merged)
