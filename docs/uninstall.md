@@ -12,15 +12,6 @@ helm uninstall ngrok-operator -n ngrok-operator
 
 The pre-delete hook automatically triggers drain mode, waits for cleanup, then completes uninstall.
 
-For version 0.25, `helm uninstall` leaves some of the new `ngrok.com/v1` CRDs
-in place. They carry `helm.sh/resource-policy: keep`, so that a `helm rollback`
-to a release without them can't delete every object of those kinds. Once the
-uninstall has drained, delete them yourself if you don't plan to reinstall:
-
-```bash
-kubectl delete crd <CRD>
-```
-
 ### Manual / Non-Helm
 
 ```bash
@@ -33,10 +24,6 @@ kubectl wait --for=delete kubernetesoperators.ngrok.com/<name> -n <namespace> --
 # 3. Delete operator resources
 kubectl delete -f operator-manifests.yaml
 ```
-
-Name the group in every `kubectl` command: the pre-0.25
-`ngrok.k8s.ngrok.com` KubernetesOperator shares the `kubernetesoperators`
-plural.
 
 ## Drain Policies
 

@@ -1,9 +1,8 @@
 # Upgrading from Helm chart 0.25 to 1.0
 
 <!--
-Maintainers: every PR that changes user-visible behavior for 1.0 adds to this
-guide in the same PR. The design behind the legacy CRD changes is in
-specs/crd-group-migration.md (section "R2 (1.0)").
+Maintainers: the design behind the legacy CRD changes is in
+specs/crd-group-migration.md as of the ngrok-operator-1.0.0 tag.
 -->
 
 This guide covers upgrading an existing ngrok Kubernetes Operator installation
