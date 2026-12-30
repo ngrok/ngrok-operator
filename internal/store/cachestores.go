@@ -51,7 +51,6 @@ type CacheStores struct {
 	// Ngrok Stores
 	// DomainV1 caches the canonical ngrok.com/v1 Domain.
 	DomainV1 cache.Store
-	// ingress.k8s.ngrok.com/v1alpha1 Domain. Drop this field, its initializer,
 	// TrafficPolicyV1 caches the canonical ngrok.com/v1 TrafficPolicy.
 	TrafficPolicyV1 cache.Store
 	AgentEndpointV1 cache.Store

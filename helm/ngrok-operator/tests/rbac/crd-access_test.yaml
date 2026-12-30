@@ -2,8 +2,6 @@ suite: test crd access roles
 templates:
 - rbac/crd-access/agentendpoint-editor.yaml
 - rbac/crd-access/agentendpoint-viewer.yaml
-- rbac/crd-access/boundendpoint-editor.yaml
-- rbac/crd-access/boundendpoint-viewer.yaml
 - rbac/crd-access/cloudendpoint-editor.yaml
 - rbac/crd-access/cloudendpoint-viewer.yaml
 - rbac/crd-access/domain-editor.yaml
@@ -14,10 +12,6 @@ templates:
 - rbac/crd-access/kubernetesoperator-viewer.yaml
 - rbac/crd-access/privateendpoint-editor.yaml
 - rbac/crd-access/privateendpoint-viewer.yaml
-# LEGACY-trafficpolicy-kind: drop these two entries at cleanup; the canonical
-# trafficpolicy-{editor,viewer} entries below stay.
-- rbac/crd-access/ngroktrafficpolicy-editor.yaml
-- rbac/crd-access/ngroktrafficpolicy-viewer.yaml
 - rbac/crd-access/trafficpolicy-editor.yaml
 - rbac/crd-access/trafficpolicy-viewer.yaml
 tests:
@@ -48,27 +42,9 @@ tests:
       path: metadata.annotations
       value:
         rbac.authorization.k8s.io/aggregate-to-admin: "true"
-- it: should use bindings.k8s.ngrok.com for boundendpoint
-  template: rbac/crd-access/boundendpoint-editor.yaml
-  asserts:
-  - contains:
-      path: rules
-      content:
-        apiGroups:
-        - bindings.k8s.ngrok.com
-        resources:
-        - boundendpoints
-        verbs:
-        - create
-        - delete
-        - get
-        - list
-        - patch
-        - update
-        - watch
 # The snapshot pins the exact rules; this checks the property that matters,
 # so adding a rule or a group doesn't break it.
-- it: domain viewer can't write domains in either API group
+- it: domain viewer can't write domains
   template: rbac/crd-access/domain-viewer.yaml
   asserts:
   - notContains:
@@ -85,7 +61,7 @@ tests:
       content: delete
 # The snapshot pins the exact rules; this checks the property that matters,
 # so adding a rule or a group doesn't break it.
-- it: agentendpoint viewer can't write agentendpoints in either API group
+- it: agentendpoint viewer can't write agentendpoints
   template: rbac/crd-access/agentendpoint-viewer.yaml
   asserts:
   - notContains:
@@ -120,7 +96,7 @@ tests:
         - watch
 # The snapshot pins the exact rules; this checks the property that matters,
 # so adding a rule or a group doesn't break it.
-- it: ippolicy viewer can't write ippolicies in either API group
+- it: ippolicy viewer can't write ippolicies
   template: rbac/crd-access/ippolicy-viewer.yaml
   asserts:
   - notContains:
@@ -135,7 +111,7 @@ tests:
   - notContains:
       path: rules[*].verbs
       content: delete
-- it: cloudendpoint viewer can't write cloudendpoints in either API group
+- it: cloudendpoint viewer can't write cloudendpoints
   template: rbac/crd-access/cloudendpoint-viewer.yaml
   asserts:
   - notContains:
@@ -150,23 +126,3 @@ tests:
   - notContains:
       path: rules[*].verbs
       content: delete
-# LEGACY-trafficpolicy-kind: drop this test at cleanup along with the template
-# it covers.
-- it: should keep the deprecated ngrok.k8s.ngrok.com trafficpolicy editor
-  template: rbac/crd-access/ngroktrafficpolicy-editor.yaml
-  asserts:
-  - contains:
-      path: rules
-      content:
-        apiGroups:
-        - ngrok.k8s.ngrok.com
-        resources:
-        - ngroktrafficpolicies
-        verbs:
-        - create
-        - delete
-        - get
-        - list
-        - patch
-        - update
-        - watch

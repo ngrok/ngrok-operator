@@ -40,13 +40,11 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 )
 
 func newTestManager(t *testing.T, objs ...client.Object) (*Manager, *events.FakeRecorder) {
 	t.Helper()
 	scheme := runtime.NewScheme()
-	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1.AddToScheme(scheme))
 	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objs...).Build()
 	rec := events.NewFakeRecorder(10)

@@ -209,70 +209,11 @@ rules:
   - get
   - list
   - watch
-# --- ingress.k8s.ngrok.com ---
-# Legacy Domains are no longer reconciled. The legacy finalizer sweeper
-# (internal/legacy, K8SOP-365) still strips ngrok finalizers from them.
-# LEGACY-domain-kind: drop with the legacy CRD in 1.1.
-- apiGroups:
-  - ingress.k8s.ngrok.com
-  resources:
-  - domains
-  verbs:
-  - get
-  - list
-  - patch
-  - watch
-# Legacy IPPolicies are no longer reconciled. The legacy finalizer sweeper
-# (internal/legacy, K8SOP-365) still strips ngrok finalizers from them.
-# LEGACY-ippolicy-kind: drop with the legacy CRD in 1.1.
-- apiGroups:
-  - ingress.k8s.ngrok.com
-  resources:
-  - ippolicies
-  verbs:
-  - get
-  - list
-  - patch
-  - watch
-# --- ngrok.k8s.ngrok.com ---
-# LEGACY-agentendpoint-kind: drop with the legacy CRD in 1.1.
-# Only internal/legacy reads these now, to strip ngrok finalizers (K8SOP-365).
-- apiGroups:
-  - ngrok.k8s.ngrok.com
-  resources:
-  - agentendpoints
-  verbs:
-  - get
-  - list
-  - patch
-  - watch
-# LEGACY-cloudendpoint-kind: drop with the legacy CRD in 1.1.
-# Only internal/legacy reads these now, to strip ngrok finalizers (K8SOP-365).
-- apiGroups:
-  - ngrok.k8s.ngrok.com
-  resources:
-  - cloudendpoints
-  verbs:
-  - get
-  - list
-  - patch
-  - watch
 # KubernetesOperator is intentionally NOT in this role. The KubernetesOperator
 # CR is the api-manager's own state singleton and always lives in the release
 # namespace, independent of `watchNamespace`. Its rules live in
 # release-namespace-role.yaml.
 
-# LEGACY-trafficpolicy-kind: drop with the NgrokTrafficPolicy CRD in 1.1.
-# Only internal/legacy reads these now, to strip ngrok finalizers (K8SOP-365).
-- apiGroups:
-  - ngrok.k8s.ngrok.com
-  resources:
-  - ngroktrafficpolicies
-  verbs:
-  - get
-  - list
-  - patch
-  - watch
 # --- ngrok.com ---
 # ngrok.com/v1 TrafficPolicy rules: read verbs on the resource itself, write
 # verbs only on the status subresource. The api-manager reads traffic policies

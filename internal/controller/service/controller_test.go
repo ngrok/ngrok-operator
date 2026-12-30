@@ -31,7 +31,6 @@ import (
 	"time"
 
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/annotations"
 	"github.com/ngrok/ngrok-operator/internal/controller/labels"
 	"github.com/ngrok/ngrok-operator/internal/testutils"
@@ -639,7 +638,7 @@ var _ = Describe("ServiceController", func() {
 							return fmt.Errorf("expected 1 agent endpoint, got %d", len(aeps.Items))
 						}
 						fetchedAep := &aeps.Items[0]
-						fetchedAep.Status.DomainRef = &ngrokv1alpha1.K8sObjectRefOptionalNamespace{
+						fetchedAep.Status.DomainRef = &ngrokv1.K8sObjectRefOptionalNamespace{
 							Name:      domainName,
 							Namespace: new(namespace),
 						}
@@ -750,7 +749,7 @@ var _ = Describe("ServiceController", func() {
 							return fmt.Errorf("expected 1 CloudEndpoint, got %d", len(cleps.Items))
 						}
 						fetchedClep := &cleps.Items[0]
-						fetchedClep.Status.DomainRef = &ngrokv1alpha1.K8sObjectRefOptionalNamespace{
+						fetchedClep.Status.DomainRef = &ngrokv1.K8sObjectRefOptionalNamespace{
 							Name:      domainName,
 							Namespace: new(namespace),
 						}
@@ -821,7 +820,7 @@ var _ = Describe("ServiceController", func() {
 							return fmt.Errorf("expected 1 CloudEndpoint, got %d", len(cleps.Items))
 						}
 						fetchedClep := &cleps.Items[0]
-						fetchedClep.Status.DomainRef = &ngrokv1alpha1.K8sObjectRefOptionalNamespace{
+						fetchedClep.Status.DomainRef = &ngrokv1.K8sObjectRefOptionalNamespace{
 							Name:      domainName,
 							Namespace: new(namespace),
 						}

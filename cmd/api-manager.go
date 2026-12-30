@@ -37,9 +37,6 @@ import (
 
 	"github.com/spf13/cobra"
 	corev1 "k8s.io/api/core/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
@@ -48,7 +45,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
-	ctrllog "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 	"sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
@@ -57,9 +53,7 @@ import (
 
 	"github.com/ngrok/ngrok-api-go/v9"
 
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/controller"
 	gatewaycontroller "github.com/ngrok/ngrok-operator/internal/controller/gateway"
 	ingresscontroller "github.com/ngrok/ngrok-operator/internal/controller/ingress"
@@ -69,7 +63,6 @@ import (
 	servicecontroller "github.com/ngrok/ngrok-operator/internal/controller/service"
 	"github.com/ngrok/ngrok-operator/internal/drain"
 	"github.com/ngrok/ngrok-operator/internal/flags"
-	"github.com/ngrok/ngrok-operator/internal/legacy"
 	"github.com/ngrok/ngrok-operator/internal/ngrokapi"
 	pe "github.com/ngrok/ngrok-operator/internal/privateendpoints"
 	"github.com/ngrok/ngrok-operator/internal/version"
@@ -85,8 +78,6 @@ func init() {
 	utilruntime.Must(gatewayv1.Install(scheme))
 	utilruntime.Must(gatewayv1beta1.Install(scheme))
 	utilruntime.Must(gatewayv1alpha2.Install(scheme))
-	utilruntime.Must(ingressv1alpha1.AddToScheme(scheme))
-	utilruntime.Must(ngrokv1alpha1.AddToScheme(scheme))
 	utilruntime.Must(ngrokv1.AddToScheme(scheme))
 	// +kubebuilder:scaffold:scheme
 }
@@ -178,9 +169,6 @@ func startOperator(ctx context.Context, opts apiManagerOpts) error {
 
 	// create default kubernetes config and clientset
 	k8sConfig := ctrl.GetConfigOrDie()
-	// Log each API warning once. Every write to a deprecated kind, such as the
-	// legacy finalizer sweeper's patches, returns the same deprecation warning.
-	k8sConfig.WarningHandlerWithContext = ctrllog.NewKubeAPIWarningLogger(ctrllog.KubeAPIWarningLoggerOptions{Deduplicate: true})
 	k8sClient, err := client.New(k8sConfig, client.Options{Scheme: scheme})
 	if err != nil {
 		return fmt.Errorf("unable to create k8s client: %w", err)
@@ -405,17 +393,6 @@ func runNormalMode(ctx context.Context, opts apiManagerOpts, k8sClient client.Cl
 		os.Exit(1)
 	}
 
-	// Always register the legacy finalizer sweeper. It strips ngrok finalizers
-	// from v1alpha1 objects so 1.1 can delete the legacy CRDs, and skips any
-	// legacy CRD that isn't installed. It runs during drain too: removing
-	// finalizers only helps a drain finish.
-	if err := (&legacy.FinalizerSweeper{
-		Client: mgr.GetClient(),
-		Log:    ctrl.Log.WithName("controllers").WithName("LegacyFinalizerSweeper"),
-	}).SetupWithManager(mgr); err != nil {
-		return fmt.Errorf("unable to create legacy finalizer sweeper: %w", err)
-	}
-
 	// register healthchecks
 	if err := mgr.AddReadyzCheck("readyz", healthz.Ping); err != nil {
 		return fmt.Errorf("error setting up readyz check: %w", err)
@@ -434,15 +411,6 @@ func runNormalMode(ctx context.Context, opts apiManagerOpts, k8sClient client.Cl
 
 // loadManager loads the controller-runtime manager with the provided options
 func loadManager(k8sConfig *rest.Config, opts apiManagerOpts) (manager.Manager, error) {
-	discoveryClient, err := discovery.NewDiscoveryClientForConfig(k8sConfig)
-	if err != nil {
-		return nil, fmt.Errorf("unable to create discovery client: %w", err)
-	}
-	legacyKinds, err := installedKinds(discoveryClient, legacyCachePins)
-	if err != nil {
-		return nil, err
-	}
-
 	options := ctrl.Options{
 		Scheme: scheme,
 		Metrics: server.Options{
@@ -453,7 +421,7 @@ func loadManager(k8sConfig *rest.Config, opts apiManagerOpts) (manager.Manager, 
 		LeaderElection:         opts.electionID != "",
 		LeaderElectionID:       opts.electionID,
 
-		Cache: managerCacheOptions(opts, legacyKinds),
+		Cache: managerCacheOptions(opts),
 	}
 
 	mgr, err := ctrl.NewManager(k8sConfig, options)
@@ -464,41 +432,7 @@ func loadManager(k8sConfig *rest.Config, opts apiManagerOpts) (manager.Manager, 
 	return mgr, nil
 }
 
-// legacyCachePins are the legacy kinds the finalizer sweeper (internal/legacy)
-// watches whose objects live only in the release namespace. Each is pinned
-// there, or the sweeper would miss it under a watch namespace and otherwise
-// list it cluster-wide, which the release-namespace Role does not allow.
-// LEGACY: drop with the legacy CRDs in 1.1.
-var legacyCachePins = []schema.GroupVersionKind{
-	{Group: "ngrok.k8s.ngrok.com", Version: "v1alpha1", Kind: "KubernetesOperator"},
-	legacy.BoundEndpointGVK,
-}
-
-// installedKinds returns the kinds in gvks whose CRD the API server serves.
-// The cache resolves every ByObject entry when the manager is built, so pinning
-// a kind whose CRD is gone would stop the manager from starting, before the
-// sweeper's own missing-CRD skip runs.
-func installedKinds(dc discovery.DiscoveryInterface, gvks []schema.GroupVersionKind) ([]schema.GroupVersionKind, error) {
-	var installed []schema.GroupVersionKind
-	for _, gvk := range gvks {
-		resources, err := dc.ServerResourcesForGroupVersion(gvk.GroupVersion().String())
-		if apierrors.IsNotFound(err) {
-			continue
-		}
-		if err != nil {
-			return nil, fmt.Errorf("looking up %s: %w", gvk.GroupVersion(), err)
-		}
-		for _, r := range resources.APIResources {
-			if r.Kind == gvk.Kind {
-				installed = append(installed, gvk)
-				break
-			}
-		}
-	}
-	return installed, nil
-}
-
-func managerCacheOptions(opts apiManagerOpts, legacyKinds []schema.GroupVersionKind) cache.Options {
+func managerCacheOptions(opts apiManagerOpts) cache.Options {
 	// The KubernetesOperator CR is a singleton owned by the operator and always
 	// lives in the release namespace, regardless of `watchNamespace`. Pin its
 	// cache scope to the release namespace so the controller can always list/watch
@@ -511,13 +445,6 @@ func managerCacheOptions(opts apiManagerOpts, legacyKinds []schema.GroupVersionK
 				},
 			},
 		},
-	}
-	for _, gvk := range legacyKinds {
-		obj := &metav1.PartialObjectMetadata{}
-		obj.SetGroupVersionKind(gvk)
-		o.ByObject[obj] = cache.ByObject{
-			Namespaces: map[string]cache.Config{opts.namespace: {}},
-		}
 	}
 	if opts.ingressWatchNamespace != "" {
 		o.DefaultNamespaces = map[string]cache.Config{

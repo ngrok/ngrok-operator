@@ -32,9 +32,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-// The types in this file are shared by the endpoint kinds of both API groups.
-// ngrok.k8s.ngrok.com/v1alpha1 declares them as aliases, so code that works
-// on a reference or a traffic policy config serves both groups unchanged.
+// The types in this file are shared by the endpoint kinds.
 
 // K8sObjectRef defines a reference to a Kubernetes Object
 type K8sObjectRef struct {

@@ -41,9 +41,7 @@ import (
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 	gatewayv1alpha2 "sigs.k8s.io/gateway-api/apis/v1alpha2"
 
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/util"
 )
 
@@ -134,9 +132,7 @@ func TestDrainer_DrainUserResource(t *testing.T) {
 
 func TestDrainer_DrainOperatorResource(t *testing.T) {
 	scheme := runtime.NewScheme()
-	require.NoError(t, ingressv1alpha1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1.AddToScheme(scheme))
-	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
 
 	// Note: no finalizer here - the fake client will immediately delete the resource
 	// when Delete is called. In a real cluster, the controller would handle
@@ -171,9 +167,7 @@ func TestDrainer_DrainOperatorResource(t *testing.T) {
 
 func TestDrainer_DrainOperatorResource_RetainMode(t *testing.T) {
 	scheme := runtime.NewScheme()
-	require.NoError(t, ingressv1alpha1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1.AddToScheme(scheme))
-	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
 
 	domain := &ngrokv1.Domain{
 		Name:       "test-domain",
@@ -208,9 +202,7 @@ func TestDrainer_DrainOperatorResource_RetainMode(t *testing.T) {
 func TestDrainer_DrainAll_EmptyCluster(t *testing.T) {
 	scheme := runtime.NewScheme()
 	require.NoError(t, netv1.AddToScheme(scheme))
-	require.NoError(t, ingressv1alpha1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1.AddToScheme(scheme))
-	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
 
 	c := fake.NewClientBuilder().
 		WithScheme(scheme).
@@ -231,9 +223,7 @@ func TestDrainer_DrainUserCreatedResources_NoControllerLabels(t *testing.T) {
 	scheme := runtime.NewScheme()
 	require.NoError(t, netv1.AddToScheme(scheme))
 	require.NoError(t, corev1.AddToScheme(scheme))
-	require.NoError(t, ingressv1alpha1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1.AddToScheme(scheme))
-	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
 	require.NoError(t, gatewayv1.Install(scheme))
 	require.NoError(t, gatewayv1alpha2.Install(scheme))
 
@@ -301,9 +291,7 @@ func TestDrainer_SkipsResourcesWithoutFinalizer(t *testing.T) {
 	scheme := runtime.NewScheme()
 	require.NoError(t, netv1.AddToScheme(scheme))
 	require.NoError(t, corev1.AddToScheme(scheme))
-	require.NoError(t, ingressv1alpha1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1.AddToScheme(scheme))
-	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
 	require.NoError(t, gatewayv1.Install(scheme))
 	require.NoError(t, gatewayv1alpha2.Install(scheme))
 
@@ -357,7 +345,6 @@ func (c *errorClient) Delete(ctx context.Context, obj client.Object, opts ...cli
 
 func TestDrainer_drainList_ListError(t *testing.T) {
 	scheme := runtime.NewScheme()
-	require.NoError(t, ingressv1alpha1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1.AddToScheme(scheme))
 
 	fakeClient := fake.NewClientBuilder().
@@ -432,9 +419,7 @@ func TestDrainer_drainList_NoMatchError_SkipsOptionalCRD(t *testing.T) {
 
 func TestDrainer_DrainOperatorResource_AlreadyDeleted(t *testing.T) {
 	scheme := runtime.NewScheme()
-	require.NoError(t, ingressv1alpha1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1.AddToScheme(scheme))
-	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
 
 	fakeClient := fake.NewClientBuilder().
 		WithScheme(scheme).
@@ -461,9 +446,7 @@ func TestDrainer_DrainOperatorResource_AlreadyDeleted(t *testing.T) {
 
 func TestDrainer_DrainOperatorResource_DeleteError(t *testing.T) {
 	scheme := runtime.NewScheme()
-	require.NoError(t, ingressv1alpha1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1.AddToScheme(scheme))
-	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
 
 	domain := &ngrokv1.Domain{
 		Name:       "test-domain",
@@ -515,9 +498,7 @@ func (c *updateErrorClientForDrain) Patch(ctx context.Context, obj client.Object
 
 func TestDrainer_DrainOperatorResource_RetainUpdateError(t *testing.T) {
 	scheme := runtime.NewScheme()
-	require.NoError(t, ingressv1alpha1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1.AddToScheme(scheme))
-	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
 
 	domain := &ngrokv1.Domain{
 		Name:       "test-domain",

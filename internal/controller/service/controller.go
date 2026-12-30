@@ -37,7 +37,6 @@ import (
 	"github.com/ngrok/ngrok-api-go/v9"
 	common "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/annotations"
 	"github.com/ngrok/ngrok-operator/internal/controller"
 	"github.com/ngrok/ngrok-operator/internal/controller/labels"
@@ -858,7 +857,7 @@ func getTrafficPolicyForService(ctx context.Context, c client.Client, svc *corev
 	return policy, err
 }
 
-func updateStatus(ctx context.Context, c client.Client, svc *corev1.Service, endpoint ngrokv1alpha1.EndpointWithDomain) error {
+func updateStatus(ctx context.Context, c client.Client, svc *corev1.Service, endpoint ngrokv1.EndpointWithDomain) error {
 	clearIngressStatus := func(svc *corev1.Service) error {
 		if len(svc.Status.LoadBalancer.Ingress) == 0 {
 			return nil
