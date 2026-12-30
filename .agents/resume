@@ -17,3 +17,13 @@ if [[ -f "$HOME/.cache/ngrok-operator/devshell.sh" ]]; then
 fi
 EOF
 fi
+
+# envtest's kube-apiserver advertises an IPv4 address from the default route's
+# interface and refuses link-local ones, which is all an orb's eth0 has. Give
+# that interface a TEST-NET-1 address (never routed anywhere) so `make test`
+# works. Interface addresses don't persist in snapshots, so this runs on every
+# start.
+dev=$(ip -4 route show default | awk '{print $5; exit}')
+if [[ -n "$dev" ]] && ! ip -4 -o addr show dev "$dev" | awk '{print $4}' | grep -qv '^169\.254\.'; then
+	sudo ip addr add 192.0.2.1/32 dev "$dev" || echo "warning: could not add an envtest address to $dev" >&2
+fi
