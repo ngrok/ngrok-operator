@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/go-logr/logr"
-	commonv1alpha1 "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
+	common "github.com/ngrok/ngrok-operator/api/common"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/ngrok/ngrok-operator/internal/annotations"
 	"github.com/ngrok/ngrok-operator/internal/annotations/parser"
@@ -806,7 +806,7 @@ func buildCloudEndpoint(irVHost *ir.IRVirtualHost) (*ngrokv1.CloudEndpoint, erro
 		Spec: ngrokv1.CloudEndpointSpec{
 			URL:            publicURL,
 			PoolingEnabled: irVHost.EndpointPoolingEnabled,
-			Metadata:       commonv1alpha1.MetadataToMap(json.RawMessage(irVHost.Metadata)),
+			Metadata:       common.MetadataToMap(json.RawMessage(irVHost.Metadata)),
 			Description:    irVHost.Description,
 			Bindings:       irVHost.Bindings,
 		},
@@ -852,7 +852,7 @@ func buildAgentEndpoint(
 		Annotations: irVHost.AnnotationsToAdd,
 		Spec: ngrokv1.AgentEndpointSpec{
 			URL:         url,
-			Metadata:    commonv1alpha1.MetadataToMap(json.RawMessage(metadata)),
+			Metadata:    common.MetadataToMap(json.RawMessage(metadata)),
 			Description: description,
 			Upstream: ngrokv1.EndpointUpstream{
 				URL:      agentEndpointUpstreamURL(irService.Name, irService.Namespace, clusterDomain, irService.Port, irService.Scheme),

@@ -39,7 +39,7 @@ import (
 
 	"github.com/go-logr/logr"
 	"github.com/ngrok/ngrok-api-go/v9"
-	commonv1alpha1 "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
+	common "github.com/ngrok/ngrok-operator/api/common"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/ngrok/ngrok-operator/internal/controller"
 	"github.com/ngrok/ngrok-operator/internal/drain"
@@ -404,7 +404,7 @@ func calculateFeaturesEnabled(ko *ngrokv1.KubernetesOperator) []string {
 // This is done to see if we can adopt an existing KubernetesOperator in the ngrok API going forward.
 // If there are any errors, the original metadata is returned.
 func (r *KubernetesOperatorReconciler) tryMergeMetadata(ctx context.Context, ko *ngrokv1.KubernetesOperator) string {
-	apiMetadata := commonv1alpha1.MetadataAPIString(commonv1alpha1.MetadataFromMap(ko.Spec.Metadata))
+	apiMetadata := common.MetadataAPIString(common.MetadataFromMap(ko.Spec.Metadata))
 	namespaceUID, err := getNamespaceUID(ctx, r.Client, ko.GetNamespace())
 	if err != nil {
 		return apiMetadata

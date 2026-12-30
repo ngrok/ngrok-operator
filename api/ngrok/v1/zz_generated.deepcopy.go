@@ -30,7 +30,7 @@ package v1
 
 import (
 	"encoding/json"
-	v1alpha1 "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
+	"github.com/ngrok/ngrok-operator/api/common"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 )
@@ -594,12 +594,12 @@ func (in *EndpointUpstream) DeepCopyInto(out *EndpointUpstream) {
 	*out = *in
 	if in.Protocol != nil {
 		in, out := &in.Protocol, &out.Protocol
-		*out = new(v1alpha1.ApplicationProtocol)
+		*out = new(common.ApplicationProtocol)
 		**out = **in
 	}
 	if in.ProxyProtocolVersion != nil {
 		in, out := &in.ProxyProtocolVersion, &out.ProxyProtocolVersion
-		*out = new(v1alpha1.ProxyProtocolVersion)
+		*out = new(common.ProxyProtocolVersion)
 		**out = **in
 	}
 }

@@ -23,7 +23,7 @@ import (
 	"github.com/spf13/pflag"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 
-	common "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
+	common "github.com/ngrok/ngrok-operator/api/common"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 )
 

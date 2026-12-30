@@ -43,7 +43,7 @@ import (
 
 	"github.com/go-logr/logr"
 	"github.com/ngrok/ngrok-api-go/v9"
-	commonv1alpha1 "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
+	common "github.com/ngrok/ngrok-operator/api/common"
 	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/ngrok/ngrok-operator/internal/controller"
 	"github.com/ngrok/ngrok-operator/internal/controller/labels"
@@ -212,7 +212,7 @@ func (r *CloudEndpointReconciler) create(ctx context.Context, clep *ngrokv1.Clou
 // reuse the policy it already resolved instead of calling
 // TrafficPolicyManager.Resolve a second time on the same reconcile.
 func (r *CloudEndpointReconciler) createWithPolicy(ctx context.Context, clep *ngrokv1.CloudEndpoint, domainResult *domainpkg.DomainResult, policy string) error {
-	metadata := commonv1alpha1.MetadataAPIString(commonv1alpha1.MetadataFromMap(clep.Spec.Metadata))
+	metadata := common.MetadataAPIString(common.MetadataFromMap(clep.Spec.Metadata))
 	createParams := &ngrok.EndpointCreate{
 		Type:           "cloud",
 		URL:            clep.Spec.URL,
@@ -264,7 +264,7 @@ func (r *CloudEndpointReconciler) update(ctx context.Context, clep *ngrokv1.Clou
 		return r.recordWriteSuccess(ctx, clep, currentEndpoint, domainResult, "CloudEndpoint updated successfully")
 	}
 
-	metadata := commonv1alpha1.MetadataAPIString(commonv1alpha1.MetadataFromMap(clep.Spec.Metadata))
+	metadata := common.MetadataAPIString(common.MetadataFromMap(clep.Spec.Metadata))
 	updateParams := &ngrok.EndpointUpdate{
 		ID:             clep.Status.ID,
 		Url:            &clep.Spec.URL,
@@ -387,7 +387,7 @@ func endpointNeedsUpdate(current *ngrok.Endpoint, spec ngrokv1.CloudEndpointSpec
 	if current.Description != spec.Description {
 		return true
 	}
-	if !metadataEqual(current.Metadata, commonv1alpha1.MetadataAPIString(commonv1alpha1.MetadataFromMap(spec.Metadata))) {
+	if !metadataEqual(current.Metadata, common.MetadataAPIString(common.MetadataFromMap(spec.Metadata))) {
 		return true
 	}
 	if current.TrafficPolicy != policy {
