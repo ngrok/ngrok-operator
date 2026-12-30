@@ -10,7 +10,8 @@ import (
 	"testing"
 
 	"github.com/go-logr/logr"
-	ngrok "github.com/ngrok/ngrok-api-go/v7"
+	ngrok "github.com/ngrok/ngrok-api-go/v9"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/stretchr/testify/require"
 	appsv1 "k8s.io/api/apps/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -32,7 +33,7 @@ type fakeShipServer struct {
 
 	// statusHandler produces the reply for a status call; when nil, an empty
 	// replica set is returned.
-	statusHandler func(call statusCall) (int, RunnerStatusResponse)
+	statusHandler func(call statusCall) (int, any)
 }
 
 type statusCall struct {
@@ -106,7 +107,8 @@ func newRunnerProtocolTestHarness(t *testing.T, server *fakeShipServer) (*AppRep
 
 	poller := newAppReplicaPollerTestHarness(t)
 	poller.RunnerAPI = runnerClient
-	poller.ComputeMeta = ComputeMetadata{SchedulerProps: map[string]any{"zone": "us-test-1"}}
+	runnerClient.SchedulerProps = map[string]any{"zone": "us-test-1"}
+	poller.ClusterDomain = "svc.example.test"
 	return poller, runnerClient
 }
 
@@ -123,16 +125,14 @@ func (s *fakeShipServer) statusBodies() []map[string]any {
 func TestRunnerRegisterAndStatusHappyPath(t *testing.T) {
 	ctx := context.Background()
 	server := &fakeShipServer{t: t, registerRunnerID: "run_123"}
-	server.statusHandler = func(statusCall) (int, RunnerStatusResponse) {
-		return http.StatusOK, RunnerStatusResponse{
-			Replicas: []computeReplica{{
-				ID:              "dplyrep_UPPER",
-				ContainerImage:  "docker.io/library/nginx:latest",
-				EnvironmentName: "Prod",
-				ReplicaIndex:    0,
-				Endpoints:       []replicaEndpoint{{Name: "web", URL: "https://example.ngrok.app:8080"}},
-			}},
-		}
+	server.statusHandler = func(statusCall) (int, any) {
+		return http.StatusOK, json.RawMessage(`{"replicas":[{
+                "id":"dplyrep_UPPER",
+                "start_command":["/srv/app","run"],
+                "container_image":"docker.io/library/nginx:latest",
+                "environment_name":"Prod",
+                "endpoints":[{"name":"web","url":"https://example.ngrok.app:8080"}]
+            }]}`)
 	}
 	poller, _ := newRunnerProtocolTestHarness(t, server)
 
@@ -153,6 +153,13 @@ func TestRunnerRegisterAndStatusHappyPath(t *testing.T) {
 	var deploy appsv1.Deployment
 	require.NoError(t, poller.Get(ctx, client.ObjectKey{Namespace: "default", Name: "prod-0-dplyrep-upper"}, &deploy))
 
+	require.Equal(t, []string{"/srv/app", "run"}, deploy.Spec.Template.Spec.Containers[0].Command)
+	var endpoints ngrokv1.AgentEndpointList
+	require.NoError(t, poller.List(ctx, &endpoints))
+	require.Len(t, endpoints.Items, 1)
+	require.Equal(t, "http://prod-0-dplyrep-upper.default.svc.example.test:8080", endpoints.Items[0].Spec.Upstream.URL)
+	require.Equal(t, "dplyrep_UPPER", endpoints.Items[0].Spec.Metadata["ngrok.com/replica-id"])
+
 	// Subsequent ticks send an empty body; the server keeps prior values.
 	require.False(t, poller.statusTick(ctx, logr.Discard(), "ko_abc"))
 
@@ -167,7 +174,7 @@ func TestRunnerRegisterAndStatusHappyPath(t *testing.T) {
 func TestRunnerDecommissionRequestedConvergesAndAcks(t *testing.T) {
 	ctx := context.Background()
 	server := &fakeShipServer{t: t, registerRunnerID: "run_123"}
-	server.statusHandler = func(call statusCall) (int, RunnerStatusResponse) {
+	server.statusHandler = func(call statusCall) (int, any) {
 		if call.Body["decommission_acknowledged"] == true {
 			return http.StatusOK, RunnerStatusResponse{}
 		}
@@ -201,7 +208,7 @@ func TestRunnerDecommissionRequestedConvergesAndAcks(t *testing.T) {
 func TestRunnerStatusGoneIsTerminal(t *testing.T) {
 	ctx := context.Background()
 	server := &fakeShipServer{t: t, registerRunnerID: "run_123"}
-	server.statusHandler = func(statusCall) (int, RunnerStatusResponse) {
+	server.statusHandler = func(statusCall) (int, any) {
 		return http.StatusGone, RunnerStatusResponse{}
 	}
 	poller, _ := newRunnerProtocolTestHarness(t, server)
@@ -225,7 +232,7 @@ func TestRunnerRegisterGoneIsTerminal(t *testing.T) {
 func TestRunnerStatusNotFoundReregistersOnce(t *testing.T) {
 	ctx := context.Background()
 	server := &fakeShipServer{t: t, registerRunnerID: "run_new"}
-	server.statusHandler = func(call statusCall) (int, RunnerStatusResponse) {
+	server.statusHandler = func(call statusCall) (int, any) {
 		if call.RunnerID == "run_old" {
 			return http.StatusNotFound, RunnerStatusResponse{}
 		}
@@ -249,7 +256,7 @@ func TestRunnerStatusNotFoundReregistersOnce(t *testing.T) {
 func TestRunnerStatusNotFoundThenRegisterGoneIsTerminal(t *testing.T) {
 	ctx := context.Background()
 	server := &fakeShipServer{t: t, registerStatus: http.StatusGone}
-	server.statusHandler = func(statusCall) (int, RunnerStatusResponse) {
+	server.statusHandler = func(statusCall) (int, any) {
 		return http.StatusNotFound, RunnerStatusResponse{}
 	}
 	poller, _ := newRunnerProtocolTestHarness(t, server)
@@ -284,38 +291,5 @@ func TestDecommissionByKubernetesOperatorID(t *testing.T) {
 		server := &fakeShipServer{t: t, registerStatus: http.StatusInternalServerError}
 		_, runnerClient := newRunnerProtocolTestHarness(t, server)
 		require.Error(t, runnerClient.DecommissionByKubernetesOperatorID(ctx, "ko_abc"))
-	})
-}
-
-func TestParseComputeMetadata(t *testing.T) {
-	t.Run("full block with unknown keys", func(t *testing.T) {
-		meta := ParseComputeMetadata(`{
-			"enabled": true,
-			"pool_join_key": "jk",
-			"scheduler_props": {"zone": "a", "weight": 2},
-			"description": "my runner",
-			"metadata": {"team": "platform"},
-			"unknown_key": ["ignored"]
-		}`)
-		require.NotNil(t, meta.Enabled)
-		require.True(t, *meta.Enabled)
-		require.Equal(t, "jk", meta.PoolJoinKey)
-		require.Equal(t, map[string]any{"zone": "a", "weight": float64(2)}, meta.SchedulerProps)
-		require.Equal(t, "my runner", meta.Description)
-		require.Equal(t, map[string]string{"team": "platform"}, meta.Metadata)
-	})
-
-	t.Run("empty string", func(t *testing.T) {
-		require.Equal(t, ComputeMetadata{}, ParseComputeMetadata(""))
-	})
-
-	t.Run("invalid JSON", func(t *testing.T) {
-		require.Equal(t, ComputeMetadata{}, ParseComputeMetadata("{not json"))
-	})
-
-	t.Run("join key only", func(t *testing.T) {
-		meta := ParseComputeMetadata(`{"pool_join_key": "jk"}`)
-		require.Nil(t, meta.Enabled)
-		require.Equal(t, "jk", meta.PoolJoinKey)
 	})
 }

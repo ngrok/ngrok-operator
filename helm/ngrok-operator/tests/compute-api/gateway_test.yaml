@@ -1,20 +1,19 @@
 suite: test compute API gateway
 templates:
 - compute-api/gateway.yaml
+- credentials-secret.yaml
 tests:
 - it: Does not render when remote access is disabled
+  template: compute-api/gateway.yaml
   asserts:
   - hasDocuments:
       count: 0
 - it: Serves proxy traffic through the ngrok SDK without a Service
+  template: compute-api/gateway.yaml
   set:
-    compute:
-      enabled: true # Deprecated poller setting; remote access takes precedence.
-      remoteAccess:
-        enabled: true
-    credentials:
-      apiKey: test-api-key
-      authtoken: test-authtoken
+    ngrok.features.compute:
+      mode: remoteAccess
+      baseURL: https://compute.example
   asserts:
   - hasDocuments:
       count: 7
@@ -48,6 +47,13 @@ tests:
         resources: ["pods/log"]
         verbs: ["get"]
     documentIndex: 2
+  - contains:
+      path: rules
+      content:
+        apiGroups: ["ngrok.com"]
+        resources: ["agentendpoints"]
+        verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+    documentIndex: 2
   - isKind:
       of: Deployment
     documentIndex: 4
@@ -65,7 +71,11 @@ tests:
     documentIndex: 4
   - equal:
       path: spec.template.spec.containers[0].env[0].name
-      value: NGROK_AUTHTOKEN
+      value: NGROK_ACCESS_TOKEN
+    documentIndex: 4
+  - equal:
+      path: spec.template.spec.containers[0].env[0].valueFrom.secretKeyRef.key
+      value: AGENT_ACCESS_TOKEN
     documentIndex: 4
   - equal:
       path: spec.template.spec.volumes[0].configMap.name
@@ -86,10 +96,11 @@ tests:
       value: NAMESPACE
     documentIndex: 6
 - it: Propagates image pull secrets to the gateway
+  template: compute-api/gateway.yaml
   set:
-    compute:
-      remoteAccess:
-        enabled: true
+    ngrok.features.compute:
+      mode: remoteAccess
+      baseURL: https://compute.example
     image:
       pullSecrets:
       - name: private-registry
@@ -99,11 +110,17 @@ tests:
       value: private-registry
     documentIndex: 4
 - it: Applies the standard pod scheduling settings to the gateway
+  template: compute-api/gateway.yaml
   set:
-    compute:
-      remoteAccess:
-        enabled: true
-    computeGateway:
+    ngrok.features.compute:
+      mode: remoteAccess
+      baseURL: https://compute.example
+    components.common:
+      podAnnotations:
+        common: inherited
+      nodeSelector:
+        other: kept
+    components.computeGateway:
       replicaCount: 3
       priorityClassName: high
       terminationGracePeriodSeconds: 45
@@ -124,6 +141,10 @@ tests:
         limits:
           memory: 256Mi
   asserts:
+  - equal:
+      path: spec.template.metadata.annotations.common
+      value: inherited
+    documentIndex: 4
   - equal:
       path: spec.replicas
       value: 3
@@ -161,14 +182,17 @@ tests:
       value: 256Mi
     documentIndex: 4
 - it: Falls back to the chart-wide podAnnotations and podLabels
+  template: compute-api/gateway.yaml
   set:
-    compute:
-      remoteAccess:
-        enabled: true
-    podAnnotations:
-      shared: "annotation"
-    podLabels:
-      team: infra
+    ngrok.features.compute:
+      mode: remoteAccess
+      baseURL: https://compute.example
+    components:
+      common:
+        podAnnotations:
+          shared: "annotation"
+        podLabels:
+          team: infra
   asserts:
   - equal:
       path: spec.template.metadata.annotations.shared
@@ -179,10 +203,11 @@ tests:
       value: infra
     documentIndex: 4
 - it: Names and labels the gateway resources consistently
+  template: compute-api/gateway.yaml
   set:
-    compute:
-      remoteAccess:
-        enabled: true
+    ngrok.features.compute:
+      mode: remoteAccess
+      baseURL: https://compute.example
   asserts:
   - equal:
       path: metadata.name
@@ -223,12 +248,13 @@ tests:
         app.kubernetes.io/component: compute-replicas
     documentIndex: 0 # Namespace
 - it: Bases the default replica namespace on the operator namespace
+  template: compute-api/gateway.yaml
   release:
     namespace: operator-system
   set:
-    compute:
-      remoteAccess:
-        enabled: true
+    ngrok.features.compute:
+      mode: remoteAccess
+      baseURL: https://compute.example
   asserts:
   - equal:
       path: metadata.name
@@ -239,11 +265,12 @@ tests:
       value: operator-system-compute
     documentIndex: 2
 - it: Uses an existing custom replica namespace without creating it
+  template: compute-api/gateway.yaml
   set:
-    compute:
-      remoteAccess:
-        enabled: true
-        replicaNamespace: existing-replicas
+    ngrok.features.compute:
+      mode: remoteAccess
+      baseURL: https://compute.example
+      replicaNamespace: existing-replicas
   asserts:
   - hasDocuments:
       count: 6
@@ -256,26 +283,25 @@ tests:
       value: existing-replicas
     documentIndex: 2
 - it: Rejects the operator namespace as the replica namespace
+  template: compute-api/gateway.yaml
   release:
     namespace: management
   set:
-    compute:
-      remoteAccess:
-        enabled: true
-        replicaNamespace: management
+    ngrok.features.compute:
+      mode: remoteAccess
+      baseURL: https://compute.example
+      replicaNamespace: management
   asserts:
   - failedTemplate:
-      errorMessage: compute.remoteAccess.replicaNamespace must differ from the Helm release namespace
+      errorMessage: ngrok.features.compute.replicaNamespace must differ from the Helm release namespace
 - it: Grants cluster-wide resource reads only when asked
+  template: compute-api/gateway.yaml
   set:
-    compute:
-      remoteAccess:
-        enabled: true
-    computeGateway:
+    ngrok.features.compute:
+      mode: remoteAccess
+      baseURL: https://compute.example
+    components.computeGateway:
       clusterResourceAccess: true
-    credentials:
-      apiKey: test-api-key
-      authtoken: test-authtoken
   asserts:
   - hasDocuments:
       count: 9
@@ -306,22 +332,10 @@ tests:
         name: RELEASE-NAME-ngrok-operator-gateway
         namespace: NAMESPACE
     documentIndex: 8
-- it: Rejects a cluster resource access value that is not a boolean
-  set:
-    compute:
-      remoteAccess:
-        enabled: true
-    computeGateway:
-      clusterResourceAccess: "false"
-    credentials:
-      apiKey: test-api-key
-      authtoken: test-authtoken
-  asserts:
-  - failedTemplate:
-      errorMessage: computeGateway.clusterResourceAccess must be a boolean
 - it: Grants nothing cluster-wide without remote access
+  template: compute-api/gateway.yaml
   set:
-    computeGateway:
+    components.computeGateway:
       clusterResourceAccess: true
   asserts:
   - hasDocuments:

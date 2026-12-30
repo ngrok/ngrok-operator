@@ -138,12 +138,9 @@ namespace, while its Role and RoleBinding exist only in the dedicated replica
 namespace. The agent manager also watches the replica namespace and has a
 separate Role there so it can reconcile AgentEndpoints created by Compute.
 
-Remote access adds the replica namespace to the agent's watch scope rather than
-replacing it, so it composes with Ingress support: the chart passes
-`--watch-namespace` once per namespace when `ingress.watchNamespace` is set, and
-passes no `--watch-namespace` at all when Ingress is already cluster-wide (which
-covers the replica namespace). See
-[namespace-watching.md](namespace-watching.md).
+The agent combines `ngrok.features.ingress.watchNamespace` with the Compute
+replica namespace. A cluster-wide Ingress watch already covers that namespace.
+See [namespace-watching.md](namespace-watching.md).
 
 The gateway ServiceAccount is currently granted:
 
@@ -158,7 +155,7 @@ The gateway ServiceAccount is currently granted:
 | Events | read, watch |
 | Services | read, watch, create, update, patch, delete |
 | Secrets | read, list, create, update, patch, delete |
-| AgentEndpoints | read, watch, create, update, patch, delete |
+| AgentEndpoints in `ngrok.com/v1` | read, watch, create, update, patch, delete |
 
 Exec, attach, port-forward, proxy subresources, ServiceAccount token creation,
 RBAC, impersonation, cluster-scoped resources, and other namespaces are denied
@@ -184,35 +181,35 @@ not `Failed`, and existing workloads are left running.
 
 ## Rollout
 
-The Helm opt-in is:
+Enable remote access with the following values.
 
 ```yaml
-compute:
-  remoteAccess:
-    enabled: true
-    # Defaults to a chart-created <operator namespace>-compute namespace.
-    # A custom value must name an existing namespace.
-    replicaNamespace: ""
+ngrok:
+  features:
+    compute:
+      mode: remoteAccess
+      baseURL: https://compute.ngrok.com
+      poolJoinKey: ""
+      replicaNamespace: ""
+components:
+  computeGateway:
+    replicaCount: 1
+    resources:
+      requests:
+        cpu: 100m
 ```
 
-Every key under `compute` is forwarded to the ngrok API as KubernetesOperator
-metadata, so the gateway Deployment's own settings — `replicaCount`, `resources`,
-`nodeSelector`, `tolerations`, `affinity`, `priorityClassName`, `podAnnotations`,
-and `topologySpreadConstraints` — live under a separate `computeGateway` block:
+An empty `replicaNamespace` creates a namespace named after the release
+namespace with the suffix `-compute`. Set it to an existing namespace to
+manage the namespace separately. Use a namespace distinct from the release.
 
-```yaml
-computeGateway:
-  replicaCount: 1
-  resources:
-    requests:
-      cpu: 100m
-```
+The gateway inherits `components.common`. Set `components.computeGateway.clusterResourceAccess`
+to true to grant the gateway read access to node capacity and usage.
 
-The gateway's Deployment, ServiceAccount, ConfigMap, Role, and RoleBinding are
-all named `<release fullname>-gateway`, and the api-manager is pointed at them
-with `--compute-gateway-name`.
+Use `mode: poll` to let the operator reconcile replicas in its release
+namespace. The default mode is `disabled`. Ship uses that mode when it
+already has credentials for the cluster.
 
-`computeBaseURL` must address a server implementing this contract. Remote access
-and the app-replica poller are mutually exclusive. Poller-mode installations
-use `compute.poller.enabled: true`. The deprecated `compute.enabled` field maps
-to poller mode only when remote access is disabled.
+The operator sends the pool join key, scheduling properties and remote
+access indicator in the registration format Ship uses for backfill.
+The runner protocol carries the description and runner metadata.

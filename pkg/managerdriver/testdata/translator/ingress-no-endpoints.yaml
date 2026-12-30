@@ -18,8 +18,8 @@ input:
     kind: Ingress
     metadata:
       annotations:
-        k8s.ngrok.com/traffic-policy: response-503
-        k8s.ngrok.com/mapping-strategy: edges
+        ngrok.com/traffic-policy: response-503
+        ngrok.com/mapping-strategy: edges
       name: test-ingress-1
       namespace: default
     spec:
@@ -44,8 +44,8 @@ input:
     kind: Ingress
     metadata:
       annotations:
-        k8s.ngrok.com/traffic-policy: response-503
-        k8s.ngrok.com/mapping-strategy: edges
+        ngrok.com/traffic-policy: response-503
+        ngrok.com/mapping-strategy: edges
       name: test-ingress-2
       namespace: default
     spec:
@@ -92,8 +92,8 @@ input:
         targetPort: http
       type: ClusterIP
   trafficPolicies:
-  - apiVersion: ngrok.k8s.ngrok.com/v1alpha1
-    kind: NgrokTrafficPolicy
+  - apiVersion: ngrok.com/v1
+    kind: TrafficPolicy
     metadata:
       name: response-503
       namespace: default
@@ -113,15 +113,13 @@ input:
 expected:
   cloudEndpoints: []
   agentEndpoints:
-  - apiVersion: ngrok.k8s.ngrok.com/v1alpha1
+  - apiVersion: ngrok.com/v1
     kind: AgentEndpoint
     metadata:
       name: e3b0c-test-service-1-default-8080
       namespace: default
       labels:
-        k8s.ngrok.com/controller-name: test-manager-name
         ngrok.com/controller-name: test-manager-name
-        k8s.ngrok.com/controller-namespace: test-manager-namespace
         ngrok.com/controller-namespace: test-manager-namespace
     spec:
       url: https://test-ingresses.ngrok.io
@@ -183,15 +181,13 @@ expected:
             expressions:
             - vars.request_matched_local_svc == false
             name: Fallback-404
-  - apiVersion: ngrok.k8s.ngrok.com/v1alpha1
+  - apiVersion: ngrok.com/v1
     kind: AgentEndpoint
     metadata:
       name: e3b0c-test-service-2-default-8080
       namespace: default
       labels:
-        k8s.ngrok.com/controller-name: test-manager-name
         ngrok.com/controller-name: test-manager-name
-        k8s.ngrok.com/controller-namespace: test-manager-namespace
         ngrok.com/controller-namespace: test-manager-namespace
     spec:
       url: https://e3b0c-test-service-2-default-8080.internal

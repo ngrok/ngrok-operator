@@ -5,18 +5,18 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/ngrok/ngrok-api-go/v7"
+	"github.com/ngrok/ngrok-api-go/v9"
 	"k8s.io/utils/ptr"
 )
 
 // EndpointsClient is a mock implementation of the ngrok API client for managing endpoints.
 type EndpointsClient struct {
-	baseClient[*ngrok.Endpoint]
+	baseClient[*ngrok.Endpoint, ngrok.Paging]
 }
 
 func NewEndpointsClient() *EndpointsClient {
 	return &EndpointsClient{
-		baseClient: newBase[*ngrok.Endpoint]("ep"),
+		baseClient: newBase[*ngrok.Endpoint, ngrok.Paging]("ep"),
 	}
 }
 
@@ -25,8 +25,10 @@ func (m *EndpointsClient) Create(_ context.Context, item *ngrok.EndpointCreate) 
 		return nil, m.createError
 	}
 
-	// Check if endpoint with this URL already exists
-	if m.any(func(ep *ngrok.Endpoint) bool { return ep.URL == item.URL }) {
+	// Check if endpoint with this URL already exists. Like the ngrok API,
+	// endpoints may share a URL when all of them enable pooling.
+	pooling := ptr.Deref(item.PoolingEnabled, false)
+	if m.any(func(ep *ngrok.Endpoint) bool { return ep.URL == item.URL && !(pooling && ep.PoolingEnabled) }) {
 		return nil, &ngrok.Error{
 			StatusCode: http.StatusConflict,
 			Msg:        fmt.Sprintf("Endpoint with URL %s already exists", item.URL),

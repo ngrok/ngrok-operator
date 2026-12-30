@@ -10,6 +10,7 @@ import (
 	"github.com/go-logr/logr"
 	common "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
 	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/ir"
 	"github.com/ngrok/ngrok-operator/internal/testutils"
@@ -66,7 +67,7 @@ func TestBuildInternalAgentEndpoint(t *testing.T) {
 					Protocol: ir.IRProtocol_HTTPS,
 				},
 			},
-			metadata:         "metadata-test",
+			metadata:         `{"owner":"metadata-test"}`,
 			expectedName:     "6ca13-test-service-default-cluster.local-8080",
 			expectedURL:      "https://6ca13-test-service-default-cluster-local-8080.internal",
 			expectedUpstream: "http://test-service.default-cluster.local:8080",
@@ -90,7 +91,7 @@ func TestBuildInternalAgentEndpoint(t *testing.T) {
 				},
 			},
 			clusterDomain:    "custom.domain",
-			metadata:         "prod-metadata",
+			metadata:         `{"owner":"prod-metadata"}`,
 			expectedName:     "5a464-another-service-custom-namespace-custom.domain-9090",
 			expectedURL:      "https://5a464-another-service-custom-namespace-custom-domain-9090.internal",
 			expectedUpstream: "http://another-service.custom-namespace-custom.domain:9090",
@@ -120,7 +121,7 @@ func TestBuildInternalAgentEndpoint(t *testing.T) {
 				},
 			},
 			clusterDomain:    "custom.domain",
-			metadata:         "prod-metadata",
+			metadata:         `{"owner":"prod-metadata"}`,
 			expectedName:     "5a464-another-service-custom-namespace-mtls-d025c-cust-5fd9effa",
 			expectedURL:      "https://5a464-another-service-custom-namespace-mtls-d025c-custom-domain-443.internal",
 			expectedUpstream: "https://another-service.custom-namespace-custom.domain:443",
@@ -135,7 +136,7 @@ func TestBuildInternalAgentEndpoint(t *testing.T) {
 			assert.Equal(t, tc.irService.Namespace, result.Namespace, "unexpected namespace for test case: %s", tc.name)
 			assert.Equal(t, tc.irVirtualHost.LabelsToAdd, result.Labels, "unexpected labels for test case: %s", tc.name)
 			assert.Equal(t, tc.irVirtualHost.AnnotationsToAdd, result.Annotations, "unexpected annotations for test case: %s", tc.name)
-			assert.Equal(t, tc.metadata, common.MetadataAPIString(result.Spec.Metadata), "unexpected metadata for test case: %s", tc.name)
+			assert.Equal(t, tc.metadata, common.MetadataAPIString(common.MetadataFromMap(result.Spec.Metadata)), "unexpected metadata for test case: %s", tc.name)
 			assert.Equal(t, tc.expectedURL, result.Spec.URL, "unexpected URL for test case: %s", tc.name)
 			assert.Equal(t, tc.expectedUpstream, result.Spec.Upstream.URL, "unexpected upstream URL for test case: %s", tc.name)
 			assert.ElementsMatch(t, []string{}, result.Spec.Bindings, "unexpected bindings for test case: %s", tc.name)
@@ -155,7 +156,7 @@ func TestBuildCloudEndpoint(t *testing.T) {
 			irVHost: &ir.IRVirtualHost{
 				Bindings:  []string{"public"},
 				Namespace: "default",
-				Metadata:  "test-metadata",
+				Metadata:  `{"owner":"test-metadata"}`,
 				Listener: ir.IRListener{
 					Hostname: "cloud-host",
 					Port:     80,
@@ -169,7 +170,7 @@ func TestBuildCloudEndpoint(t *testing.T) {
 			irVHost: &ir.IRVirtualHost{
 				Bindings:         []string{"public"},
 				Namespace:        "foo",
-				Metadata:         "test-metadata",
+				Metadata:         `{"owner":"test-metadata"}`,
 				LabelsToAdd:      map[string]string{"test-label": "test-label-val"},
 				AnnotationsToAdd: map[string]string{"test-annotations": "test-annotation-val"},
 				Listener: ir.IRListener{
@@ -185,7 +186,7 @@ func TestBuildCloudEndpoint(t *testing.T) {
 			irVHost: &ir.IRVirtualHost{
 				Bindings:               []string{"public"},
 				Namespace:              "foo",
-				Metadata:               "test-metadata",
+				Metadata:               `{"owner":"test-metadata"}`,
 				EndpointPoolingEnabled: new(true),
 				LabelsToAdd:            map[string]string{"test-label": "test-label-val"},
 				AnnotationsToAdd:       map[string]string{"test-annotations": "test-annotation-val"},
@@ -203,7 +204,7 @@ func TestBuildCloudEndpoint(t *testing.T) {
 				Bindings:               []string{"public"},
 				NamePrefix:             new("prefix"),
 				Namespace:              "foo",
-				Metadata:               "test-metadata",
+				Metadata:               `{"owner":"test-metadata"}`,
 				EndpointPoolingEnabled: new(true),
 				LabelsToAdd:            map[string]string{"test-label": "test-label-val"},
 				AnnotationsToAdd:       map[string]string{"test-annotations": "test-annotation-val"},
@@ -225,7 +226,48 @@ func TestBuildCloudEndpoint(t *testing.T) {
 			assert.Equal(t, tc.irVHost.Namespace, result.Namespace, "unexpected namespace for test case")
 			assert.Equal(t, tc.irVHost.LabelsToAdd, result.Labels, "unexpected labels for test case")
 			assert.Equal(t, tc.irVHost.AnnotationsToAdd, result.Annotations, "unexpected annotations for test case")
-			assert.Equal(t, tc.irVHost.Metadata, common.MetadataAPIString(result.Spec.Metadata), "unexpected metadata for test case")
+			assert.Equal(t, tc.irVHost.Metadata, common.MetadataAPIString(common.MetadataFromMap(result.Spec.Metadata)), "unexpected metadata for test case")
+		})
+	}
+}
+
+func TestBuildCloudEndpointMetadata(t *testing.T) {
+	testCases := []struct {
+		testName string
+		metadata string
+		want     map[string]string
+	}{
+		{
+			testName: "string values",
+			metadata: `{"owned-by":"ngrok-operator","team":"edge"}`,
+			want:     map[string]string{"owned-by": "ngrok-operator", "team": "edge"},
+		},
+		{
+			testName: "any non-string value drops all metadata",
+			metadata: `{"owned-by":"ngrok-operator","replicas":3}`,
+			want:     nil,
+		},
+		{
+			testName: "no metadata",
+			metadata: "",
+			want:     nil,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.testName, func(t *testing.T) {
+			result, err := buildCloudEndpoint(&ir.IRVirtualHost{
+				Bindings:  []string{"public"},
+				Namespace: "default",
+				Metadata:  tc.metadata,
+				Listener: ir.IRListener{
+					Hostname: "cloud-host",
+					Port:     443,
+					Protocol: ir.IRProtocol_HTTPS,
+				},
+			})
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, result.Spec.Metadata)
 		})
 	}
 }
@@ -234,7 +276,7 @@ func TestBuildDefaultDestinationPolicy(t *testing.T) {
 	testCases := []struct {
 		name               string
 		irVHost            *ir.IRVirtualHost
-		childEndpointCache map[ir.IRServiceKey]*ngrokv1alpha1.AgentEndpoint
+		childEndpointCache map[ir.IRServiceKey]*ngrokv1.AgentEndpoint
 		expectedPolicy     *trafficpolicy.TrafficPolicy
 		expectedCacheKeys  []ir.IRServiceKey
 	}{
@@ -243,7 +285,7 @@ func TestBuildDefaultDestinationPolicy(t *testing.T) {
 			irVHost: &ir.IRVirtualHost{
 				DefaultDestination: nil,
 			},
-			childEndpointCache: map[ir.IRServiceKey]*ngrokv1alpha1.AgentEndpoint{},
+			childEndpointCache: map[ir.IRServiceKey]*ngrokv1.AgentEndpoint{},
 			expectedPolicy:     trafficpolicy.NewTrafficPolicy(),
 			expectedCacheKeys:  []ir.IRServiceKey{},
 		},
@@ -273,7 +315,7 @@ func TestBuildDefaultDestinationPolicy(t *testing.T) {
 					},
 				},
 			},
-			childEndpointCache: map[ir.IRServiceKey]*ngrokv1alpha1.AgentEndpoint{},
+			childEndpointCache: map[ir.IRServiceKey]*ngrokv1.AgentEndpoint{},
 			expectedPolicy: &trafficpolicy.TrafficPolicy{
 				OnHTTPRequest: []trafficpolicy.Rule{
 					{
@@ -318,7 +360,7 @@ func TestBuildDefaultDestinationPolicy(t *testing.T) {
 				LabelsToAdd:      map[string]string{"label": "value"},
 				AnnotationsToAdd: map[string]string{"anno": "val"},
 			},
-			childEndpointCache: map[ir.IRServiceKey]*ngrokv1alpha1.AgentEndpoint{},
+			childEndpointCache: map[ir.IRServiceKey]*ngrokv1.AgentEndpoint{},
 			expectedPolicy: &trafficpolicy.TrafficPolicy{
 				OnHTTPRequest: []trafficpolicy.Rule{
 					{
@@ -469,7 +511,7 @@ type TranslatorTestCase struct {
 		TLSRoutes       []*gatewayv1alpha2.TLSRoute
 		IngressClasses  []*netv1.IngressClass
 		Ingresses       []*netv1.Ingress
-		TrafficPolicies []*ngrokv1alpha1.NgrokTrafficPolicy
+		TrafficPolicies []*ngrokv1.TrafficPolicy
 		Secrets         []*corev1.Secret
 		ConfigMaps      []*corev1.ConfigMap
 		Services        []*corev1.Service
@@ -478,8 +520,8 @@ type TranslatorTestCase struct {
 	}
 
 	Expected struct {
-		CloudEndpoints []*ngrokv1alpha1.CloudEndpoint
-		AgentEndpoints []*ngrokv1alpha1.AgentEndpoint
+		CloudEndpoints []*ngrokv1.CloudEndpoint
+		AgentEndpoints []*ngrokv1.AgentEndpoint
 	}
 }
 
@@ -505,6 +547,7 @@ func TestTranslate(t *testing.T) {
 	utilruntime.Must(ingressv1alpha1.AddToScheme(sch))
 	utilruntime.Must(corev1.AddToScheme(sch))
 	utilruntime.Must(ngrokv1alpha1.AddToScheme(sch))
+	utilruntime.Must(ngrokv1.AddToScheme(sch))
 
 	// Load test files from the testdata directory
 	defaultTranslatorFiles, err := filepath.Glob(filepath.Join(testdataDir, "*.yaml"))
@@ -566,7 +609,6 @@ func TestTranslate(t *testing.T) {
 				assert.Equal(t, expectedCLEP.Labels, actualCLEP.Labels)
 				assert.Equal(t, expectedCLEP.Annotations, actualCLEP.Annotations)
 				assert.Equal(t, expectedCLEP.Spec.URL, actualCLEP.Spec.URL)
-				assert.Equal(t, expectedCLEP.Spec.TrafficPolicyName, actualCLEP.Spec.TrafficPolicyName) //nolint:staticcheck // compares deprecated field shape
 				if expectedCLEP.Spec.PoolingEnabled == nil {
 					assert.Nil(t, actualCLEP.Spec.PoolingEnabled)
 				} else {
@@ -583,29 +625,11 @@ func TestTranslate(t *testing.T) {
 					actualTrafficPolicyCfg := &trafficpolicy.TrafficPolicy{}
 					require.NoError(t, json.Unmarshal(actualCLEP.Spec.TrafficPolicy.Inline, actualTrafficPolicyCfg))
 					assert.Equal(t, expectedTrafficPolicyCfg, actualTrafficPolicyCfg)
-
-					// LEGACY-trafficpolicy-policy: generated CloudEndpoints
-					// must dual-write inline+policy so they remain
-					// rollback-safe to pre-0.24 (which prunes the unknown
-					// inline field but preserves policy).
-					//
-					// By convention the golden fixtures declare only
-					// `trafficPolicy.inline` (the canonical field the
-					// comparison above reads). The legacy `policy` dual-write
-					// is an emitted-object invariant verified here in code
-					// rather than restated as duplicate JSON in every fixture,
-					// so the fixtures are not the source of truth for `policy`.
-					require.NotNil(t, actualCLEP.Spec.TrafficPolicy.Policy, //nolint:staticcheck // intentionally checking the legacy field
-						"generated CloudEndpoint must dual-write spec.trafficPolicy.policy for rollback safety")
-					assert.JSONEq(t,
-						string(actualCLEP.Spec.TrafficPolicy.Inline),
-						string(actualCLEP.Spec.TrafficPolicy.Policy), //nolint:staticcheck // see above
-						"generated CloudEndpoint inline and policy fields must contain the same content")
 				} else {
 					assert.Nil(t, actualCLEP.Spec.TrafficPolicy)
 				}
 				assert.Equal(t, expectedCLEP.Spec.Description, actualCLEP.Spec.Description)
-				assert.Equal(t, common.MetadataAPIString(expectedCLEP.Spec.Metadata), common.MetadataAPIString(actualCLEP.Spec.Metadata))
+				assert.Equal(t, expectedCLEP.Spec.Metadata, actualCLEP.Spec.Metadata)
 				assert.Equal(t, expectedCLEP.Spec.Bindings, actualCLEP.Spec.Bindings)
 			}
 
@@ -634,7 +658,7 @@ func TestTranslate(t *testing.T) {
 					assert.Nil(t, actualAE.Spec.TrafficPolicy)
 				}
 				assert.Equal(t, expectedAE.Spec.Description, actualAE.Spec.Description)
-				assert.Equal(t, common.MetadataAPIString(expectedAE.Spec.Metadata), common.MetadataAPIString(actualAE.Spec.Metadata))
+				assert.Equal(t, expectedAE.Spec.Metadata, actualAE.Spec.Metadata)
 				assert.Equal(t, expectedAE.Spec.Bindings, actualAE.Spec.Bindings)
 				assert.Equal(t, expectedAE.Spec.Upstream.Protocol, actualAE.Spec.Upstream.Protocol)
 				assert.Equal(t, expectedAE.Spec.Upstream.URL, actualAE.Spec.Upstream.URL)
@@ -695,7 +719,6 @@ func TestTranslate(t *testing.T) {
 				assert.Equal(t, expectedCLEP.Labels, actualCLEP.Labels)
 				assert.Equal(t, expectedCLEP.Annotations, actualCLEP.Annotations)
 				assert.Equal(t, expectedCLEP.Spec.URL, actualCLEP.Spec.URL)
-				assert.Equal(t, expectedCLEP.Spec.TrafficPolicyName, actualCLEP.Spec.TrafficPolicyName) //nolint:staticcheck // compares deprecated field shape
 				if expectedCLEP.Spec.PoolingEnabled == nil {
 					assert.Nil(t, actualCLEP.Spec.PoolingEnabled)
 				} else {
@@ -712,29 +735,11 @@ func TestTranslate(t *testing.T) {
 					actualTrafficPolicyCfg := &trafficpolicy.TrafficPolicy{}
 					require.NoError(t, json.Unmarshal(actualCLEP.Spec.TrafficPolicy.Inline, actualTrafficPolicyCfg))
 					assert.Equal(t, expectedTrafficPolicyCfg, actualTrafficPolicyCfg)
-
-					// LEGACY-trafficpolicy-policy: generated CloudEndpoints
-					// must dual-write inline+policy so they remain
-					// rollback-safe to pre-0.24 (which prunes the unknown
-					// inline field but preserves policy).
-					//
-					// By convention the golden fixtures declare only
-					// `trafficPolicy.inline` (the canonical field the
-					// comparison above reads). The legacy `policy` dual-write
-					// is an emitted-object invariant verified here in code
-					// rather than restated as duplicate JSON in every fixture,
-					// so the fixtures are not the source of truth for `policy`.
-					require.NotNil(t, actualCLEP.Spec.TrafficPolicy.Policy, //nolint:staticcheck // intentionally checking the legacy field
-						"generated CloudEndpoint must dual-write spec.trafficPolicy.policy for rollback safety")
-					assert.JSONEq(t,
-						string(actualCLEP.Spec.TrafficPolicy.Inline),
-						string(actualCLEP.Spec.TrafficPolicy.Policy), //nolint:staticcheck // see above
-						"generated CloudEndpoint inline and policy fields must contain the same content")
 				} else {
 					assert.Nil(t, actualCLEP.Spec.TrafficPolicy)
 				}
 				assert.Equal(t, expectedCLEP.Spec.Description, actualCLEP.Spec.Description)
-				assert.Equal(t, common.MetadataAPIString(expectedCLEP.Spec.Metadata), common.MetadataAPIString(actualCLEP.Spec.Metadata))
+				assert.Equal(t, expectedCLEP.Spec.Metadata, actualCLEP.Spec.Metadata)
 				assert.Equal(t, expectedCLEP.Spec.Bindings, actualCLEP.Spec.Bindings)
 			}
 
@@ -763,7 +768,7 @@ func TestTranslate(t *testing.T) {
 					assert.Nil(t, actualAE.Spec.TrafficPolicy)
 				}
 				assert.Equal(t, expectedAE.Spec.Description, actualAE.Spec.Description)
-				assert.Equal(t, common.MetadataAPIString(expectedAE.Spec.Metadata), common.MetadataAPIString(actualAE.Spec.Metadata))
+				assert.Equal(t, expectedAE.Spec.Metadata, actualAE.Spec.Metadata)
 				assert.Equal(t, expectedAE.Spec.Bindings, actualAE.Spec.Bindings)
 				assert.Equal(t, expectedAE.Spec.Upstream.Protocol, actualAE.Spec.Upstream.Protocol)
 				assert.Equal(t, expectedAE.Spec.Upstream.URL, actualAE.Spec.Upstream.URL)
@@ -920,8 +925,8 @@ func loadTranslatorTestCase(t *testing.T, file string, sch *runtime.Scheme) Tran
 	for _, rawObj := range rawTC.Input.TrafficPolicies {
 		obj, err := decodeViaScheme(sch, rawObj)
 		require.NoError(t, err)
-		pol, ok := obj.(*ngrokv1alpha1.NgrokTrafficPolicy)
-		require.True(t, ok, "expected an NgrokTrafficPolicy, got %T", obj)
+		pol, ok := obj.(*ngrokv1.TrafficPolicy)
+		require.True(t, ok, "expected a TrafficPolicy, got %T", obj)
 		tc.Input.TrafficPolicies = append(tc.Input.TrafficPolicies, pol)
 	}
 
@@ -929,14 +934,14 @@ func loadTranslatorTestCase(t *testing.T, file string, sch *runtime.Scheme) Tran
 	for _, rawObj := range rawTC.Expected.CloudEndpoints {
 		obj, err := decodeViaScheme(sch, rawObj)
 		require.NoError(t, err)
-		ce, ok := obj.(*ngrokv1alpha1.CloudEndpoint)
+		ce, ok := obj.(*ngrokv1.CloudEndpoint)
 		require.True(t, ok, "expected a CloudEndpoint, got %T", obj)
 		tc.Expected.CloudEndpoints = append(tc.Expected.CloudEndpoints, ce)
 	}
 	for _, rawObj := range rawTC.Expected.AgentEndpoints {
 		obj, err := decodeViaScheme(sch, rawObj)
 		require.NoError(t, err)
-		ae, ok := obj.(*ngrokv1alpha1.AgentEndpoint)
+		ae, ok := obj.(*ngrokv1.AgentEndpoint)
 		require.True(t, ok, "expected an AgentEndpoint, got %T", obj)
 		tc.Expected.AgentEndpoints = append(tc.Expected.AgentEndpoints, ae)
 	}
@@ -967,7 +972,7 @@ func decodeViaScheme(s *runtime.Scheme, rawObj map[string]any) (runtime.Object, 
 	return obj, nil
 }
 
-func TestGatewayTLSTermConfigToIROptionPrecedence(t *testing.T) {
+func TestGatewayTLSTermConfigToIROptions(t *testing.T) {
 	testCases := []struct {
 		name    string
 		options map[gatewayv1.AnnotationKey]gatewayv1.AnnotationValue
@@ -982,34 +987,13 @@ func TestGatewayTLSTermConfigToIROptionPrecedence(t *testing.T) {
 			want: map[string]string{"min_version": "1.3"},
 		},
 		{
-			name: "legacy only",
+			name: "legacy k8s.ngrok.com keys are ignored",
 			options: map[gatewayv1.AnnotationKey]gatewayv1.AnnotationValue{
-				"k8s.ngrok.com/terminate-tls.min_version": "1.2",
-			},
-			want: map[string]string{"min_version": "1.2"},
-		},
-		{
-			name: "both set canonical wins",
-			options: map[gatewayv1.AnnotationKey]gatewayv1.AnnotationValue{
-				"ngrok.com/terminate-tls.min_version":     "1.3",
-				"k8s.ngrok.com/terminate-tls.min_version": "1.2",
-			},
-			want: map[string]string{"min_version": "1.3"},
-		},
-		{
-			name: "mixed suffixes merge",
-			options: map[gatewayv1.AnnotationKey]gatewayv1.AnnotationValue{
-				"ngrok.com/terminate-tls.min_version":        "1.3",
-				"k8s.ngrok.com/terminate-tls.mutual_tls_crt": "abc",
-			},
-			want: map[string]string{"min_version": "1.3", "mutual_tls_crt": "abc"},
-		},
-		{
-			name: "legacy reserved key rejected",
-			options: map[gatewayv1.AnnotationKey]gatewayv1.AnnotationValue{
+				"ngrok.com/terminate-tls.min_version":            "1.3",
+				"k8s.ngrok.com/terminate-tls.mutual_tls_crt":     "abc",
 				"k8s.ngrok.com/terminate-tls.server_private_key": "x",
 			},
-			wantErr: true,
+			want: map[string]string{"min_version": "1.3"},
 		},
 		{
 			name: "canonical reserved key rejected",

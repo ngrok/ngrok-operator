@@ -6,20 +6,18 @@ The operator can be scoped to watch specific namespaces instead of the entire cl
 
 ## Configuration
 
-| Component     | Flag                         | Helm Value                | Default |
-|---------------|------------------------------|---------------------------|---------|
-| api-manager   | `--ingress-watch-namespace`  | `features.ingress.watchNamespace`  | `""`    |
-| agent-manager | `--watch-namespace`          | (none)                    | `""`    |
+| Component     | Flag                                  | Helm Value                         | Default |
+|---------------|---------------------------------------|------------------------------------|---------|
+| api-manager   | `--features-ingress-watch-namespace`  | `ngrok.features.ingress.watchNamespace`  | `""`    |
+| agent-manager | `--features-ingress-watch-namespace`  | `ngrok.features.ingress.watchNamespace`  | `""`    |
 
 An empty value means "watch all namespaces" (cluster-wide).
 
-The agent-manager's `--watch-namespace` may be repeated to watch the union of
-several namespaces. An empty value widens the scope, so it takes precedence: if
-any occurrence is empty, the agent watches all namespaces regardless of the
-other values. The chart uses this so that Compute remote access, which needs the
-dedicated replica namespace, can run alongside Ingress support without either
-feature losing visibility — see
-[compute-remote-kubernetes-api.md](compute-remote-kubernetes-api.md).
+Compute adds its replica namespace to the agent watch. Poll mode uses the
+release namespace. Remote access uses a separate namespace. With Ingress
+disabled, the agent watches only the Compute namespace. A cluster-wide
+Ingress watch already includes both namespaces.
+See [Compute remote access](compute-remote-kubernetes-api.md).
 
 ## Behavior
 
@@ -38,8 +36,7 @@ When a watch namespace is set:
 | Service LoadBalancer       | Yes                      |
 | AgentEndpoint (agent)     | Yes                      |
 | KubernetesOperator        | No (always watches only its own CR) |
-| BoundEndpoint             | No (watches operator namespace only) |
 
 ## Caveats
 
-Setting `watchNamespace` to a value different from the operator's release namespace is **not supported**. The operator's TLS Secret and KubernetesOperator CR both live in the release namespace. With a mismatched `watchNamespace`, the controller-runtime cache scoped to `watchNamespace` will not see those resources, causing the operator to fail to function correctly. See [rbac/README.md](../rbac/README.md) for the full details on this constraint.
+`ngrok.features.ingress.watchNamespace` may differ from the operator's release namespace. The api-manager and agent-manager pin the KubernetesOperator CR to the release namespace in their caches (`cache.Options.ByObject`), and its RBAC is a release-namespace Role. See [rbac/README.md](../rbac/README.md). The multi-namespace e2e tests only cover `watchNamespace` equal to the release namespace.

@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-logr/logr"
 	commonv1alpha1 "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/annotations"
 	"github.com/ngrok/ngrok-operator/internal/annotations/parser"
@@ -13,7 +14,6 @@ import (
 	"github.com/ngrok/ngrok-operator/internal/ir"
 	"github.com/ngrok/ngrok-operator/internal/store"
 	"github.com/ngrok/ngrok-operator/internal/trafficpolicy"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -42,8 +42,8 @@ type translator struct {
 
 // TranslationResult is the final set of translation output resources
 type TranslationResult struct {
-	AgentEndpoints map[types.NamespacedName]*ngrokv1alpha1.AgentEndpoint
-	CloudEndpoints map[types.NamespacedName]*ngrokv1alpha1.CloudEndpoint
+	AgentEndpoints map[types.NamespacedName]*ngrokv1.AgentEndpoint
+	CloudEndpoints map[types.NamespacedName]*ngrokv1.CloudEndpoint
 }
 
 // NewTranslator creates a new default Translator
@@ -135,7 +135,7 @@ func validateMappingStrategies(irVHosts []*ir.IRVirtualHost) {
 		}
 
 		// If there are no upstream services for the virtual host, it doesn't make sense to collapse it into an AgentEndpoint.
-		// This might happen in some situations, for example, an Ingress that only routes to NgrokTrafficPolicy resources
+		// This might happen in some situations, for example, an Ingress that only routes to TrafficPolicy resources
 		if irVHost.UniqueServiceCount() == 0 {
 			continue
 		}
@@ -168,10 +168,10 @@ func validateMappingStrategies(irVHosts []*ir.IRVirtualHost) {
 }
 
 // IRToEndpoints converts a set of IRVirtualHosts into CloudEndpoints and AgentEndpoints
-func (t *translator) IRToEndpoints(irVHosts []*ir.IRVirtualHost) (cloudEndpoints map[types.NamespacedName]*ngrokv1alpha1.CloudEndpoint, agentEndpoints map[types.NamespacedName]*ngrokv1alpha1.AgentEndpoint) {
+func (t *translator) IRToEndpoints(irVHosts []*ir.IRVirtualHost) (cloudEndpoints map[types.NamespacedName]*ngrokv1.CloudEndpoint, agentEndpoints map[types.NamespacedName]*ngrokv1.AgentEndpoint) {
 	// Setup a cache for the agent endpoints as any given backend may be used across several ingresses, etc.
-	agentEndpointCache := make(map[ir.IRServiceKey]*ngrokv1alpha1.AgentEndpoint)
-	cloudEndpoints = make(map[types.NamespacedName]*ngrokv1alpha1.CloudEndpoint)
+	agentEndpointCache := make(map[ir.IRServiceKey]*ngrokv1.AgentEndpoint)
+	cloudEndpoints = make(map[types.NamespacedName]*ngrokv1.CloudEndpoint)
 
 	validateMappingStrategies(irVHosts)
 	for _, irVHost := range irVHosts {
@@ -281,14 +281,8 @@ func (t *translator) IRToEndpoints(irVHosts []*ir.IRVirtualHost) (cloudEndpoints
 				)
 				continue
 			}
-			// LEGACY-trafficpolicy-policy: dual-write both `inline` (canonical) and
-			// `policy` (legacy) so an operator-generated CloudEndpoint stays
-			// rollback-safe. The prior-release CRD prunes the unknown `inline`
-			// field; only `policy` survives. The new controller prefers `inline`.
-			// Drop the `Policy` write in the cleanup release.
-			cloudEndpoint.Spec.TrafficPolicy = &ngrokv1alpha1.CloudEndpointTrafficPolicyCfg{
+			cloudEndpoint.Spec.TrafficPolicy = &ngrokv1alpha1.TrafficPolicyCfg{
 				Inline: json.RawMessage(listenerPolicyJSON),
-				Policy: json.RawMessage(listenerPolicyJSON),
 			}
 			cloudEndpoints[types.NamespacedName{
 				Name:      cloudEndpoint.Name,
@@ -298,7 +292,7 @@ func (t *translator) IRToEndpoints(irVHosts []*ir.IRVirtualHost) (cloudEndpoints
 	}
 
 	// Return all of the generated CloudEndpoints and AgentEndpoints as maps keyed by namespaced name for easier lookup
-	agentEndpoints = make(map[types.NamespacedName]*ngrokv1alpha1.AgentEndpoint)
+	agentEndpoints = make(map[types.NamespacedName]*ngrokv1.AgentEndpoint)
 	for _, agentEndpoint := range agentEndpointCache {
 		agentEndpoints[types.NamespacedName{
 			Name:      agentEndpoint.Name,
@@ -309,7 +303,7 @@ func (t *translator) IRToEndpoints(irVHosts []*ir.IRVirtualHost) (cloudEndpoints
 	return cloudEndpoints, agentEndpoints
 }
 
-func (t *translator) buildRoutingPolicy(irVHost *ir.IRVirtualHost, agentEndpointCache map[ir.IRServiceKey]*ngrokv1alpha1.AgentEndpoint) *trafficpolicy.TrafficPolicy {
+func (t *translator) buildRoutingPolicy(irVHost *ir.IRVirtualHost, agentEndpointCache map[ir.IRServiceKey]*ngrokv1.AgentEndpoint) *trafficpolicy.TrafficPolicy {
 	routingTrafficPolicy := trafficpolicy.NewTrafficPolicy()
 	// If we're collapsing this into an AgentEndpoint, set a variable so we know if routes match the local service or not since there could be other routes
 	if irVHost.CollapseIntoServiceKey != nil {
@@ -435,8 +429,7 @@ func (t *translator) buildRoutingPolicy(irVHost *ir.IRVirtualHost, agentEndpoint
 			routeTotalWeight := 0
 			for _, irDestination := range irRoute.Destinations {
 				if irDestination.Weight == nil {
-					defaultWeight := 1
-					irDestination.Weight = &defaultWeight
+					irDestination.Weight = new(1)
 				}
 				routeTotalWeight += *irDestination.Weight
 			}
@@ -702,7 +695,7 @@ func buildRouteLocallyVarRule(name string, value bool) trafficpolicy.Rule {
 	}
 }
 
-func (t *translator) buildDefaultDestinationPolicy(irVHost *ir.IRVirtualHost, agentEndpointCache map[ir.IRServiceKey]*ngrokv1alpha1.AgentEndpoint) (*trafficpolicy.TrafficPolicy, error) {
+func (t *translator) buildDefaultDestinationPolicy(irVHost *ir.IRVirtualHost, agentEndpointCache map[ir.IRServiceKey]*ngrokv1.AgentEndpoint) (*trafficpolicy.TrafficPolicy, error) {
 	defaultDestination := irVHost.DefaultDestination
 	defaultDestTrafficPolicy := trafficpolicy.NewTrafficPolicy()
 	if defaultDestination == nil {
@@ -787,7 +780,7 @@ func buildPublicURL(irVHost *ir.IRVirtualHost) (string, error) {
 }
 
 // buildCloudEndpoint initializes a new CloudEndpoint
-func buildCloudEndpoint(irVHost *ir.IRVirtualHost) (*ngrokv1alpha1.CloudEndpoint, error) {
+func buildCloudEndpoint(irVHost *ir.IRVirtualHost) (*ngrokv1.CloudEndpoint, error) {
 	name := ""
 	if irVHost.NamePrefix != nil {
 		name = fmt.Sprintf("%s-", *irVHost.NamePrefix)
@@ -806,21 +799,17 @@ func buildCloudEndpoint(irVHost *ir.IRVirtualHost) (*ngrokv1alpha1.CloudEndpoint
 		return nil, fmt.Errorf("failed to build public URL for CloudEndpoint, err: %w", err)
 	}
 
-	return &ngrokv1alpha1.CloudEndpoint{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:        sanitizeStringForK8sName(name),
-			Namespace:   irVHost.Namespace,
-			Labels:      irVHost.LabelsToAdd,
-			Annotations: irVHost.AnnotationsToAdd,
-		},
-		Spec: ngrokv1alpha1.CloudEndpointSpec{
+	return &ngrokv1.CloudEndpoint{
+		Name:        sanitizeStringForK8sName(name),
+		Namespace:   irVHost.Namespace,
+		Labels:      irVHost.LabelsToAdd,
+		Annotations: irVHost.AnnotationsToAdd,
+		Spec: ngrokv1.CloudEndpointSpec{
 			URL:            publicURL,
 			PoolingEnabled: irVHost.EndpointPoolingEnabled,
-			// LEGACY-metadata-format: operator-generated objects keep writing the
-			// string form during the migration window for rollback safety.
-			Metadata:    commonv1alpha1.MetadataFromLegacyString(irVHost.Metadata),
-			Description: irVHost.Description,
-			Bindings:    irVHost.Bindings,
+			Metadata:       commonv1alpha1.MetadataToMap(json.RawMessage(irVHost.Metadata)),
+			Description:    irVHost.Description,
+			Bindings:       irVHost.Bindings,
 		},
 	}, nil
 }
@@ -832,7 +821,7 @@ func buildAgentEndpoint(
 	clusterDomain string,
 	metadata string,
 	description string,
-) (*ngrokv1alpha1.AgentEndpoint, error) {
+) (*ngrokv1.AgentEndpoint, error) {
 	bindings := []string{}
 	var url string
 	if irVHost.CollapseIntoServiceKey != nil && irService.Key() == *irVHost.CollapseIntoServiceKey {
@@ -857,20 +846,16 @@ func buildAgentEndpoint(
 		irVHost.LabelsToAdd = nil
 	}
 
-	ret := &ngrokv1alpha1.AgentEndpoint{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:        internalAgentEndpointName(irService.UID, irService.Name, irService.Namespace, clusterDomain, irService.Port, irService.ClientCertRefs),
-			Namespace:   irService.Namespace,
-			Labels:      irVHost.LabelsToAdd,
-			Annotations: irVHost.AnnotationsToAdd,
-		},
-		Spec: ngrokv1alpha1.AgentEndpointSpec{
-			URL: url,
-			// LEGACY-metadata-format: operator-generated objects keep writing the
-			// string form during the migration window for rollback safety.
-			Metadata:    commonv1alpha1.MetadataFromLegacyString(metadata),
+	ret := &ngrokv1.AgentEndpoint{
+		Name:        internalAgentEndpointName(irService.UID, irService.Name, irService.Namespace, clusterDomain, irService.Port, irService.ClientCertRefs),
+		Namespace:   irService.Namespace,
+		Labels:      irVHost.LabelsToAdd,
+		Annotations: irVHost.AnnotationsToAdd,
+		Spec: ngrokv1.AgentEndpointSpec{
+			URL:         url,
+			Metadata:    commonv1alpha1.MetadataToMap(json.RawMessage(metadata)),
 			Description: description,
-			Upstream: ngrokv1alpha1.EndpointUpstream{
+			Upstream: ngrokv1.EndpointUpstream{
 				URL:      agentEndpointUpstreamURL(irService.Name, irService.Namespace, clusterDomain, irService.Port, irService.Scheme),
 				Protocol: irService.Protocol,
 			},
@@ -882,7 +867,7 @@ func buildAgentEndpoint(
 	}
 
 	for _, certRef := range irService.ClientCertRefs {
-		ret.Spec.ClientCertificateRefs = append(ret.Spec.ClientCertificateRefs, ngrokv1alpha1.K8sObjectRef{
+		ret.Spec.ClientCertificateRefs = append(ret.Spec.ClientCertificateRefs, ngrokv1.K8sObjectRef{
 			Name: certRef.Name,
 		})
 	}

@@ -12,9 +12,9 @@ endif
 CHAINSAW_NGROK_DOMAIN_SUFFIX_DASHES := $(shell echo "$(CHAINSAW_NGROK_DOMAIN_SUFFIX)" | tr '.' '-')
 
 .PHONY: test
-test: manifests generate fmt vet ## Run tests.
+test: manifests generate fmt vet _helm_setup ## Run tests. The chart tests in cmd/ render the chart, so its dependencies are set up first.
 	setup-envtest use $$ENVTEST_K8S_VERSION
-	go test $(if $(PACKAGE),$(PACKAGE),./...) -coverprofile cover.out -timeout 120s
+	go test $(if $(PACKAGE),$(PACKAGE),./...) -coverprofile cover.out -timeout 300s
 
 .PHONY: test-coverage
 test-coverage: test ## Run tests and open coverage report. Usage: make test-coverage PACKAGE=./internal/domain
@@ -51,12 +51,18 @@ e2e-tests-multi-ns: ## Run multi-namespace e2e tests
 		--namespace namespace-a \
 		--cleanup-timeout 2m
 
+.PHONY: e2e-tests-private-endpoints
+e2e-tests-private-endpoints: ## Run private endpoints e2e tests in parallel. Needs the feature on and kind DNS set up (make deploy_with_private_endpoints kind-private-endpoints-dns).
+	KUBE_NAMESPACE=$(KUBE_NAMESPACE) \
+	chainsaw test ./tests/chainsaw-private-endpoints \
+		--parallel 4 \
+		--cleanup-timeout 2m
+
 .PHONY: e2e-clean
 e2e-clean: ## Clean up e2e tests
-	kubectl delete ns e2e
-	kubectl delete --all boundendpoints -n ngrok-operator
+	kubectl delete ns e2e --ignore-not-found
 	kubectl delete --all services -n ngrok-operator
-	kubectl delete --all kubernetesoperators -n ngrok-operator
+	kubectl delete --all kubernetesoperators.ngrok.com -n ngrok-operator
 	helm --namespace ngrok-operator uninstall ngrok-operator
 
 ##@ Uninstall E2E Tests
@@ -69,6 +75,7 @@ SCENARIO ?= delete-policy-bundled-crds
 
 .PHONY: e2e-uninstall
 e2e-uninstall: _helm_setup ## Run uninstall e2e test. Usage: make e2e-uninstall SCENARIO=<scenario> [DEBUG=1]
+	CHAINSAW_NGROK_DOMAIN_SUFFIX=$(CHAINSAW_NGROK_DOMAIN_SUFFIX) \
 	chainsaw test $(UNINSTALL_TEST_DIR)/$(SCENARIO) \
 		--namespace $(UNINSTALL_NAMESPACE) \
 		--cleanup-timeout 2m \

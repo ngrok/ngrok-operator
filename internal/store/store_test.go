@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/go-logr/logr"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/ngrok/ngrok-operator/internal/errors"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -237,35 +238,35 @@ var _ = Describe("Store", func() {
 				Expect(len(ics)).To(Equal(0))
 			})
 		})
-		Context("when an IngressClass uses the legacy controller name", func() {
+		Context("when an IngressClass uses the alias controller name", func() {
 			BeforeEach(func() {
-				ic := testutils.NewTestIngressClass("ngrok-legacy", true, false)
-				ic.Spec.Controller = testutils.LegacyControllerName
+				ic := testutils.NewTestIngressClass("ngrok-alias", true, false)
+				ic.Spec.Controller = aliasIngressControllerName
 				Expect(store.Add(ic)).To(BeNil())
 			})
-			It("is still selected during the migration window", func() {
+			It("is selected", func() {
 				ics := store.ListNgrokIngressClassesV1()
 				Expect(len(ics)).To(Equal(1))
-				Expect(ics[0].Name).To(Equal("ngrok-legacy"))
+				Expect(ics[0].Name).To(Equal("ngrok-alias"))
 			})
 		})
-		Context("when the operator runs under the legacy default controller name", func() {
-			var legacyStore Storer
+		Context("when the operator runs under the alias controller name", func() {
+			var aliasStore Storer
 			BeforeEach(func() {
 				logger := logr.New(logr.Discard().GetSink())
 				cs := NewCacheStores(logger)
-				legacyStore = New(cs, testutils.LegacyControllerName, logger)
+				aliasStore = New(cs, aliasIngressControllerName, logger)
 
-				icLegacy := testutils.NewTestIngressClass("legacy-class", true, false)
-				icLegacy.Spec.Controller = testutils.LegacyControllerName
-				Expect(legacyStore.Add(icLegacy)).To(BeNil())
+				icAlias := testutils.NewTestIngressClass("alias-class", true, false)
+				icAlias.Spec.Controller = aliasIngressControllerName
+				Expect(aliasStore.Add(icAlias)).To(BeNil())
 
 				icDefault := testutils.NewTestIngressClass("default-class", true, false)
 				icDefault.Spec.Controller = testutils.DefaultControllerName
-				Expect(legacyStore.Add(icDefault)).To(BeNil())
+				Expect(aliasStore.Add(icDefault)).To(BeNil())
 			})
-			It("dual-matches both stock defaults (R1 helm path)", func() {
-				ics := legacyStore.ListNgrokIngressClassesV1()
+			It("matches both the default and the alias", func() {
+				ics := aliasStore.ListNgrokIngressClassesV1()
 				Expect(len(ics)).To(Equal(2))
 			})
 		})
@@ -284,9 +285,9 @@ var _ = Describe("Store", func() {
 				icDefault.Spec.Controller = testutils.DefaultControllerName
 				Expect(customStore.Add(icDefault)).To(BeNil())
 
-				icLegacy := testutils.NewTestIngressClass("legacy-class", true, false)
-				icLegacy.Spec.Controller = testutils.LegacyControllerName
-				Expect(customStore.Add(icLegacy)).To(BeNil())
+				icAlias := testutils.NewTestIngressClass("alias-class", true, false)
+				icAlias.Spec.Controller = aliasIngressControllerName
+				Expect(customStore.Add(icAlias)).To(BeNil())
 			})
 			It("does NOT match the default-named IngressClasses (multi-instance isolation)", func() {
 				ics := customStore.ListNgrokIngressClassesV1()
@@ -541,25 +542,65 @@ var _ = Describe("Store", func() {
 		)
 	})
 
-	var _ = Describe("GetNgrokTrafficPolicyV1", func() {
-		Context("when the NgrokTrafficPolicy exists", func() {
+	var _ = Describe("GetTrafficPolicyV1", func() {
+		Context("when the TrafficPolicy exists", func() {
 			BeforeEach(func() {
-				tp := testutils.NewTestNgrokTrafficPolicy("ngrok", "test", "{\"inbound\": \"you know this can be anything though\"}")
+				tp := testutils.NewTestTrafficPolicy("ngrok", "test", "{\"inbound\": \"you know this can be anything though\"}")
 				Expect(store.Add(&tp)).To(BeNil())
 			})
-			It("returns the NgrokTrafficPolicy", func() {
-				tp, err := store.GetNgrokTrafficPolicyV1("ngrok", "test")
+			It("returns the TrafficPolicy", func() {
+				tp, err := store.GetTrafficPolicyV1("ngrok", "test")
 				Expect(err).ToNot(HaveOccurred())
 				Expect(tp.Spec.Policy).To(Equal(json.RawMessage("{\"inbound\": \"you know this can be anything though\"}")))
 			})
 		})
-		Context("when the NgrokTrafficPolicy does not exist", func() {
+		Context("when the TrafficPolicy does not exist", func() {
 			It("returns an error", func() {
-				tp, err := store.GetNgrokTrafficPolicyV1("does-not-exist", "does-not-exist")
+				tp, err := store.GetTrafficPolicyV1("does-not-exist", "does-not-exist")
 				Expect(err).To(HaveOccurred())
 				Expect(errors.IsErrorNotFound(err)).To(Equal(true))
 				Expect(tp).To(BeNil())
 			})
+		})
+	})
+
+	// These specs cover the canonical ngrok.com/v1 TrafficPolicy through the
+	// full store lifecycle, not just a single read. Exercising update and delete here
+	// pins the store half of that contract; the watch-registration half is
+	// guarded in the ingress and gateway controller packages.
+	var _ = Describe("canonical TrafficPolicy store lifecycle", func() {
+		newV1 := func(name, namespace, body string) *ngrokv1.TrafficPolicy {
+			tp := testutils.NewTestTrafficPolicy(name, namespace, body)
+			return &tp
+		}
+
+		It("round-trips through Add, Get, Update and Delete", func() {
+			tp := newV1("lifecycle", "ns", `{"src":"first"}`)
+			Expect(store.Add(tp)).To(BeNil())
+
+			got, err := store.GetTrafficPolicyV1("lifecycle", "ns")
+			Expect(err).ToNot(HaveOccurred())
+			Expect(got.Spec.Policy).To(Equal(json.RawMessage(`{"src":"first"}`)))
+
+			// An update must be visible; this is what goes stale when no
+			// controller feeds the store after startup.
+			Expect(store.Update(newV1("lifecycle", "ns", `{"src":"second"}`))).To(BeNil())
+			got, err = store.GetTrafficPolicyV1("lifecycle", "ns")
+			Expect(err).ToNot(HaveOccurred())
+			Expect(got.Spec.Policy).To(Equal(json.RawMessage(`{"src":"second"}`)))
+
+			Expect(store.Delete(newV1("lifecycle", "ns", `{"src":"second"}`))).To(BeNil())
+			_, err = store.GetTrafficPolicyV1("lifecycle", "ns")
+			Expect(err).To(HaveOccurred())
+			Expect(errors.IsErrorNotFound(err)).To(BeTrue())
+		})
+
+		It("is namespace-scoped", func() {
+			Expect(store.Add(newV1("scoped", "ns-a", `{"src":"a"}`))).To(BeNil())
+
+			_, err := store.GetTrafficPolicyV1("scoped", "ns-b")
+			Expect(err).To(HaveOccurred())
+			Expect(errors.IsErrorNotFound(err)).To(BeTrue())
 		})
 	})
 
@@ -575,28 +616,26 @@ var _ = Describe("Store", func() {
 			multiRuleIngress.Spec.Rules = []netv1.IngressRule{
 				{
 					Host: "test1.com",
-					IngressRuleValue: netv1.IngressRuleValue{
-						HTTP: &netv1.HTTPIngressRuleValue{
-							Paths: []netv1.HTTPIngressPath{
-								{
-									Path: "/",
-									Backend: netv1.IngressBackend{
-										Service: &netv1.IngressServiceBackend{
-											Name: "test-service",
-											Port: netv1.ServiceBackendPort{
-												Number: 80,
-											},
+					HTTP: &netv1.HTTPIngressRuleValue{
+						Paths: []netv1.HTTPIngressPath{
+							{
+								Path: "/",
+								Backend: netv1.IngressBackend{
+									Service: &netv1.IngressServiceBackend{
+										Name: "test-service",
+										Port: netv1.ServiceBackendPort{
+											Number: 80,
 										},
 									},
 								},
-								{
-									Path: "/api",
-									Backend: netv1.IngressBackend{
-										Service: &netv1.IngressServiceBackend{
-											Name: "api-service",
-											Port: netv1.ServiceBackendPort{
-												Number: 80,
-											},
+							},
+							{
+								Path: "/api",
+								Backend: netv1.IngressBackend{
+									Service: &netv1.IngressServiceBackend{
+										Name: "api-service",
+										Port: netv1.ServiceBackendPort{
+											Number: 80,
 										},
 									},
 								},
@@ -606,17 +645,15 @@ var _ = Describe("Store", func() {
 				},
 				{
 					Host: "test2.com",
-					IngressRuleValue: netv1.IngressRuleValue{
-						HTTP: &netv1.HTTPIngressRuleValue{
-							Paths: []netv1.HTTPIngressPath{
-								{
-									Path: "/",
-									Backend: netv1.IngressBackend{
-										Service: &netv1.IngressServiceBackend{
-											Name: "test-service",
-											Port: netv1.ServiceBackendPort{
-												Number: 80,
-											},
+					HTTP: &netv1.HTTPIngressRuleValue{
+						Paths: []netv1.HTTPIngressPath{
+							{
+								Path: "/",
+								Backend: netv1.IngressBackend{
+									Service: &netv1.IngressServiceBackend{
+										Name: "test-service",
+										Port: netv1.ServiceBackendPort{
+											Number: 80,
 										},
 									},
 								},
@@ -685,7 +722,7 @@ var _ = Describe("Store", func() {
 				if ing.Annotations == nil {
 					ing.Annotations = map[string]string{}
 				}
-				ing.Annotations["k8s.ngrok.com/mapping-strategy"] = "edges"
+				ing.Annotations["ngrok.com/mapping-strategy"] = "edges"
 				ing.Spec.DefaultBackend = &netv1.IngressBackend{
 					Service: &netv1.IngressServiceBackend{
 						Name: "default-service",
@@ -704,16 +741,14 @@ var _ = Describe("Store", func() {
 				ing.Spec.Rules = []netv1.IngressRule{
 					{
 						Host: "a-hostname.com",
-						IngressRuleValue: netv1.IngressRuleValue{
-							HTTP: &netv1.HTTPIngressRuleValue{
-								Paths: []netv1.HTTPIngressPath{
-									{
-										Path: "/",
-										Backend: netv1.IngressBackend{
-											Service: &netv1.IngressServiceBackend{
-												Name: "test-service",
-												Port: netv1.ServiceBackendPort{Number: 80},
-											},
+						HTTP: &netv1.HTTPIngressRuleValue{
+							Paths: []netv1.HTTPIngressPath{
+								{
+									Path: "/",
+									Backend: netv1.IngressBackend{
+										Service: &netv1.IngressServiceBackend{
+											Name: "test-service",
+											Port: netv1.ServiceBackendPort{Number: 80},
 										},
 									},
 								},
@@ -722,16 +757,14 @@ var _ = Describe("Store", func() {
 					},
 					{
 						Host: "", // Missing hostname
-						IngressRuleValue: netv1.IngressRuleValue{
-							HTTP: &netv1.HTTPIngressRuleValue{
-								Paths: []netv1.HTTPIngressPath{
-									{
-										Path: "/",
-										Backend: netv1.IngressBackend{
-											Service: &netv1.IngressServiceBackend{
-												Name: "test-service",
-												Port: netv1.ServiceBackendPort{Number: 80},
-											},
+						HTTP: &netv1.HTTPIngressRuleValue{
+							Paths: []netv1.HTTPIngressPath{
+								{
+									Path: "/",
+									Backend: netv1.IngressBackend{
+										Service: &netv1.IngressServiceBackend{
+											Name: "test-service",
+											Port: netv1.ServiceBackendPort{Number: 80},
 										},
 									},
 								},

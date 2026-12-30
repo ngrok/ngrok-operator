@@ -48,13 +48,6 @@ make e2e-clean-uninstall
 | `delete-policy-separate-crds` | Delete | Separate | Empty |
 | `retain-policy-separate-crds` | Retain | Separate | CloudEndpoints only |
 
-### BoundEndpoint (kubernetes bindings)
-
-| Scenario | Policy | ngrok API After Uninstall |
-|----------|--------|---------------------------|
-| `bindings-delete-policy` | Delete | Empty |
-| `bindings-retain-policy` | Retain | CloudEndpoint with binding |
-
 ### Multi-Operator
 
 All use separate CRDs and namespace scoping (`watchNamespace`).
@@ -65,6 +58,12 @@ All use separate CRDs and namespace scoping (`watchNamespace`).
 | `multi-ns-retain-policy` | Retain | Same |
 | `multi-ingressclass-delete-policy` | Delete | Same + different ingress classes |
 | `multi-ingressclass-retain-policy` | Retain | Same |
+
+### Upgrade
+
+| Scenario | What it checks |
+|----------|----------------|
+| `upgrade-legacy-finalizers` | Upgrading the published 0.25.0 chart to this build removes the ngrok finalizers from every legacy `v1alpha1` object, keeps their remote IDs, and lets the legacy CRDs be deleted without deleting any ngrok resource (K8SOP-365). Reserves two domains under `CHAINSAW_NGROK_DOMAIN_SUFFIX`. Delete it with `internal/legacy` in 1.1. |
 
 ## Directory Structure
 
@@ -85,7 +84,7 @@ tests/chainsaw-uninstall/
 
 ## Prerequisites
 
-- `NGROK_API_KEY` and `NGROK_AUTHTOKEN` environment variables
+- `NGROK_ACCESS_TOKEN` environment variable
 - Kind cluster running
 - Docker available
 
@@ -96,9 +95,9 @@ tests/chainsaw-uninstall/
 ./_fixtures/ngrok-api-helper.sh endpoint list
 
 # Check what the operator created
-kubectl get cloudendpoint,agentendpoint -A
+kubectl get cloudendpoints.ngrok.com,agentendpoints.ngrok.com -A
 
 # Verify finalizers
-kubectl get ingress,cloudendpoint,agentendpoint -A \
+kubectl get ingress,cloudendpoints.ngrok.com,agentendpoints.ngrok.com -A \
   -o jsonpath='{range .items[*]}{.kind}/{.metadata.name}: {.metadata.finalizers}{"\n"}{end}'
 ```

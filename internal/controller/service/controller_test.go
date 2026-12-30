@@ -30,7 +30,7 @@ import (
 	"strings"
 	"time"
 
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/annotations"
 	"github.com/ngrok/ngrok-operator/internal/controller/labels"
@@ -48,9 +48,7 @@ const (
 	LoadBalancer = corev1.ServiceTypeLoadBalancer
 	ClusterIP    = corev1.ServiceTypeClusterIP
 
-	// R1: AddFinalizer writes the legacy key, so tests assert against it.
-	// Flip to util.FinalizerName in R2.
-	FinalizerName = util.LegacyFinalizerName
+	FinalizerName = util.FinalizerName
 
 	Annotation_URL             = annotations.URLAnnotation
 	Annotation_MappingStrategy = annotations.MappingStrategyAnnotation
@@ -58,8 +56,8 @@ const (
 )
 
 // getCloudEndpoints fetches CloudEndpoints in the given namespace
-func getCloudEndpoints(k8sClient client.Client, namespace string) (*ngrokv1alpha1.CloudEndpointList, error) {
-	clepList := &ngrokv1alpha1.CloudEndpointList{}
+func getCloudEndpoints(k8sClient client.Client, namespace string) (*ngrokv1.CloudEndpointList, error) {
+	clepList := &ngrokv1.CloudEndpointList{}
 	listOpts := []client.ListOption{
 		client.InNamespace(namespace),
 	}
@@ -68,8 +66,8 @@ func getCloudEndpoints(k8sClient client.Client, namespace string) (*ngrokv1alpha
 }
 
 // getAgentEndpoints fetches AgentEndpoints in the given namespace
-func getAgentEndpoints(k8sClient client.Client, namespace string) (*ngrokv1alpha1.AgentEndpointList, error) {
-	aepList := &ngrokv1alpha1.AgentEndpointList{}
+func getAgentEndpoints(k8sClient client.Client, namespace string) (*ngrokv1.AgentEndpointList, error) {
+	aepList := &ngrokv1.AgentEndpointList{}
 	listOpts := []client.ListOption{
 		client.InNamespace(namespace),
 	}
@@ -144,11 +142,9 @@ var _ = Describe("ServiceController", func() {
 
 	JustBeforeEach(func() {
 		svc = &corev1.Service{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:        fmt.Sprintf("test-service-%d", rand.IntN(100000)),
-				Namespace:   namespace,
-				Annotations: map[string]string{},
-			},
+			Name:        fmt.Sprintf("test-service-%d", rand.IntN(100000)),
+			Namespace:   namespace,
+			Annotations: map[string]string{},
 			Spec: corev1.ServiceSpec{
 				Type: corev1.ServiceTypeLoadBalancer,
 				Ports: []corev1.ServicePort{
@@ -182,6 +178,26 @@ var _ = Describe("ServiceController", func() {
 				By("checking the service is not modified")
 				g.Expect(fetched.Finalizers).To(BeEmpty())
 			}, duration, interval).Should(Succeed())
+		})
+	})
+
+	When("the operator is draining", func() {
+		BeforeEach(func() {
+			testDrainState.on.Store(true)
+			DeferCleanup(func() { testDrainState.on.Store(false) })
+			modifiers.Add(SetLoadBalancerClass(NgrokLoadBalancerClass))
+		})
+
+		It("doesn't add a finalizer or create endpoints", func() {
+			Consistently(func(g Gomega) {
+				fetched := &corev1.Service{}
+				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(svc), fetched)).To(Succeed())
+				g.Expect(fetched.Finalizers).To(BeEmpty())
+
+				aeps := &ngrokv1.AgentEndpointList{}
+				g.Expect(k8sClient.List(ctx, aeps, client.InNamespace(namespace))).To(Succeed())
+				g.Expect(aeps.Items).To(BeEmpty())
+			}, "3s", interval).Should(Succeed())
 		})
 	})
 
@@ -233,95 +249,6 @@ var _ = Describe("ServiceController", func() {
 						g.Expect(urlAnnotation).To(MatchRegexp(`^tcp://[a-zA-Z0-9\-\.]+:\d+$`))
 					})
 				})
-
-				// LEGACY-PREFIX-MIGRATION: a TCP Service stamped by a
-				// pre-migration operator carries only the legacy computed-url
-				// key. The reserved-address happy path must re-stamp the new
-				// key so the value survives once the legacy read is removed.
-				It("Should migrate a legacy-only computed-url to the new key", func() {
-					var reservedURL string
-
-					By("waiting for the operator to reserve an address and stamp the new key")
-					Eventually(func(g Gomega) {
-						fetched := &corev1.Service{}
-						g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(svc), fetched)).To(Succeed())
-						v, ok := fetched.GetAnnotations()[annotations.ComputedURLAnnotation]
-						g.Expect(ok).To(BeTrue())
-						g.Expect(v).To(MatchRegexp(`^tcp://[a-zA-Z0-9\-\.]+:\d+$`))
-						reservedURL = v
-					}, timeout, interval).Should(Succeed())
-
-					By("rewriting the Service to look like it was stamped by a pre-migration operator (legacy key only)")
-					Eventually(func() error {
-						fetched := &corev1.Service{}
-						if err := k8sClient.Get(ctx, client.ObjectKeyFromObject(svc), fetched); err != nil {
-							return err
-						}
-						delete(fetched.Annotations, annotations.ComputedURLAnnotation)
-						fetched.Annotations[annotations.LegacyComputedURLAnnotation] = reservedURL
-						return k8sClient.Update(ctx, fetched)
-					}, timeout, interval).Should(Succeed())
-
-					By("expecting the operator to re-stamp the new key while keeping the legacy key (no new reservation)")
-					Eventually(func(g Gomega) {
-						fetched := &corev1.Service{}
-						g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(svc), fetched)).To(Succeed())
-						a := fetched.GetAnnotations()
-						g.Expect(a[annotations.ComputedURLAnnotation]).To(Equal(reservedURL))
-						g.Expect(a[annotations.LegacyComputedURLAnnotation]).To(Equal(reservedURL))
-					}, timeout, interval).Should(Succeed())
-				})
-			})
-
-			When("the service has a legacy-prefixed annotation", func() {
-				BeforeEach(func() {
-					modifiers.Add(AddAnnotation("k8s.ngrok.com/url", "tcp://"))
-				})
-
-				It("emits a LegacyAnnotation warning event", func() {
-					Eventually(func(g Gomega) {
-						events := &corev1.EventList{}
-						g.Expect(k8sClient.List(ctx, events, client.InNamespace(namespace))).To(Succeed())
-						g.Expect(events.Items).To(ContainElement(HaveField("Reason", "LegacyAnnotation")))
-					}, timeout, interval).Should(Succeed())
-				})
-			})
-
-			When("the service has only a canonical-prefixed annotation", func() {
-				BeforeEach(func() {
-					modifiers.Add(AddAnnotation(Annotation_URL, "tcp://"))
-				})
-
-				It("does not emit a LegacyAnnotation warning event", func() {
-					Consistently(func(g Gomega) {
-						events := &corev1.EventList{}
-						g.Expect(k8sClient.List(ctx, events, client.InNamespace(namespace))).To(Succeed())
-						g.Expect(events.Items).NotTo(ContainElement(HaveField("Reason", "LegacyAnnotation")))
-					}, "2s", interval).Should(Succeed())
-				})
-			})
-
-			// LEGACY-PREFIX-MIGRATION (read-side cleanup): delete this context
-			When("the service uses legacy-prefixed annotations end to end", func() {
-				BeforeEach(func() {
-					modifiers.Add(AddAnnotation("k8s.ngrok.com/url", "tcp://1.tcp.ngrok.io:12345"))
-					modifiers.Add(AddAnnotation("k8s.ngrok.com/mapping-strategy", string(annotations.MappingStrategy_EndpointsVerbose)))
-				})
-
-				It("still creates endpoints from them", func() {
-					kginkgo.EventuallyWithCloudEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1alpha1.CloudEndpoint) {
-						By("checking a cloud endpoint exists")
-						g.Expect(cleps).To(HaveLen(1))
-
-						By("checking the cloud endpoint has the legacy-annotation TCP URL")
-						g.Expect(cleps[0].Spec.URL).To(Equal("tcp://1.tcp.ngrok.io:12345"))
-					})
-
-					kginkgo.EventuallyWithAgentEndpoints(ctx, namespace, func(g Gomega, aeps []ngrokv1alpha1.AgentEndpoint) {
-						By("checking an agent endpoint exists")
-						g.Expect(aeps).To(HaveLen(1))
-					})
-				})
 			})
 
 			When("endpoints verbose", func() {
@@ -330,7 +257,7 @@ var _ = Describe("ServiceController", func() {
 				})
 
 				It("Should create a cloud endpoint", func() {
-					kginkgo.EventuallyWithCloudEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1alpha1.CloudEndpoint) {
+					kginkgo.EventuallyWithCloudEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1.CloudEndpoint) {
 						By("checking a cloud endpoint exists")
 						g.Expect(cleps).To(HaveLen(1))
 
@@ -383,7 +310,7 @@ var _ = Describe("ServiceController", func() {
 				})
 
 				It("should create an agent endpoint with .internal suffix in URL", func() {
-					kginkgo.EventuallyWithAgentEndpoints(ctx, namespace, func(g Gomega, aeps []ngrokv1alpha1.AgentEndpoint) {
+					kginkgo.EventuallyWithAgentEndpoints(ctx, namespace, func(g Gomega, aeps []ngrokv1.AgentEndpoint) {
 						By("checking an agent endpoint exists")
 						g.Expect(aeps).To(HaveLen(1))
 
@@ -398,7 +325,7 @@ var _ = Describe("ServiceController", func() {
 						kginkgo.ExpectFinalizerToBeAdded(ctx, svc, FinalizerName)
 
 						// Wait for resources to be created
-						kginkgo.EventuallyWithCloudEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1alpha1.CloudEndpoint) {
+						kginkgo.EventuallyWithCloudEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1.CloudEndpoint) {
 							By("checking a cloud endpoint exists")
 							g.Expect(cleps).To(HaveLen(1))
 						})
@@ -425,14 +352,14 @@ var _ = Describe("ServiceController", func() {
 
 			When("endpoints default (no annotation)", func() {
 				It("Should not create a cloud endpoint", func() {
-					kginkgo.ConsistentlyWithCloudEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1alpha1.CloudEndpoint) {
+					kginkgo.ConsistentlyWithCloudEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1.CloudEndpoint) {
 						By("checking no cloud endpoints exist")
 						g.Expect(cleps).To(BeEmpty())
 					})
 				})
 
 				It("Should create an agent endpoint", func() {
-					kginkgo.EventuallyWithAgentEndpoints(ctx, namespace, func(g Gomega, aeps []ngrokv1alpha1.AgentEndpoint) {
+					kginkgo.EventuallyWithAgentEndpoints(ctx, namespace, func(g Gomega, aeps []ngrokv1.AgentEndpoint) {
 						By("checking an agent endpoint exists")
 						g.Expect(aeps).To(HaveLen(1))
 
@@ -462,18 +389,16 @@ var _ = Describe("ServiceController", func() {
 
 				When("service has a traffic policy annotation", func() {
 					var (
-						policy     *ngrokv1alpha1.NgrokTrafficPolicy
+						policy     *ngrokv1.TrafficPolicy
 						policyName string
 					)
 
 					BeforeEach(func() {
 						policyName = fmt.Sprintf("test-policy-collapsed-%d", rand.IntN(100000))
-						policy = &ngrokv1alpha1.NgrokTrafficPolicy{
-							ObjectMeta: metav1.ObjectMeta{
-								Name:      policyName,
-								Namespace: namespace,
-							},
-							Spec: ngrokv1alpha1.NgrokTrafficPolicySpec{
+						policy = &ngrokv1.TrafficPolicy{
+							Name:      policyName,
+							Namespace: namespace,
+							Spec: ngrokv1.TrafficPolicySpec{
 								Policy: json.RawMessage(`{"on_tcp_connect": [{"actions": [{"type": "restrict-ips", "config": {"deny": ["5.6.7.8/32"]}}]}]}`),
 							},
 						}
@@ -483,7 +408,7 @@ var _ = Describe("ServiceController", func() {
 					})
 
 					It("should apply traffic policy to the agent endpoint", func() {
-						kginkgo.EventuallyWithAgentEndpoints(ctx, namespace, func(g Gomega, aeps []ngrokv1alpha1.AgentEndpoint) {
+						kginkgo.EventuallyWithAgentEndpoints(ctx, namespace, func(g Gomega, aeps []ngrokv1.AgentEndpoint) {
 							By("checking an agent endpoint exists")
 							g.Expect(aeps).To(HaveLen(1))
 
@@ -497,7 +422,7 @@ var _ = Describe("ServiceController", func() {
 
 					It("should update agent endpoint when traffic policy changes", func() {
 						// Wait for initial reconciliation
-						kginkgo.EventuallyWithAgentEndpoints(ctx, namespace, func(g Gomega, aeps []ngrokv1alpha1.AgentEndpoint) {
+						kginkgo.EventuallyWithAgentEndpoints(ctx, namespace, func(g Gomega, aeps []ngrokv1.AgentEndpoint) {
 							By("checking an agent endpoint exists")
 							g.Expect(aeps).To(HaveLen(1))
 
@@ -508,12 +433,12 @@ var _ = Describe("ServiceController", func() {
 						})
 
 						// Update the policy
-						fetched := &ngrokv1alpha1.NgrokTrafficPolicy{}
+						fetched := &ngrokv1.TrafficPolicy{}
 						Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(policy), fetched)).To(Succeed())
 						fetched.Spec.Policy = json.RawMessage(`{"on_tcp_connect": [{"actions": [{"type": "restrict-ips", "config": {"allow": ["5.6.7.8/32"]}}]}]}`)
 						Expect(k8sClient.Update(ctx, fetched)).To(Succeed())
 
-						kginkgo.EventuallyWithAgentEndpoints(ctx, namespace, func(g Gomega, aeps []ngrokv1alpha1.AgentEndpoint) {
+						kginkgo.EventuallyWithAgentEndpoints(ctx, namespace, func(g Gomega, aeps []ngrokv1.AgentEndpoint) {
 							By("checking an agent endpoint exists")
 							g.Expect(aeps).To(HaveLen(1))
 
@@ -533,7 +458,7 @@ var _ = Describe("ServiceController", func() {
 
 				It("should clean up owned resources and remove finalizer", func() {
 					// Wait for resources to be created
-					kginkgo.EventuallyWithCloudEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1alpha1.CloudEndpoint) {
+					kginkgo.EventuallyWithCloudEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1.CloudEndpoint) {
 						By("checking a cloud endpoint exists")
 						g.Expect(cleps).To(HaveLen(1))
 					})
@@ -593,7 +518,7 @@ var _ = Describe("ServiceController", func() {
 
 				It("should clean up owned resources when service is deleted", func() {
 					// Wait for resources to be created
-					kginkgo.EventuallyWithCloudAndAgentEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1alpha1.CloudEndpoint, aeps []ngrokv1alpha1.AgentEndpoint) {
+					kginkgo.EventuallyWithCloudAndAgentEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1.CloudEndpoint, aeps []ngrokv1.AgentEndpoint) {
 						By("checking a cloud endpoint exists")
 						g.Expect(cleps).To(HaveLen(1))
 						By("checking an agent endpoint exists")
@@ -617,7 +542,7 @@ var _ = Describe("ServiceController", func() {
 				})
 
 				It("should create an agent endpoint with the explicit TCP URL", func() {
-					kginkgo.EventuallyWithAgentEndpoints(ctx, namespace, func(g Gomega, aeps []ngrokv1alpha1.AgentEndpoint) {
+					kginkgo.EventuallyWithAgentEndpoints(ctx, namespace, func(g Gomega, aeps []ngrokv1.AgentEndpoint) {
 						By("checking an agent endpoint exists")
 						g.Expect(aeps).To(HaveLen(1))
 
@@ -628,14 +553,14 @@ var _ = Describe("ServiceController", func() {
 				})
 
 				It("should not create a cloud endpoint in default mapping", func() {
-					kginkgo.ConsistentlyWithCloudEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1alpha1.CloudEndpoint) {
+					kginkgo.ConsistentlyWithCloudEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1.CloudEndpoint) {
 						By("checking no cloud endpoints exist")
 						g.Expect(cleps).To(BeEmpty())
 					})
 				})
 
 				It("should have owner reference pointing to the service", func() {
-					kginkgo.EventuallyWithAgentEndpoints(ctx, namespace, func(g Gomega, aeps []ngrokv1alpha1.AgentEndpoint) {
+					kginkgo.EventuallyWithAgentEndpoints(ctx, namespace, func(g Gomega, aeps []ngrokv1.AgentEndpoint) {
 						By("checking an agent endpoint exists")
 						g.Expect(aeps).To(HaveLen(1))
 
@@ -661,7 +586,7 @@ var _ = Describe("ServiceController", func() {
 				})
 
 				It("should create an agent endpoint with the TLS URL", func() {
-					kginkgo.EventuallyWithAgentEndpoints(ctx, namespace, func(g Gomega, aeps []ngrokv1alpha1.AgentEndpoint) {
+					kginkgo.EventuallyWithAgentEndpoints(ctx, namespace, func(g Gomega, aeps []ngrokv1.AgentEndpoint) {
 						By("checking an agent endpoint exists")
 						g.Expect(aeps).To(HaveLen(1))
 
@@ -680,12 +605,10 @@ var _ = Describe("ServiceController", func() {
 					}, timeout, interval).Should(Succeed())
 
 					By("creating a Domain CRD for the ngrok domain")
-					domain := &ingressv1alpha1.Domain{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:      domainName,
-							Namespace: namespace,
-						},
-						Spec: ingressv1alpha1.DomainSpec{
+					domain := &ngrokv1.Domain{
+						Name:      domainName,
+						Namespace: namespace,
+						Spec: ngrokv1.DomainSpec{
 							Domain: tlsDomain,
 						},
 					}
@@ -693,7 +616,7 @@ var _ = Describe("ServiceController", func() {
 
 					By("updating the Domain status (ngrok domains don't have CNAME target)")
 					Eventually(func(_ Gomega) error {
-						fetchedDomain := &ingressv1alpha1.Domain{}
+						fetchedDomain := &ngrokv1.Domain{}
 						if err := k8sClient.Get(ctx, client.ObjectKeyFromObject(domain), fetchedDomain); err != nil {
 							return err
 						}
@@ -745,7 +668,7 @@ var _ = Describe("ServiceController", func() {
 					})
 
 					It("should create both cloud and agent endpoints", func() {
-						kginkgo.EventuallyWithCloudAndAgentEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1alpha1.CloudEndpoint, aeps []ngrokv1alpha1.AgentEndpoint) {
+						kginkgo.EventuallyWithCloudAndAgentEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1.CloudEndpoint, aeps []ngrokv1.AgentEndpoint) {
 							By("checking a cloud endpoint exists")
 							g.Expect(cleps).To(HaveLen(1))
 
@@ -774,7 +697,7 @@ var _ = Describe("ServiceController", func() {
 				})
 
 				It("should create cloud and agent endpoints", func() {
-					kginkgo.EventuallyWithCloudAndAgentEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1alpha1.CloudEndpoint, aeps []ngrokv1alpha1.AgentEndpoint) {
+					kginkgo.EventuallyWithCloudAndAgentEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1.CloudEndpoint, aeps []ngrokv1.AgentEndpoint) {
 						By("checking a cloud endpoint exists")
 						g.Expect(cleps).To(HaveLen(1))
 
@@ -796,12 +719,10 @@ var _ = Describe("ServiceController", func() {
 
 					By("creating a Domain CRD with CNAME target in status")
 					domainName := strings.ReplaceAll(customDomain, ".", "-")
-					domain := &ingressv1alpha1.Domain{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:      domainName,
-							Namespace: namespace,
-						},
-						Spec: ingressv1alpha1.DomainSpec{
+					domain := &ngrokv1.Domain{
+						Name:      domainName,
+						Namespace: namespace,
+						Spec: ngrokv1.DomainSpec{
 							Domain: customDomain,
 						},
 					}
@@ -809,7 +730,7 @@ var _ = Describe("ServiceController", func() {
 
 					By("updating the Domain status with CNAME target")
 					Eventually(func(_ Gomega) error {
-						fetchedDomain := &ingressv1alpha1.Domain{}
+						fetchedDomain := &ngrokv1.Domain{}
 						if err := k8sClient.Get(ctx, client.ObjectKeyFromObject(domain), fetchedDomain); err != nil {
 							return err
 						}
@@ -850,22 +771,88 @@ var _ = Describe("ServiceController", func() {
 						g.Expect(hostname).NotTo(Equal(customDomain), "hostname should NOT be the custom domain directly")
 					}, timeout, interval).Should(Succeed())
 				})
+
+				// A Domain whose reservation the Domain reconciler skipped in favor
+				// of a wildcard parent has an empty status.id, and the reconciler
+				// mirrors the wildcard's CNAME target onto it. The Service
+				// controller keys off domainRef rather than status.id, so LB status
+				// must still populate.
+				It("should still populate service hostname for a wildcard-covered Domain", func() {
+					By("waiting for cloud endpoint to be created")
+					Eventually(func(g Gomega) {
+						cleps, err := getCloudEndpoints(k8sClient, namespace)
+						g.Expect(err).NotTo(HaveOccurred())
+						g.Expect(cleps.Items).To(HaveLen(1))
+					}, timeout, interval).Should(Succeed())
+
+					By("creating a Domain CRD covered by a wildcard parent")
+					domainName := strings.ReplaceAll(customDomain, ".", "-")
+					domain := &ngrokv1.Domain{
+						Name:      domainName,
+						Namespace: namespace,
+						Spec: ngrokv1.DomainSpec{
+							Domain: customDomain,
+						},
+					}
+					Expect(k8sClient.Create(ctx, domain)).To(Succeed())
+
+					By("updating the Domain status as wildcard-covered with no reservation of its own")
+					Eventually(func(_ Gomega) error {
+						fetchedDomain := &ngrokv1.Domain{}
+						if err := k8sClient.Get(ctx, client.ObjectKeyFromObject(domain), fetchedDomain); err != nil {
+							return err
+						}
+						// The wildcard's CNAME target is what actually resolves this
+						// hostname, so the reconciler mirrors it here.
+						fetchedDomain.Status.CNAMETarget = ptr.To(cnameTarget)
+						fetchedDomain.Status.Domain = customDomain
+						fetchedDomain.Status.ID = ""
+						fetchedDomain.Status.CoveredByWildcardDomain = &ngrokv1.DomainStatusWildcardDomain{ID: "rd_wildcard", Domain: "*.custom-domain.xyz"}
+						return k8sClient.Status().Update(ctx, fetchedDomain)
+					}, timeout, interval).Should(Succeed())
+
+					By("updating the CloudEndpoint status with domainRef")
+					Eventually(func(_ Gomega) error {
+						cleps, err := getCloudEndpoints(k8sClient, namespace)
+						if err != nil {
+							return err
+						}
+						if len(cleps.Items) != 1 {
+							return fmt.Errorf("expected 1 CloudEndpoint, got %d", len(cleps.Items))
+						}
+						fetchedClep := &cleps.Items[0]
+						fetchedClep.Status.DomainRef = &ngrokv1alpha1.K8sObjectRefOptionalNamespace{
+							Name:      domainName,
+							Namespace: new(namespace),
+						}
+						return k8sClient.Status().Update(ctx, fetchedClep)
+					}, timeout, interval).Should(Succeed())
+
+					By("checking the service status is populated despite the empty domain ID")
+					Eventually(func(g Gomega) {
+						fetched := &corev1.Service{}
+						err := k8sClient.Get(ctx, client.ObjectKeyFromObject(svc), fetched)
+						g.Expect(err).NotTo(HaveOccurred())
+
+						g.Expect(fetched.Status.LoadBalancer.Ingress).NotTo(BeEmpty(),
+							"an empty status.id must not stop LB status from populating")
+						g.Expect(fetched.Status.LoadBalancer.Ingress[0].Hostname).To(Equal(cnameTarget))
+					}, timeout, interval).Should(Succeed())
+				})
 			})
 
 			When("service has a traffic policy annotation", func() {
 				var (
-					policy     *ngrokv1alpha1.NgrokTrafficPolicy
+					policy     *ngrokv1.TrafficPolicy
 					policyName string
 				)
 
 				BeforeEach(func() {
 					policyName = fmt.Sprintf("test-policy-%d", rand.IntN(100000))
-					policy = &ngrokv1alpha1.NgrokTrafficPolicy{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:      policyName,
-							Namespace: namespace,
-						},
-						Spec: ngrokv1alpha1.NgrokTrafficPolicySpec{
+					policy = &ngrokv1.TrafficPolicy{
+						Name:      policyName,
+						Namespace: namespace,
+						Spec: ngrokv1.TrafficPolicySpec{
 							Policy: json.RawMessage(`{"on_tcp_connect": [{"actions": [{"type": "restrict-ips", "config": {"deny": ["1.2.3.4/32"]}}]}]}`),
 						},
 					}
@@ -876,27 +863,21 @@ var _ = Describe("ServiceController", func() {
 				})
 
 				It("should create a cloud endpoint with the traffic policy", func() {
-					kginkgo.EventuallyWithCloudEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1alpha1.CloudEndpoint) {
+					kginkgo.EventuallyWithCloudEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1.CloudEndpoint) {
 						By("checking a cloud endpoint exists")
 						g.Expect(cleps).To(HaveLen(1))
 
 						By("checking the cloud endpoint has the traffic policy")
 						clep := cleps[0]
 						g.Expect(clep.Spec.TrafficPolicy).NotTo(BeNil())
-
-						// LEGACY-trafficpolicy-policy: generated CloudEndpoints
-						// dual-write inline+policy so they remain
-						// rollback-safe to pre-0.24.
 						g.Expect(clep.Spec.TrafficPolicy.Inline).NotTo(BeNil())
-						g.Expect(clep.Spec.TrafficPolicy.Policy).NotTo(BeNil())                                            //nolint:staticcheck // intentionally checking legacy dual-write
-						g.Expect(string(clep.Spec.TrafficPolicy.Inline)).To(Equal(string(clep.Spec.TrafficPolicy.Policy))) //nolint:staticcheck // see above
 					})
 				})
 
 				When("the traffic policy is updated", func() {
 					It("should trigger service reconciliation", func() {
 						// Wait for initial reconciliation
-						kginkgo.EventuallyWithCloudAndAgentEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1alpha1.CloudEndpoint, aeps []ngrokv1alpha1.AgentEndpoint) {
+						kginkgo.EventuallyWithCloudAndAgentEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1.CloudEndpoint, aeps []ngrokv1.AgentEndpoint) {
 							By("checking a cloud endpoint exists")
 							g.Expect(cleps).To(HaveLen(1))
 
@@ -910,12 +891,12 @@ var _ = Describe("ServiceController", func() {
 						})
 
 						// Update the policy
-						fetched := &ngrokv1alpha1.NgrokTrafficPolicy{}
+						fetched := &ngrokv1.TrafficPolicy{}
 						Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(policy), fetched)).To(Succeed())
 						fetched.Spec.Policy = json.RawMessage(`{"on_tcp_connect": [{"actions": [{"type": "restrict-ips", "config": {"allow": ["1.2.3.4/32"]}}]}]}`)
 						Expect(k8sClient.Update(ctx, fetched)).To(Succeed())
 
-						kginkgo.EventuallyWithCloudAndAgentEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1alpha1.CloudEndpoint, aeps []ngrokv1alpha1.AgentEndpoint) {
+						kginkgo.EventuallyWithCloudAndAgentEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1.CloudEndpoint, aeps []ngrokv1.AgentEndpoint) {
 							By("checking a cloud endpoint exists")
 							g.Expect(cleps).To(HaveLen(1))
 
@@ -938,7 +919,7 @@ var _ = Describe("ServiceController", func() {
 
 				It("should delete extra resources keeping only one", func(ctx SpecContext) {
 					// Wait for first resource to be created
-					kginkgo.EventuallyWithCloudEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1alpha1.CloudEndpoint) {
+					kginkgo.EventuallyWithCloudEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1.CloudEndpoint) {
 						By("checking a cloud endpoint exists")
 						g.Expect(cleps).To(HaveLen(1))
 					})
@@ -947,28 +928,26 @@ var _ = Describe("ServiceController", func() {
 					fetched := &corev1.Service{}
 					Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(svc), fetched)).To(Succeed())
 
-					extraClep := &ngrokv1alpha1.CloudEndpoint{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:      fmt.Sprintf("%s-extra", svc.Name),
-							Namespace: namespace,
-							OwnerReferences: []metav1.OwnerReference{
-								{
-									APIVersion: "v1",
-									Kind:       "Service",
-									Name:       fetched.Name,
-									UID:        fetched.UID,
-									Controller: new(true),
-								},
+					extraClep := &ngrokv1.CloudEndpoint{
+						Name:      fmt.Sprintf("%s-extra", svc.Name),
+						Namespace: namespace,
+						OwnerReferences: []metav1.OwnerReference{
+							{
+								APIVersion: "v1",
+								Kind:       "Service",
+								Name:       fetched.Name,
+								UID:        fetched.UID,
+								Controller: new(true),
 							},
 						},
-						Spec: ngrokv1alpha1.CloudEndpointSpec{
+						Spec: ngrokv1.CloudEndpointSpec{
 							URL: "tcp://1.tcp.ngrok.io:12345",
 						},
 					}
 					Expect(k8sClient.Create(ctx, extraClep)).To(Succeed())
 
 					// Verify only one cloud endpoint remains
-					kginkgo.EventuallyWithCloudEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1alpha1.CloudEndpoint) {
+					kginkgo.EventuallyWithCloudEndpoints(ctx, namespace, func(g Gomega, cleps []ngrokv1.CloudEndpoint) {
 						By("checking only one cloud endpoint exists")
 						g.Expect(cleps).To(HaveLen(1))
 					})

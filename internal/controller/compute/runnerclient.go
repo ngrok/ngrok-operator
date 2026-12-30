@@ -2,43 +2,14 @@ package compute
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
 
-	ngrok "github.com/ngrok/ngrok-api-go/v7"
+	ngrok "github.com/ngrok/ngrok-api-go/v9"
 )
-
-// ComputeMetadata is the parsed form of the free-form --compute-metadata JSON
-// block passed to the operator via helm. Unknown keys are ignored.
-type ComputeMetadata struct {
-	// Enabled gates the in-cluster app-replica poller; nil means enabled.
-	Enabled *bool `json:"enabled"`
-	// PoolJoinKey selects the compute pool to register with; empty selects
-	// the account's default pool.
-	PoolJoinKey string `json:"pool_join_key"`
-	// SchedulerProps is free-form scheduling metadata reported to ship.
-	SchedulerProps map[string]any `json:"scheduler_props"`
-	// Description is an optional human-readable runner description.
-	Description string `json:"description"`
-	// Metadata is an optional string map attached to the runner.
-	Metadata map[string]string `json:"metadata"`
-}
-
-// ParseComputeMetadata leniently parses the --compute-metadata JSON block.
-// Empty or invalid JSON yields the zero value, mirroring how the poller
-// enablement check treats malformed metadata.
-func ParseComputeMetadata(raw string) ComputeMetadata {
-	var meta ComputeMetadata
-	if raw == "" {
-		return meta
-	}
-	_ = json.Unmarshal([]byte(raw), &meta)
-	return meta
-}
 
 // runnerRegisterRequest is the body for POST /v1/runners/register.
 type runnerRegisterRequest struct {
@@ -77,6 +48,35 @@ type RunnerStatusRequest struct {
 	KubernetesAccessReady     bool   `json:"kubernetes_access_ready,omitempty"`
 }
 
+// replicaEndpoint represents a single endpoint with its URL and optional traffic policy.
+type replicaEndpoint struct {
+	Name          string `json:"name"`
+	URL           string `json:"url"`
+	TrafficPolicy string `json:"traffic_policy"`
+}
+
+type registryPullCredential struct {
+	RegistryID string `json:"registry_id"`
+	Server     string `json:"server"`
+	Username   string `json:"username"`
+	Password   string `json:"password"`
+}
+
+type computeReplica struct {
+	ID                     string                  `json:"id"`
+	StartCommand           []string                `json:"start_command"`
+	ContainerImage         string                  `json:"container_image"`
+	EnvironmentName        string                  `json:"environment_name"`
+	ReplicaIndex           int32                   `json:"replica_index"`
+	Endpoints              []replicaEndpoint       `json:"endpoints"`
+	EnvironmentVars        map[string]string       `json:"environment_vars"`
+	RegistryPullCredential *registryPullCredential `json:"registry_pull_credential"`
+	// Per-replica resource requirements; zero means no request/limit.
+	CPUMillicores int32 `json:"cpu_millicores"`
+	MemoryMiB     int32 `json:"memory_mib"`
+	GPUs          int32 `json:"gpus"`
+}
+
 // RunnerStatusResponse is the server's reply to a status exchange: the desired
 // replica set plus any decommission instruction.
 type RunnerStatusResponse struct {
@@ -111,9 +111,10 @@ type RunnerClient struct {
 
 	// Description, Metadata, and Version describe this runner at
 	// registration time.
-	Description string
-	Metadata    map[string]string
-	Version     string
+	Description    string
+	Metadata       map[string]string
+	Version        string
+	SchedulerProps map[string]any
 }
 
 func (c *RunnerClient) runnerURL(pathSuffix string) (*url.URL, error) {
@@ -145,7 +146,7 @@ func (c *RunnerClient) Register(ctx context.Context, kubernetesOperatorID string
 
 // Status performs one bidirectional status exchange: uploads any runner facts
 // in req and returns the desired replica set plus any decommission
-// instruction. Replica IDs are lowercased for use in Kubernetes names.
+// instruction.
 func (c *RunnerClient) Status(ctx context.Context, runnerID string, req RunnerStatusRequest) (*RunnerStatusResponse, error) {
 	reqURL, err := c.runnerURL(url.PathEscape(runnerID) + "/status")
 	if err != nil {
@@ -154,9 +155,6 @@ func (c *RunnerClient) Status(ctx context.Context, runnerID string, req RunnerSt
 	var resp RunnerStatusResponse
 	if err := c.NgrokBaseClient.Do(ctx, http.MethodPut, reqURL, req, &resp); err != nil {
 		return nil, fmt.Errorf("exchanging runner status: %w", err)
-	}
-	for i := range resp.Replicas {
-		resp.Replicas[i].ID = strings.ToLower(resp.Replicas[i].ID)
 	}
 	return &resp, nil
 }

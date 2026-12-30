@@ -2,6 +2,8 @@
 
 ## Resource Identity
 
+The deprecated `ngrok.k8s.ngrok.com/v1alpha1` `AgentEndpoint` CRD stays installed until 1.1 but is no longer reconciled. Applying it prints a deprecation warning, and the legacy finalizer sweeper strips its ngrok finalizers. See [crd-group-migration.md](../crd-group-migration.md).
+
 | Property    | Value                    |
 |-------------|--------------------------|
 | Group       | `ngrok.com`              |

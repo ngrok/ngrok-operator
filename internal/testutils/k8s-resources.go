@@ -4,8 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	corev1 "k8s.io/api/core/v1"
 	netv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -20,11 +19,9 @@ import (
 
 func NewTestIngressClass(name string, isDefault bool, isNgrok bool) *netv1.IngressClass {
 	i := netv1.IngressClass{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: name,
-			Labels: map[string]string{
-				"app.kubernetes.io/component": "controller",
-			},
+		Name: name,
+		Labels: map[string]string{
+			"app.kubernetes.io/component": "controller",
 		},
 	}
 
@@ -55,17 +52,15 @@ func NewTestIngressV1WithHosts(name string, namespace string, hosts ...string) *
 	for _, host := range hosts {
 		rules = append(rules, netv1.IngressRule{
 			Host: host,
-			IngressRuleValue: netv1.IngressRuleValue{
-				HTTP: &netv1.HTTPIngressRuleValue{
-					Paths: []netv1.HTTPIngressPath{
-						{
-							Path: "/",
-							Backend: netv1.IngressBackend{
-								Service: &netv1.IngressServiceBackend{
-									Name: "example",
-									Port: netv1.ServiceBackendPort{
-										Number: 80,
-									},
+			HTTP: &netv1.HTTPIngressRuleValue{
+				Paths: []netv1.HTTPIngressPath{
+					{
+						Path: "/",
+						Backend: netv1.IngressBackend{
+							Service: &netv1.IngressServiceBackend{
+								Name: "example",
+								Port: netv1.ServiceBackendPort{
+									Number: 80,
 								},
 							},
 						},
@@ -75,10 +70,8 @@ func NewTestIngressV1WithHosts(name string, namespace string, hosts ...string) *
 		})
 	}
 	return &netv1.Ingress{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: namespace,
-		},
+		Name:      name,
+		Namespace: namespace,
 		Spec: netv1.IngressSpec{
 			Rules: rules,
 		},
@@ -91,10 +84,8 @@ func NewTestIngressV1(name string, namespace string) *netv1.Ingress {
 
 func NewTestServiceV1(name string, namespace string) *corev1.Service {
 	return &corev1.Service{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: namespace,
-		},
+		Name:      name,
+		Namespace: namespace,
 		Spec: corev1.ServiceSpec{
 			Ports: []corev1.ServicePort{
 				{
@@ -108,16 +99,14 @@ func NewTestServiceV1(name string, namespace string) *corev1.Service {
 	}
 }
 
-type DomainOpt func(*ingressv1alpha1.Domain)
+type DomainOpt func(*ngrokv1.Domain)
 
 // WithDomainStatusCondition adds a condition to the domain's status.
 func WithDomainStatusCondition(condition metav1.Condition) DomainOpt {
-	return func(d *ingressv1alpha1.Domain) {
+	return func(d *ngrokv1.Domain) {
 		d.Status.Conditions = append(d.Status.Conditions, condition)
 	}
 }
-
-// WithDomainReadyCondition is a convenience helper that sets the Ready condition.
 func WithDomainReadyCondition(status metav1.ConditionStatus, message string) DomainOpt {
 	return WithDomainStatusCondition(metav1.Condition{
 		Type:    "Ready",
@@ -126,13 +115,13 @@ func WithDomainReadyCondition(status metav1.ConditionStatus, message string) Dom
 	})
 }
 
-func NewDomainV1(name string, namespace string, opts ...DomainOpt) *ingressv1alpha1.Domain {
-	d := &ingressv1alpha1.Domain{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      ingressv1alpha1.HyphenatedDomainNameFromURL(name),
-			Namespace: namespace,
-		},
-		Spec: ingressv1alpha1.DomainSpec{
+// NewDomainV1 returns an ngrok.com/v1 Domain for hostname name, named the way
+// the operator names the Domains it creates.
+func NewDomainV1(name string, namespace string, opts ...DomainOpt) *ngrokv1.Domain {
+	d := &ngrokv1.Domain{
+		Name:      ngrokv1.HyphenatedDomainNameFromURL(name),
+		Namespace: namespace,
+		Spec: ngrokv1.DomainSpec{
 			Domain: name,
 		},
 	}
@@ -162,9 +151,7 @@ func NewGatewayClass(isManaged bool) *gatewayv1.GatewayClass {
 		controllerName = "k8s.io/some-other-controller"
 	}
 	return &gatewayv1.GatewayClass{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: RandomName("gateway-class"),
-		},
+		Name: RandomName("gateway-class"),
 		Spec: gatewayv1.GatewayClassSpec{
 			ControllerName: controllerName,
 		},
@@ -173,10 +160,8 @@ func NewGatewayClass(isManaged bool) *gatewayv1.GatewayClass {
 
 func NewGateway(name string, namespace string) gatewayv1.Gateway {
 	return gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: namespace,
-		},
+		Name:      name,
+		Namespace: namespace,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: "test-gatewayclass",
 			Listeners: []gatewayv1.Listener{
@@ -205,10 +190,8 @@ func NewGatewayWithHostnames(name string, namespace string, hostnames ...string)
 	}
 
 	return &gatewayv1.Gateway{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: namespace,
-		},
+		Name:      name,
+		Namespace: namespace,
 		Spec: gatewayv1.GatewaySpec{
 			GatewayClassName: "ngrok",
 			Listeners:        listeners,
@@ -218,10 +201,8 @@ func NewGatewayWithHostnames(name string, namespace string, hostnames ...string)
 
 func NewHTTPRoute(name string, namespace string) gatewayv1.HTTPRoute {
 	return gatewayv1.HTTPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: namespace,
-		},
+		Name:      name,
+		Namespace: namespace,
 		Spec: gatewayv1.HTTPRouteSpec{
 			Rules: []gatewayv1.HTTPRouteRule{
 				{
@@ -241,19 +222,15 @@ func NewHTTPRoute(name string, namespace string) gatewayv1.HTTPRoute {
 
 func NewTLSRoute(name string, namespace string) gatewayv1alpha2.TLSRoute {
 	return gatewayv1alpha2.TLSRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: namespace,
-		},
+		Name:      name,
+		Namespace: namespace,
 		Spec: gatewayv1alpha2.TLSRouteSpec{
 			Rules: []gatewayv1alpha2.TLSRouteRule{
 				{
 					BackendRefs: []gatewayv1alpha2.BackendRef{
 						{
-							BackendObjectReference: gatewayv1alpha2.BackendObjectReference{
-								Name: "test-service",
-								Port: ptr.To(gatewayv1.PortNumber(8000)),
-							},
+							Name: "test-service",
+							Port: ptr.To(gatewayv1.PortNumber(8000)),
 						},
 					},
 				},
@@ -264,19 +241,15 @@ func NewTLSRoute(name string, namespace string) gatewayv1alpha2.TLSRoute {
 
 func NewTCPRoute(name string, namespace string) gatewayv1alpha2.TCPRoute {
 	return gatewayv1alpha2.TCPRoute{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: namespace,
-		},
+		Name:      name,
+		Namespace: namespace,
 		Spec: gatewayv1alpha2.TCPRouteSpec{
 			Rules: []gatewayv1alpha2.TCPRouteRule{
 				{
 					BackendRefs: []gatewayv1alpha2.BackendRef{
 						{
-							BackendObjectReference: gatewayv1alpha2.BackendObjectReference{
-								Name: "tcp-service",
-								Port: ptr.To(gatewayv1.PortNumber(8000)),
-							},
+							Name: "tcp-service",
+							Port: ptr.To(gatewayv1.PortNumber(8000)),
 						},
 					},
 				},
@@ -287,10 +260,8 @@ func NewTCPRoute(name string, namespace string) gatewayv1alpha2.TCPRoute {
 
 func NewReferenceGrant(name string, namespace string) gatewayv1beta1.ReferenceGrant {
 	return gatewayv1beta1.ReferenceGrant{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: namespace,
-		},
+		Name:      name,
+		Namespace: namespace,
 		Spec: gatewayv1beta1.ReferenceGrantSpec{
 			From: []gatewayv1beta1.ReferenceGrantFrom{
 				{
@@ -309,19 +280,18 @@ func NewReferenceGrant(name string, namespace string) gatewayv1beta1.ReferenceGr
 	}
 }
 
-func NewTestNgrokTrafficPolicy(name string, namespace string, policyStr string) ngrokv1alpha1.NgrokTrafficPolicy {
-	return ngrokv1alpha1.NgrokTrafficPolicy{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: namespace,
-		},
-		Spec: ngrokv1alpha1.NgrokTrafficPolicySpec{
+// NewTestTrafficPolicy builds a canonical ngrok.com/v1 TrafficPolicy.
+func NewTestTrafficPolicy(name string, namespace string, policyStr string) ngrokv1.TrafficPolicy {
+	return ngrokv1.TrafficPolicy{
+		Name:      name,
+		Namespace: namespace,
+		Spec: ngrokv1.TrafficPolicySpec{
 			Policy: json.RawMessage(policyStr),
 		},
 	}
 }
 
-type CloudEndpointOpt func(*ngrokv1alpha1.CloudEndpoint)
+type CloudEndpointOpt func(*ngrokv1.CloudEndpoint)
 
 // NewCloudEndpoint creates a new CloudEndpoint with the given name and namespace.
 // The URL is set to a random name for testing purposes.
@@ -329,13 +299,11 @@ type CloudEndpointOpt func(*ngrokv1alpha1.CloudEndpoint)
 // Example usage:
 //
 //	NewCloudEndpoint
-func NewCloudEndpoint(opts ...CloudEndpointOpt) *ngrokv1alpha1.CloudEndpoint {
-	clep := &ngrokv1alpha1.CloudEndpoint{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      RandomName("cloud-endpoint"),
-			Namespace: RandomName("namespace"),
-		},
-		Spec: ngrokv1alpha1.CloudEndpointSpec{
+func NewCloudEndpoint(opts ...CloudEndpointOpt) *ngrokv1.CloudEndpoint {
+	clep := &ngrokv1.CloudEndpoint{
+		Name:      RandomName("cloud-endpoint"),
+		Namespace: RandomName("namespace"),
+		Spec: ngrokv1.CloudEndpointSpec{
 			URL: RandomName("url"),
 		},
 	}
@@ -345,15 +313,13 @@ func NewCloudEndpoint(opts ...CloudEndpointOpt) *ngrokv1alpha1.CloudEndpoint {
 	return clep
 }
 
-type AgentEndpointOpt func(*ngrokv1alpha1.AgentEndpoint)
+type AgentEndpointOpt func(*ngrokv1.AgentEndpoint)
 
-func NewAgentEndpoint(opts ...AgentEndpointOpt) *ngrokv1alpha1.AgentEndpoint {
-	aep := &ngrokv1alpha1.AgentEndpoint{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      RandomName("agent-endpoint"),
-			Namespace: RandomName("namespace"),
-		},
-		Spec: ngrokv1alpha1.AgentEndpointSpec{
+func NewAgentEndpoint(opts ...AgentEndpointOpt) *ngrokv1.AgentEndpoint {
+	aep := &ngrokv1.AgentEndpoint{
+		Name:      RandomName("agent-endpoint"),
+		Namespace: RandomName("namespace"),
+		Spec: ngrokv1.AgentEndpointSpec{
 			URL: RandomURL(),
 		},
 	}
@@ -377,8 +343,8 @@ func FindCondition(conditions []metav1.Condition, condType string) *metav1.Condi
 
 // NewDomainMap creates a map of domain name to Domain objects, useful for testing
 // functions that operate on domain lookups.
-func NewDomainMap(domains ...*ingressv1alpha1.Domain) map[string]ingressv1alpha1.Domain {
-	result := make(map[string]ingressv1alpha1.Domain, len(domains))
+func NewDomainMap(domains ...*ngrokv1.Domain) map[string]ngrokv1.Domain {
+	result := make(map[string]ngrokv1.Domain, len(domains))
 	for _, d := range domains {
 		result[d.Spec.Domain] = *d
 	}

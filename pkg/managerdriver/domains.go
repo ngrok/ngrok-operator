@@ -3,20 +3,19 @@ package managerdriver
 import (
 	"context"
 
-	commonv1alpha1 "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
-	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/ngrok/ngrok-operator/internal/util"
 	"golang.org/x/sync/errgroup"
 	netv1 "k8s.io/api/networking/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
 
 // ingressToDomains constructs domains for edges/endpoints from an input ingress
-func ingressToDomains(in *netv1.Ingress, newDomainMetadata string, existingDomains map[string]ingressv1alpha1.Domain) (endpointDomains map[string]ingressv1alpha1.Domain) {
-	endpointDomains = make(map[string]ingressv1alpha1.Domain)
+func ingressToDomains(in *netv1.Ingress, existingDomains map[string]ngrokv1.Domain) (endpointDomains map[string]ngrokv1.Domain) {
+	endpointDomains = make(map[string]ngrokv1.Domain)
 
 	for _, rule := range in.Spec.Rules {
 		domainName := rule.Host
@@ -33,16 +32,11 @@ func ingressToDomains(in *netv1.Ingress, newDomainMetadata string, existingDomai
 			continue
 		}
 
-		domain := ingressv1alpha1.Domain{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      ingressv1alpha1.HyphenatedDomainNameFromURL(domainName),
-				Namespace: in.Namespace,
-			},
-			Spec: ingressv1alpha1.DomainSpec{
+		domain := ngrokv1.Domain{
+			Name:      ngrokv1.HyphenatedDomainNameFromURL(domainName),
+			Namespace: in.Namespace,
+			Spec: ngrokv1.DomainSpec{
 				Domain: domainName,
-				// LEGACY-metadata-format: operator-generated objects keep writing
-				// the string form during the migration window for rollback safety.
-				Metadata: commonv1alpha1.MetadataFromLegacyString(newDomainMetadata),
 			},
 		}
 		endpointDomains[domainName] = domain
@@ -51,8 +45,8 @@ func ingressToDomains(in *netv1.Ingress, newDomainMetadata string, existingDomai
 }
 
 // gatewayToDomains constructs domains for edges/endpoints from an input Gateway
-func gatewayToDomains(in *gatewayv1.Gateway, newDomainMetadata string, existingDomains map[string]ingressv1alpha1.Domain) (endpointDomains map[string]ingressv1alpha1.Domain) {
-	endpointDomains = make(map[string]ingressv1alpha1.Domain)
+func gatewayToDomains(in *gatewayv1.Gateway, existingDomains map[string]ngrokv1.Domain) (endpointDomains map[string]ngrokv1.Domain) {
+	endpointDomains = make(map[string]ngrokv1.Domain)
 	for _, listener := range in.Spec.Listeners {
 		if listener.Hostname == nil {
 			continue
@@ -72,16 +66,11 @@ func gatewayToDomains(in *gatewayv1.Gateway, newDomainMetadata string, existingD
 			continue
 		}
 
-		domain := ingressv1alpha1.Domain{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      ingressv1alpha1.HyphenatedDomainNameFromURL(domainName),
-				Namespace: in.Namespace,
-			},
-			Spec: ingressv1alpha1.DomainSpec{
+		domain := ngrokv1.Domain{
+			Name:      ngrokv1.HyphenatedDomainNameFromURL(domainName),
+			Namespace: in.Namespace,
+			Spec: ngrokv1.DomainSpec{
 				Domain: domainName,
-				// LEGACY-metadata-format: operator-generated objects keep writing
-				// the string form during the migration window for rollback safety.
-				Metadata: commonv1alpha1.MetadataFromLegacyString(newDomainMetadata),
 			},
 		}
 
@@ -92,16 +81,14 @@ func gatewayToDomains(in *gatewayv1.Gateway, newDomainMetadata string, existingD
 }
 
 // applyDomains takes a set of the desired domains and current domains, creates any missing desired domains, and updated existing domains if needed
-func (d *Driver) applyDomains(ctx context.Context, c client.Client, desiredDomains map[string]ingressv1alpha1.Domain) error {
+func (d *Driver) applyDomains(ctx context.Context, c client.Client, desiredDomains map[string]ngrokv1.Domain) error {
 	var g errgroup.Group
 
 	for _, desiredDomain := range desiredDomains {
 		g.Go(func() error {
-			domain := &ingressv1alpha1.Domain{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      desiredDomain.Name,
-					Namespace: desiredDomain.Namespace,
-				},
+			domain := &ngrokv1.Domain{
+				Name:      desiredDomain.Name,
+				Namespace: desiredDomain.Namespace,
 			}
 
 			res, err := controllerutil.CreateOrPatch(ctx, c, domain, func() error {
@@ -114,9 +101,8 @@ func (d *Driver) applyDomains(ctx context.Context, c client.Client, desiredDomai
 				// create and patch: CreateOrPatch's Get overwrites anything set on
 				// the object beforehand, so an ObjectMeta initializer would only
 				// survive on create and existing Domains would never get their
-				// label pairs backfilled. Keeps this path consistent with
+				// labels backfilled. Keeps this path consistent with
 				// internal/domain/manager.go::ensureControllerLabels.
-				// LEGACY-PREFIX-MIGRATION: EnsureLabels dual-writes the legacy pair.
 				d.controllerLabels.EnsureLabels(domain)
 				return nil
 			})
@@ -125,6 +111,21 @@ func (d *Driver) applyDomains(ctx context.Context, c client.Client, desiredDomai
 
 			if err != nil {
 				log.Error(err, "error creating or patching domain")
+
+				// An Invalid rejection is the API server refusing this specific
+				// object, so retrying the same patch will never succeed. The
+				// reachable case is spec.domain: it is immutable, and a Domain that
+				// drifted from its desired hostname before that validation shipped
+				// makes the rewrite above a rename, which admission rejects.
+				//
+				// Failing the errgroup here would return early from Sync and skip
+				// applyAgentEndpoints, applyCloudEndpoints, and updateStatuses, so
+				// one unfixable Domain would wedge reconciliation for every Ingress
+				// and Gateway in the cluster. Log it and let the rest of the sync
+				// proceed; every other error class stays fatal and retryable.
+				if apierrors.IsInvalid(err) {
+					return nil
+				}
 			} else {
 				log.V(3).Info("create or patched domain")
 			}
@@ -141,24 +142,24 @@ func (d *Driver) applyDomains(ctx context.Context, c client.Client, desiredDomai
 type domainSet struct {
 	// The following two domain maps track domains for ingress/gateway resources that have opted to
 	// use endpoints
-	endpointIngressDomains map[string]ingressv1alpha1.Domain
-	endpointGatewayDomains map[string]ingressv1alpha1.Domain
+	endpointIngressDomains map[string]ngrokv1.Domain
+	endpointGatewayDomains map[string]ngrokv1.Domain
 
 	// totalDomains tracks all domains regardless of source
-	totalDomains map[string]ingressv1alpha1.Domain
+	totalDomains map[string]ngrokv1.Domain
 }
 
 func (d *Driver) calculateDomainSet() *domainSet {
 	ret := &domainSet{
-		endpointIngressDomains: make(map[string]ingressv1alpha1.Domain),
-		endpointGatewayDomains: make(map[string]ingressv1alpha1.Domain),
-		totalDomains:           make(map[string]ingressv1alpha1.Domain),
+		endpointIngressDomains: make(map[string]ngrokv1.Domain),
+		endpointGatewayDomains: make(map[string]ngrokv1.Domain),
+		totalDomains:           make(map[string]ngrokv1.Domain),
 	}
 
 	// Calculate domains from ingress resources
 	ingresses := d.store.ListNgrokIngressesV1()
 	for _, ingress := range ingresses {
-		endpointDomains := ingressToDomains(ingress, d.ingressNgrokMetadata, nil)
+		endpointDomains := ingressToDomains(ingress, nil)
 		for key, val := range endpointDomains {
 			ret.totalDomains[key] = val
 			ret.endpointIngressDomains[key] = val
@@ -168,7 +169,7 @@ func (d *Driver) calculateDomainSet() *domainSet {
 	// Calculate domains from gateway resources
 	gateways := d.store.ListNgrokGateways()
 	for _, gateway := range gateways {
-		endpointDomains := gatewayToDomains(gateway, d.gatewayNgrokMetadata, ret.totalDomains)
+		endpointDomains := gatewayToDomains(gateway, ret.totalDomains)
 		for key, val := range endpointDomains {
 			ret.totalDomains[key] = val
 			ret.endpointGatewayDomains[key] = val

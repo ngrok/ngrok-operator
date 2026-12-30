@@ -1,0 +1,40 @@
+suite: Compute manager permissions
+templates:
+- api-manager/release-namespace-role.yaml
+tests:
+- it: Limits remote access updates to the gateway in the release namespace
+  template: api-manager/release-namespace-role.yaml
+  documentIndex: 0
+  set:
+    ngrok.features.ingress.watchNamespace: apps
+    ngrok.features.compute.mode: remoteAccess
+    ngrok.features.compute.baseURL: https://compute.example
+  asserts:
+  - equal:
+      path: metadata.namespace
+      value: NAMESPACE
+  - contains:
+      path: rules
+      content:
+        apiGroups: ["apps"]
+        resources: ["deployments"]
+        resourceNames: ["RELEASE-NAME-ngrok-operator-gateway"]
+        verbs: ["get", "update"]
+  - notContains:
+      path: rules
+      any: true
+      content:
+        resources: ["secrets"]
+- it: Gives only the poller write access to pull secrets
+  template: api-manager/release-namespace-role.yaml
+  documentIndex: 0
+  set:
+    ngrok.features.compute.mode: poll
+    ngrok.features.compute.baseURL: https://compute.example
+  asserts:
+  - contains:
+      path: rules
+      content:
+        apiGroups: [""]
+        resources: ["secrets"]
+        verbs: ["get", "create", "update"]

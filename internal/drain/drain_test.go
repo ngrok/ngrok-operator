@@ -34,7 +34,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	netv1 "k8s.io/api/networking/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -42,8 +41,8 @@ import (
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 	gatewayv1alpha2 "sigs.k8s.io/gateway-api/apis/v1alpha2"
 
-	bindingsv1alpha1 "github.com/ngrok/ngrok-operator/api/bindings/v1alpha1"
 	ingressv1alpha1 "github.com/ngrok/ngrok-operator/api/ingress/v1alpha1"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
 	"github.com/ngrok/ngrok-operator/internal/util"
 )
@@ -112,11 +111,9 @@ func TestDrainer_DrainUserResource(t *testing.T) {
 	require.NoError(t, netv1.AddToScheme(scheme))
 
 	ingress := &netv1.Ingress{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:       "test-ingress",
-			Namespace:  "default",
-			Finalizers: []string{util.FinalizerName},
-		},
+		Name:       "test-ingress",
+		Namespace:  "default",
+		Finalizers: []string{util.FinalizerName},
 	}
 
 	c := fake.NewClientBuilder().
@@ -138,17 +135,16 @@ func TestDrainer_DrainUserResource(t *testing.T) {
 func TestDrainer_DrainOperatorResource(t *testing.T) {
 	scheme := runtime.NewScheme()
 	require.NoError(t, ingressv1alpha1.AddToScheme(scheme))
+	require.NoError(t, ngrokv1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
 
 	// Note: no finalizer here - the fake client will immediately delete the resource
 	// when Delete is called. In a real cluster, the controller would handle
 	// removing the finalizer after cleanup, but we can't simulate that here.
-	domain := &ingressv1alpha1.Domain{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-domain",
-			Namespace: "ngrok-operator",
-		},
-		Spec: ingressv1alpha1.DomainSpec{
+	domain := &ngrokv1.Domain{
+		Name:      "test-domain",
+		Namespace: "ngrok-operator",
+		Spec: ngrokv1.DomainSpec{
 			Domain: "test.ngrok.io",
 		},
 	}
@@ -161,14 +157,14 @@ func TestDrainer_DrainOperatorResource(t *testing.T) {
 	drainer := &Drainer{
 		Client: c,
 		Log:    logr.Discard(),
-		Policy: ngrokv1alpha1.DrainPolicyDelete,
+		Policy: ngrokv1.DrainPolicyDelete,
 	}
 
 	err := drainer.drainOperatorResource(context.Background(), domain)
 	require.NoError(t, err)
 
 	// Verify resource was deleted
-	var fetched ingressv1alpha1.Domain
+	var fetched ngrokv1.Domain
 	err = c.Get(context.Background(), client.ObjectKey{Name: "test-domain", Namespace: "ngrok-operator"}, &fetched)
 	assert.True(t, errors.Is(err, errors.New("")) || err != nil, "resource should be deleted")
 }
@@ -176,15 +172,14 @@ func TestDrainer_DrainOperatorResource(t *testing.T) {
 func TestDrainer_DrainOperatorResource_RetainMode(t *testing.T) {
 	scheme := runtime.NewScheme()
 	require.NoError(t, ingressv1alpha1.AddToScheme(scheme))
+	require.NoError(t, ngrokv1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
 
-	domain := &ingressv1alpha1.Domain{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:       "test-domain",
-			Namespace:  "ngrok-operator",
-			Finalizers: []string{util.FinalizerName},
-		},
-		Spec: ingressv1alpha1.DomainSpec{
+	domain := &ngrokv1.Domain{
+		Name:       "test-domain",
+		Namespace:  "ngrok-operator",
+		Finalizers: []string{util.FinalizerName},
+		Spec: ngrokv1.DomainSpec{
 			Domain: "test.ngrok.io",
 		},
 	}
@@ -197,14 +192,14 @@ func TestDrainer_DrainOperatorResource_RetainMode(t *testing.T) {
 	drainer := &Drainer{
 		Client: fakeClient,
 		Log:    logr.Discard(),
-		Policy: ngrokv1alpha1.DrainPolicyRetain,
+		Policy: ngrokv1.DrainPolicyRetain,
 	}
 
 	err := drainer.drainOperatorResource(context.Background(), domain)
 	require.NoError(t, err)
 
 	// In Retain mode, finalizer should be removed but resource should still exist
-	var fetched ingressv1alpha1.Domain
+	var fetched ngrokv1.Domain
 	err = fakeClient.Get(context.Background(), client.ObjectKey{Name: "test-domain", Namespace: "ngrok-operator"}, &fetched)
 	require.NoError(t, err, "resource should still exist in Retain mode")
 	assert.False(t, util.HasFinalizer(&fetched), "finalizer should be removed")
@@ -214,6 +209,7 @@ func TestDrainer_DrainAll_EmptyCluster(t *testing.T) {
 	scheme := runtime.NewScheme()
 	require.NoError(t, netv1.AddToScheme(scheme))
 	require.NoError(t, ingressv1alpha1.AddToScheme(scheme))
+	require.NoError(t, ngrokv1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
 
 	c := fake.NewClientBuilder().
@@ -236,40 +232,34 @@ func TestDrainer_DrainUserCreatedResources_NoControllerLabels(t *testing.T) {
 	require.NoError(t, netv1.AddToScheme(scheme))
 	require.NoError(t, corev1.AddToScheme(scheme))
 	require.NoError(t, ingressv1alpha1.AddToScheme(scheme))
+	require.NoError(t, ngrokv1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
-	require.NoError(t, bindingsv1alpha1.AddToScheme(scheme))
 	require.NoError(t, gatewayv1.Install(scheme))
 	require.NoError(t, gatewayv1alpha2.Install(scheme))
 
-	ipPolicy := &ingressv1alpha1.IPPolicy{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:       "user-created-ippolicy",
-			Namespace:  "default",
-			Finalizers: []string{util.FinalizerName},
-		},
-		Spec: ingressv1alpha1.IPPolicySpec{
+	ipPolicy := &ngrokv1.IPPolicy{
+		Name:       "user-created-ippolicy",
+		Namespace:  "default",
+		Finalizers: []string{util.FinalizerName},
+		Spec: ngrokv1.IPPolicySpec{
 			Description: "User-created IP Policy without controller labels",
 		},
 	}
 
-	cloudEndpoint := &ngrokv1alpha1.CloudEndpoint{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:       "user-created-cloudendpoint",
-			Namespace:  "default",
-			Finalizers: []string{util.FinalizerName},
-		},
-		Spec: ngrokv1alpha1.CloudEndpointSpec{
+	cloudEndpoint := &ngrokv1.CloudEndpoint{
+		Name:       "user-created-cloudendpoint",
+		Namespace:  "default",
+		Finalizers: []string{util.FinalizerName},
+		Spec: ngrokv1.CloudEndpointSpec{
 			URL: "https://example.ngrok.io",
 		},
 	}
 
-	agentEndpoint := &ngrokv1alpha1.AgentEndpoint{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:       "user-created-agentendpoint",
-			Namespace:  "default",
-			Finalizers: []string{util.FinalizerName},
-		},
-		Spec: ngrokv1alpha1.AgentEndpointSpec{
+	agentEndpoint := &ngrokv1.AgentEndpoint{
+		Name:       "user-created-agentendpoint",
+		Namespace:  "default",
+		Finalizers: []string{util.FinalizerName},
+		Spec: ngrokv1.AgentEndpointSpec{
 			URL: "https://example.ngrok.io",
 		},
 	}
@@ -282,7 +272,7 @@ func TestDrainer_DrainUserCreatedResources_NoControllerLabels(t *testing.T) {
 	drainer := &Drainer{
 		Client: fakeClient,
 		Log:    logr.Discard(),
-		Policy: ngrokv1alpha1.DrainPolicyRetain,
+		Policy: ngrokv1.DrainPolicyRetain,
 	}
 
 	result, err := drainer.DrainAll(context.Background())
@@ -291,17 +281,17 @@ func TestDrainer_DrainUserCreatedResources_NoControllerLabels(t *testing.T) {
 	assert.Equal(t, 3, result.Completed, "should drain all 3 resources")
 	assert.False(t, result.HasErrors())
 
-	var fetchedIPPolicy ingressv1alpha1.IPPolicy
+	var fetchedIPPolicy ngrokv1.IPPolicy
 	err = fakeClient.Get(context.Background(), client.ObjectKey{Name: "user-created-ippolicy", Namespace: "default"}, &fetchedIPPolicy)
 	require.NoError(t, err)
 	assert.False(t, util.HasFinalizer(&fetchedIPPolicy), "IPPolicy finalizer should be removed")
 
-	var fetchedCloudEndpoint ngrokv1alpha1.CloudEndpoint
+	var fetchedCloudEndpoint ngrokv1.CloudEndpoint
 	err = fakeClient.Get(context.Background(), client.ObjectKey{Name: "user-created-cloudendpoint", Namespace: "default"}, &fetchedCloudEndpoint)
 	require.NoError(t, err)
 	assert.False(t, util.HasFinalizer(&fetchedCloudEndpoint), "CloudEndpoint finalizer should be removed")
 
-	var fetchedAgentEndpoint ngrokv1alpha1.AgentEndpoint
+	var fetchedAgentEndpoint ngrokv1.AgentEndpoint
 	err = fakeClient.Get(context.Background(), client.ObjectKey{Name: "user-created-agentendpoint", Namespace: "default"}, &fetchedAgentEndpoint)
 	require.NoError(t, err)
 	assert.False(t, util.HasFinalizer(&fetchedAgentEndpoint), "AgentEndpoint finalizer should be removed")
@@ -312,24 +302,20 @@ func TestDrainer_SkipsResourcesWithoutFinalizer(t *testing.T) {
 	require.NoError(t, netv1.AddToScheme(scheme))
 	require.NoError(t, corev1.AddToScheme(scheme))
 	require.NoError(t, ingressv1alpha1.AddToScheme(scheme))
+	require.NoError(t, ngrokv1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
-	require.NoError(t, bindingsv1alpha1.AddToScheme(scheme))
 	require.NoError(t, gatewayv1.Install(scheme))
 	require.NoError(t, gatewayv1alpha2.Install(scheme))
 
-	ipPolicyWithFinalizer := &ingressv1alpha1.IPPolicy{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:       "with-finalizer",
-			Namespace:  "default",
-			Finalizers: []string{util.FinalizerName},
-		},
+	ipPolicyWithFinalizer := &ngrokv1.IPPolicy{
+		Name:       "with-finalizer",
+		Namespace:  "default",
+		Finalizers: []string{util.FinalizerName},
 	}
 
-	ipPolicyWithoutFinalizer := &ingressv1alpha1.IPPolicy{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "without-finalizer",
-			Namespace: "default",
-		},
+	ipPolicyWithoutFinalizer := &ngrokv1.IPPolicy{
+		Name:      "without-finalizer",
+		Namespace: "default",
 	}
 
 	fakeClient := fake.NewClientBuilder().
@@ -340,7 +326,7 @@ func TestDrainer_SkipsResourcesWithoutFinalizer(t *testing.T) {
 	drainer := &Drainer{
 		Client: fakeClient,
 		Log:    logr.Discard(),
-		Policy: ngrokv1alpha1.DrainPolicyRetain,
+		Policy: ngrokv1.DrainPolicyRetain,
 	}
 
 	result, err := drainer.DrainAll(context.Background())
@@ -372,6 +358,7 @@ func (c *errorClient) Delete(ctx context.Context, obj client.Object, opts ...cli
 func TestDrainer_drainList_ListError(t *testing.T) {
 	scheme := runtime.NewScheme()
 	require.NoError(t, ingressv1alpha1.AddToScheme(scheme))
+	require.NoError(t, ngrokv1.AddToScheme(scheme))
 
 	fakeClient := fake.NewClientBuilder().
 		WithScheme(scheme).
@@ -383,13 +370,13 @@ func TestDrainer_drainList_ListError(t *testing.T) {
 	drainer := &Drainer{
 		Client: errClient,
 		Log:    logr.Discard(),
-		Policy: ngrokv1alpha1.DrainPolicyRetain,
+		Policy: ngrokv1.DrainPolicyRetain,
 	}
 
 	completed, total, failed, errs := drainer.drainList(
 		context.Background(),
 		"Domain",
-		&ingressv1alpha1.DomainList{},
+		&ngrokv1.DomainList{},
 		false,
 		drainer.drainUserResource,
 	)
@@ -426,7 +413,7 @@ func TestDrainer_drainList_NoMatchError_SkipsOptionalCRD(t *testing.T) {
 	drainer := &Drainer{
 		Client: errClient,
 		Log:    logr.Discard(),
-		Policy: ngrokv1alpha1.DrainPolicyRetain,
+		Policy: ngrokv1.DrainPolicyRetain,
 	}
 
 	completed, total, failed, errs := drainer.drainList(
@@ -446,19 +433,18 @@ func TestDrainer_drainList_NoMatchError_SkipsOptionalCRD(t *testing.T) {
 func TestDrainer_DrainOperatorResource_AlreadyDeleted(t *testing.T) {
 	scheme := runtime.NewScheme()
 	require.NoError(t, ingressv1alpha1.AddToScheme(scheme))
+	require.NoError(t, ngrokv1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
 
 	fakeClient := fake.NewClientBuilder().
 		WithScheme(scheme).
 		Build()
 
-	domain := &ingressv1alpha1.Domain{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:       "already-deleted",
-			Namespace:  "ngrok-operator",
-			Finalizers: []string{util.FinalizerName},
-		},
-		Spec: ingressv1alpha1.DomainSpec{
+	domain := &ngrokv1.Domain{
+		Name:       "already-deleted",
+		Namespace:  "ngrok-operator",
+		Finalizers: []string{util.FinalizerName},
+		Spec: ngrokv1.DomainSpec{
 			Domain: "test.ngrok.io",
 		},
 	}
@@ -466,7 +452,7 @@ func TestDrainer_DrainOperatorResource_AlreadyDeleted(t *testing.T) {
 	drainer := &Drainer{
 		Client: fakeClient,
 		Log:    logr.Discard(),
-		Policy: ngrokv1alpha1.DrainPolicyDelete,
+		Policy: ngrokv1.DrainPolicyDelete,
 	}
 
 	err := drainer.drainOperatorResource(context.Background(), domain)
@@ -476,15 +462,14 @@ func TestDrainer_DrainOperatorResource_AlreadyDeleted(t *testing.T) {
 func TestDrainer_DrainOperatorResource_DeleteError(t *testing.T) {
 	scheme := runtime.NewScheme()
 	require.NoError(t, ingressv1alpha1.AddToScheme(scheme))
+	require.NoError(t, ngrokv1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
 
-	domain := &ingressv1alpha1.Domain{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:       "test-domain",
-			Namespace:  "ngrok-operator",
-			Finalizers: []string{util.FinalizerName},
-		},
-		Spec: ingressv1alpha1.DomainSpec{
+	domain := &ngrokv1.Domain{
+		Name:       "test-domain",
+		Namespace:  "ngrok-operator",
+		Finalizers: []string{util.FinalizerName},
+		Spec: ngrokv1.DomainSpec{
 			Domain: "test.ngrok.io",
 		},
 	}
@@ -500,7 +485,7 @@ func TestDrainer_DrainOperatorResource_DeleteError(t *testing.T) {
 	drainer := &Drainer{
 		Client: errClient,
 		Log:    logr.Discard(),
-		Policy: ngrokv1alpha1.DrainPolicyDelete,
+		Policy: ngrokv1.DrainPolicyDelete,
 	}
 
 	err := drainer.drainOperatorResource(context.Background(), domain)
@@ -531,15 +516,14 @@ func (c *updateErrorClientForDrain) Patch(ctx context.Context, obj client.Object
 func TestDrainer_DrainOperatorResource_RetainUpdateError(t *testing.T) {
 	scheme := runtime.NewScheme()
 	require.NoError(t, ingressv1alpha1.AddToScheme(scheme))
+	require.NoError(t, ngrokv1.AddToScheme(scheme))
 	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
 
-	domain := &ingressv1alpha1.Domain{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:       "test-domain",
-			Namespace:  "ngrok-operator",
-			Finalizers: []string{util.FinalizerName},
-		},
-		Spec: ingressv1alpha1.DomainSpec{
+	domain := &ngrokv1.Domain{
+		Name:       "test-domain",
+		Namespace:  "ngrok-operator",
+		Finalizers: []string{util.FinalizerName},
+		Spec: ngrokv1.DomainSpec{
 			Domain: "test.ngrok.io",
 		},
 	}
@@ -555,7 +539,7 @@ func TestDrainer_DrainOperatorResource_RetainUpdateError(t *testing.T) {
 	drainer := &Drainer{
 		Client: errClient,
 		Log:    logr.Discard(),
-		Policy: ngrokv1alpha1.DrainPolicyRetain,
+		Policy: ngrokv1.DrainPolicyRetain,
 	}
 
 	err := drainer.drainOperatorResource(context.Background(), domain)

@@ -5,7 +5,8 @@
 # This script:
 # 1. Uninstalls any existing ngrok helm releases that might conflict
 # 2. Removes ngrok CRDs (after removing finalizers from CRs)
-# 3. Deletes specified test namespaces
+# 3. Deletes endpoints that earlier runs left in the ngrok account
+# 4. Deletes specified test namespaces
 
 set -o pipefail
 
@@ -36,7 +37,9 @@ echo "=== Removing finalizers from ngrok CRs and deleting CRDs ==="
 # This is necessary because CRDs are not removed by helm uninstall by default
 for crd in $(kubectl get crds -o name 2>/dev/null | grep ngrok); do
   crd_name=$(echo "$crd" | sed 's|customresourcedefinition.apiextensions.k8s.io/||')
-  resource_name=$(echo "$crd_name" | cut -d. -f1)
+  # Use plural.group: the legacy and ngrok.com CRDs of a moved kind share a
+  # plural, so the bare plural would only reach one of them.
+  resource_name="$crd_name"
   
   # Remove finalizers from all CRs of this CRD type first
   kubectl get "$resource_name" -A -o json 2>/dev/null | \
@@ -53,6 +56,13 @@ done
 
 # Wait briefly for CRD deletion to propagate
 sleep 2
+
+echo "=== Deleting endpoints left in the ngrok account by earlier runs ==="
+# The Retain scenarios delete their CloudEndpoints from the ngrok API in their
+# last step, so a run that fails earlier leaves them behind. The next run then
+# can't create a CloudEndpoint with the same URL, and every later run fails
+# the same way. Sweep them here, before anything is installed.
+"$(dirname "$0")/ngrok-api-helper.sh" endpoint delete-matching '^[a-z]+://(uninstall-test-|bound-test-svc[.])' || true
 
 echo "=== Cleaning up resources in test namespaces ==="
 # Don't delete namespaces - chainsaw manages them

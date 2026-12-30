@@ -35,4 +35,10 @@ if ! helm plugin list 2>/dev/null | tail -n +2 | awk '{print $1}' | grep -qx "un
   exit 1
 fi
 
+if command -v docker >/dev/null 2>&1 && ! docker buildx version >/dev/null 2>&1; then
+  echo "WARNING: docker buildx not found, so 'make docker-build' and 'make deploy' will fail."
+  echo "Install the buildx plugin, e.g. on Debian/Ubuntu with Docker's apt repository:"
+  echo "  sudo apt-get install docker-buildx-plugin"
+fi
+
 echo "Preflight passed ✅"

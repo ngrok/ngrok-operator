@@ -7,7 +7,8 @@ import (
 	"testing"
 
 	"github.com/go-logr/logr"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
+	common "github.com/ngrok/ngrok-operator/api/common/v1alpha1"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/stretchr/testify/require"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -159,10 +160,11 @@ func newAppReplicaPollerTestHarness(t *testing.T) *AppReplicaPoller {
 	scheme := runtime.NewScheme()
 	require.NoError(t, corev1.AddToScheme(scheme))
 	require.NoError(t, appsv1.AddToScheme(scheme))
-	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
+	require.NoError(t, ngrokv1.AddToScheme(scheme))
 
 	return &AppReplicaPoller{
-		Client:    fake.NewClientBuilder().WithScheme(scheme).Build(),
-		Namespace: "default",
+		Client:        fake.NewClientBuilder().WithScheme(scheme).Build(),
+		Namespace:     "default",
+		ClusterDomain: common.DefaultClusterDomain,
 	}
 }

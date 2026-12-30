@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/go-logr/logr"
-	ngrok "github.com/ngrok/ngrok-api-go/v7"
-	ngrokv1alpha1 "github.com/ngrok/ngrok-operator/api/ngrok/v1alpha1"
+	ngrok "github.com/ngrok/ngrok-api-go/v9"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	"github.com/stretchr/testify/require"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -51,11 +51,11 @@ func TestRemoteAccessRegistersBearerKeyAndStoresOnlyVerifier(t *testing.T) {
 	scheme := runtime.NewScheme()
 	require.NoError(t, corev1.AddToScheme(scheme))
 	require.NoError(t, appsv1.AddToScheme(scheme))
-	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
+	require.NoError(t, ngrokv1.AddToScheme(scheme))
 	k8sClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(
-		&ngrokv1alpha1.KubernetesOperator{
+		&ngrokv1.KubernetesOperator{
 			ObjectMeta: metav1.ObjectMeta{Name: "operator", Namespace: "ngrok"},
-			Status:     ngrokv1alpha1.KubernetesOperatorStatus{ID: "k8sop_ABC123"},
+			Status:     ngrokv1.KubernetesOperatorStatus{ID: "k8sop_ABC123"},
 		},
 		&appsv1.Deployment{
 			ObjectMeta: metav1.ObjectMeta{Name: "operator-compute-api", Namespace: "ngrok"},
@@ -148,11 +148,11 @@ func TestRemoteAccessRollsGatewayAndGatesReadiness(t *testing.T) {
 	scheme := runtime.NewScheme()
 	require.NoError(t, corev1.AddToScheme(scheme))
 	require.NoError(t, appsv1.AddToScheme(scheme))
-	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
+	require.NoError(t, ngrokv1.AddToScheme(scheme))
 	k8sClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(
-		&ngrokv1alpha1.KubernetesOperator{
+		&ngrokv1.KubernetesOperator{
 			ObjectMeta: metav1.ObjectMeta{Name: "operator", Namespace: "ngrok"},
-			Status:     ngrokv1alpha1.KubernetesOperatorStatus{ID: "k8sop_ABC123"},
+			Status:     ngrokv1.KubernetesOperatorStatus{ID: "k8sop_ABC123"},
 		},
 		&appsv1.Deployment{
 			ObjectMeta: metav1.ObjectMeta{Name: "operator-compute-api", Namespace: "ngrok"},
@@ -259,11 +259,11 @@ func TestRemoteAccessReprovisionsDeletedConfigMap(t *testing.T) {
 	scheme := runtime.NewScheme()
 	require.NoError(t, corev1.AddToScheme(scheme))
 	require.NoError(t, appsv1.AddToScheme(scheme))
-	require.NoError(t, ngrokv1alpha1.AddToScheme(scheme))
+	require.NoError(t, ngrokv1.AddToScheme(scheme))
 	k8sClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(
-		&ngrokv1alpha1.KubernetesOperator{
+		&ngrokv1.KubernetesOperator{
 			ObjectMeta: metav1.ObjectMeta{Name: "operator", Namespace: "ngrok"},
-			Status:     ngrokv1alpha1.KubernetesOperatorStatus{ID: "k8sop_ABC123"},
+			Status:     ngrokv1.KubernetesOperatorStatus{ID: "k8sop_ABC123"},
 		},
 	).Build()
 	const computeBaseURL = "https://compute.example"

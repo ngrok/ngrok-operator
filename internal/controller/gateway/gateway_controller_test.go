@@ -4,7 +4,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ngrok/ngrok-operator/internal/deprecation"
+	"github.com/ngrok/ngrok-api-go/v9"
+	ngrokv1 "github.com/ngrok/ngrok-operator/api/ngrok/v1"
 	testutils "github.com/ngrok/ngrok-operator/internal/testutils"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -85,6 +86,67 @@ var _ = Describe("Gateway controller", Ordered, func() {
 						g.Expect(obj.Status.Addresses[0].Type).To(Equal(gatewayv1.HostnameAddressType))
 						g.Expect(obj.Status.Addresses[0].Value).To(Equal(domain))
 					})
+				})
+			})
+
+			When("a wildcard parent for the hostname is already reserved", func() {
+				var wildcard string
+
+				BeforeEach(func(ctx SpecContext) {
+					zone := fmt.Sprintf("%s.ngrok.io", rand.String(10))
+					wildcard = "*." + zone
+					domain = "a." + zone
+
+					// Pre-reserve only the wildcard, as a customer who set one up
+					// in the ngrok dashboard would have.
+					_, err := domainClient.Create(ctx, &ngrok.ReservedDomainCreate{Domain: wildcard})
+					Expect(err).ToNot(HaveOccurred())
+
+					gw.Spec.Listeners = []gatewayv1.Listener{
+						{
+							Name:     gatewayv1.SectionName(testutils.RandomName("listener")),
+							Hostname: new(gatewayv1.Hostname(domain)),
+							Port:     443,
+							Protocol: gatewayv1.HTTPSProtocolType,
+						},
+					}
+				})
+
+				It("Should not reserve the domain, and still assign the gateway address", func(ctx SpecContext) {
+					By("Checking the Domain CR is marked as covered rather than reserved")
+					Eventually(func(g Gomega) {
+						found := &ngrokv1.Domain{}
+						g.Expect(k8sClient.Get(ctx, client.ObjectKey{
+							Name:      ngrokv1.HyphenatedDomainNameFromURL(domain),
+							Namespace: gw.Namespace,
+						}, found)).To(Succeed())
+
+						g.Expect(found.Status.CoveredByWildcardDomain).To(HaveField("Domain", wildcard))
+						g.Expect(found.Status.ID).To(BeEmpty())
+						g.Expect(found.Status.Domain).To(Equal(domain))
+					}, timeout, interval).Should(Succeed())
+
+					By("Checking the hostname itself was never reserved in ngrok")
+					// Scoped to this spec's own zone on purpose: Domain CRs are not
+					// deleted between gateway specs, and domainClient.Reset() clears
+					// the mock each spec, so leftover CRs from sibling specs
+					// re-reserve themselves here. A global count would be flaky.
+					reserved := map[string]bool{}
+					iter := domainClient.List(&ngrok.FilteredPaging{})
+					for iter.Next(ctx) {
+						reserved[iter.Item().Domain] = true
+					}
+					Expect(iter.Err()).To(BeNil())
+					Expect(reserved).To(HaveKey(wildcard), "the seeded wildcard should still be reserved")
+					Expect(reserved).ToNot(HaveKey(domain), "the covered hostname must not be reserved")
+
+					By("Checking the gateway still advertises the listener hostname")
+					Eventually(func(g Gomega) {
+						obj := &gatewayv1.Gateway{}
+						g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(gw), obj)).To(Succeed())
+						g.Expect(obj.Status.Addresses).To(HaveLen(1))
+						g.Expect(obj.Status.Addresses[0].Value).To(Equal(domain))
+					}, timeout, interval).Should(Succeed())
 				})
 			})
 
@@ -269,23 +331,6 @@ var _ = Describe("Gateway controller", Ordered, func() {
 			})
 		})
 
-		When("the gateway has a legacy-prefixed annotation", func() {
-			BeforeEach(func() {
-				gw.Annotations = map[string]string{"k8s.ngrok.com/pooling-enabled": "true"}
-			})
-
-			It("emits a LegacyAnnotation warning event", func(ctx SpecContext) {
-				Eventually(func(g Gomega) {
-					events := &corev1.EventList{}
-					g.Expect(k8sClient.List(ctx, events, client.InNamespace(gw.Namespace))).To(Succeed())
-					g.Expect(events.Items).To(ContainElement(SatisfyAll(
-						HaveField("Reason", deprecation.ReasonLegacyAnnotation),
-						HaveField("InvolvedObject.Name", gw.Name),
-					)))
-				}, timeout, interval).Should(Succeed())
-			})
-		})
-
 		When("the gateway has a UDP listener", func() {
 			BeforeEach(func() {
 				gw.Spec.Listeners = []gatewayv1.Listener{
@@ -350,29 +395,6 @@ var _ = Describe("Gateway controller", Ordered, func() {
 			}, timeout, interval).Should(Succeed())
 		})
 
-		When("the gateway has a legacy-prefixed annotation", func() {
-			// Placement pin: this proves ScanAnnotations sits AFTER the
-			// ShouldHandleGatewayClass filter, since gw's class is not ours.
-			It("does not emit a LegacyAnnotation warning event", func(ctx SpecContext) {
-				Eventually(func() error {
-					fetched := &gatewayv1.Gateway{}
-					if err := k8sClient.Get(ctx, client.ObjectKeyFromObject(gw), fetched); err != nil {
-						return err
-					}
-					fetched.Annotations = map[string]string{"k8s.ngrok.com/pooling-enabled": "true"}
-					return k8sClient.Update(ctx, fetched)
-				}, timeout, interval).Should(Succeed())
-
-				Consistently(func(g Gomega) {
-					events := &corev1.EventList{}
-					g.Expect(k8sClient.List(ctx, events, client.InNamespace(gw.Namespace))).To(Succeed())
-					g.Expect(events.Items).NotTo(ContainElement(SatisfyAll(
-						HaveField("Reason", deprecation.ReasonLegacyAnnotation),
-						HaveField("InvolvedObject.Name", gw.Name),
-					)))
-				}, "2s", interval).Should(Succeed())
-			})
-		})
 	})
 })
 
@@ -387,9 +409,7 @@ var _ = Describe("secretReferencedByGateway", func() {
 		namespace := "test-ns-" + rand.String(5)
 
 		ns := &corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: namespace,
-			},
+			Name: namespace,
 		}
 		Expect(k8sClient.Create(ctx, ns)).To(Succeed())
 
@@ -419,11 +439,9 @@ var _ = Describe("secretReferencedByGateway", func() {
 		Expect(k8sClient.Create(ctx, &gw)).To(Succeed())
 
 		secret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      secretName,
-				Namespace: namespace,
-			},
-			Type: corev1.SecretTypeTLS,
+			Name:      secretName,
+			Namespace: namespace,
+			Type:      corev1.SecretTypeTLS,
 			Data: map[string][]byte{
 				"tls.crt": []byte("cert"),
 				"tls.key": []byte("key"),
