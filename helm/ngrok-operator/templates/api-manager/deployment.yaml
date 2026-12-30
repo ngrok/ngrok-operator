@@ -1,3 +1,4 @@
+{{- include "ngrok-operator.requireUpgradeFrom1_0" . }}
 {{- $component := "controller" }}
 {{- $values := fromYaml (include "ngrok-operator.componentValues" (dict "context" $ "component" "apiManager")) }}
 apiVersion: apps/v1
