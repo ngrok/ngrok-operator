@@ -136,10 +136,6 @@ Because the values are part of the pod spec, changing one component's configurat
 
 Adding an operator configuration value needs no template change. See [configuration.md](../configuration.md).
 
-## Upgrading From Before 1.0
-
-`helm upgrade` fails when the installed api-manager Deployment's `helm.sh/chart` label is below 1.0, because 1.0 is a required stop: it clears the operator's finalizers from the `v1alpha1` objects whose CRDs 1.1 deletes. The guard covers only the `ngrok-operator` chart. A standalone `ngrok-crds` release has no guard.
-
 ## `credentials:`
 
 | Parameter                  | Description                                    | Default |
