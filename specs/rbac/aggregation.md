@@ -2,7 +2,7 @@
 
 ## Overview
 
-The operator creates editor and viewer ClusterRoles for each CRD. These roles use label-based aggregation to automatically merge into the Kubernetes built-in `admin`, `edit`, and `view` ClusterRoles.
+The operator creates editor and viewer ClusterRoles for each CRD, for cluster admins to bind to users. They do not aggregate into the Kubernetes built-in `admin`, `edit`, and `view` ClusterRoles: Kubernetes aggregates by label, and the roles carry only the chart's standard labels.
 
 ## Editor Roles
 
@@ -40,4 +40,4 @@ Viewer roles grant read-only access to the CRD resources.
 
 ## Custom Annotations
 
-The `crdAccessRoles.annotations` Helm value allows adding custom annotations to all ClusterRoles. This is commonly used for RBAC aggregation — for example, aggregating the editor role into the built-in `admin` or `edit` roles so that users with those roles automatically gain CRD access without needing `system:masters`.
+The `crdAccessRoles.annotations` Helm value adds annotations to all of these ClusterRoles. Annotations do not affect RBAC aggregation, which selects ClusterRoles by label.
