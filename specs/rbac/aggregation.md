@@ -10,7 +10,6 @@ Editor roles grant full management access to the CRD resources.
 
 | ClusterRole Name                         | Resources                |
 |------------------------------------------|--------------------------|
-| `boundendpoint-editor-role`              | `boundendpoints`, `boundendpoints/status` |
 | `cloudendpoint-editor-role`              | `cloudendpoints`, `cloudendpoints/status` |
 | `domain-editor-role`                     | `domains`, `domains/status` |
 | `agentendpoint-editor-role`              | `agentendpoints`, `agentendpoints/status` |
@@ -27,7 +26,6 @@ Viewer roles grant read-only access to the CRD resources.
 
 | ClusterRole Name                         | Resources                |
 |------------------------------------------|--------------------------|
-| `boundendpoint-viewer-role`              | `boundendpoints`, `boundendpoints/status` |
 | `cloudendpoint-viewer-role`              | `cloudendpoints`, `cloudendpoints/status` |
 | `domain-viewer-role`                     | `domains`, `domains/status` |
 | `agentendpoint-viewer-role`              | `agentendpoints`, `agentendpoints/status` |
