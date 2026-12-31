@@ -1,8 +1,8 @@
 apiVersion: v2
 name: ngrok-crds
 description: ngrok Custom Resource Definitions for Kubernetes.
-version: 1.0.0-rc.1
-appVersion: 1.0.0-rc.1
+version: 1.0.0
+appVersion: 1.0.0
 keywords:
   - ngrok
   - networking
