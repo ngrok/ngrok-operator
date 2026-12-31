@@ -223,6 +223,7 @@ object still stored under them. Because 1.0 removed their finalizers, nothing
 gets stuck and no ngrok resource is touched. Remove the `v1alpha1` kinds from
 your Helm charts, GitOps repos and manifests before upgrading to 1.1, or those
 applies will fail.
+See the [1.1 upgrade guide](upgrading-to-1.1.md).
 
 ## Feedback and support
 
