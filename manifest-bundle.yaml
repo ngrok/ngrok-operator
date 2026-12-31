@@ -4050,12 +4050,6 @@ rules:
 - apiGroups:
   - ngrok.com
   resources:
-  - trafficpolicies/finalizers
-  verbs:
-  - update
-- apiGroups:
-  - ngrok.com
-  resources:
   - trafficpolicies/status
   verbs:
   - get
@@ -5309,7 +5303,7 @@ metadata:
   name: ngrok-operator-manager
   namespace: ngrok-operator
   annotations:
-    checksum/controller-role: bbd5332d95f450cd8a9cbaf035677e3880738f4c951f3d9c7bd5ba4c81c9457f
+    checksum/controller-role: d595c6e79afb0c371bacfc5ab1e8e527a0ffc3ef703f88e7619c1df458173e92
     checksum/rbac: 3c010fd2cf6a534cc29d1483b4abeb16710dfc185eded3d7ac57e5c3289e4ea2
 spec:
   replicas: 1
@@ -5324,7 +5318,7 @@ spec:
         prometheus.io/path: /metrics
         prometheus.io/port: '8080'
         prometheus.io/scrape: 'true'
-        checksum/controller-role: bbd5332d95f450cd8a9cbaf035677e3880738f4c951f3d9c7bd5ba4c81c9457f
+        checksum/controller-role: d595c6e79afb0c371bacfc5ab1e8e527a0ffc3ef703f88e7619c1df458173e92
         checksum/rbac: 3c010fd2cf6a534cc29d1483b4abeb16710dfc185eded3d7ac57e5c3289e4ea2
         checksum/secret: 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
       labels:

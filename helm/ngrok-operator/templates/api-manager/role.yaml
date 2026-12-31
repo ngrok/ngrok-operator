@@ -292,12 +292,6 @@ rules:
 - apiGroups:
   - ngrok.com
   resources:
-  - trafficpolicies/finalizers
-  verbs:
-  - update
-- apiGroups:
-  - ngrok.com
-  resources:
   - trafficpolicies/status
   verbs:
   - get

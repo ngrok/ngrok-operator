@@ -149,3 +149,9 @@ The PrivateEndpoint poller and controller act only in the release namespace: the
 | Resource | Verbs | Used by |
 |---|---|---|
 | `services` | create, delete, get, list, patch, update, watch | PrivateEndpoint controller creates, updates and deletes the per-hostname Services |
+
+### Events (`events.k8s.io`)
+
+| Resource | Verbs | Used by |
+|---|---|---|
+| `events` | create, patch | Poller records a `NotAdopted` Event on a hand-made PrivateEndpoint. The api-manager's main events rule follows `watchNamespace`, which may not include the release namespace. |

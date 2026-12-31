@@ -64,7 +64,7 @@
                 },
                 "annotations": {
                     "type": "object",
-                    "description": "Annotations for CRD access ClusterRoles (e.g., RBAC aggregation)",
+                    "description": "Annotations for CRD access ClusterRoles",
                     "default": {}
                 }
             },

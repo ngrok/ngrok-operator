@@ -82,10 +82,10 @@ To run multiple ngrok-operator instances in the same cluster (e.g., in different
 
 ### RBAC
 
-| Name                         | Description                                                      | Value  |
-| ---------------------------- | ---------------------------------------------------------------- | ------ |
-| `crdAccessRoles.create`      | Whether to create editor/viewer ClusterRoles for CRDs            | `true` |
-| `crdAccessRoles.annotations` | Annotations for CRD access ClusterRoles (e.g., RBAC aggregation) | `{}`   |
+| Name                         | Description                                           | Value  |
+| ---------------------------- | ----------------------------------------------------- | ------ |
+| `crdAccessRoles.create`      | Whether to create editor/viewer ClusterRoles for CRDs | `true` |
+| `crdAccessRoles.annotations` | Annotations for CRD access ClusterRoles               | `{}`   |
 
 ### Custom Resource Definitions installation
 

@@ -99,7 +99,7 @@ Each CRD gets an editor role (full CRUD + status read) and a viewer role (read-o
 | IPPolicy | ngrok.com | Yes | Yes |
 | BoundEndpoint (inert, deleted in 1.1) | bindings.k8s.ngrok.com | Yes | Yes |
 
-Annotations for RBAC aggregation (e.g., `rbac.authorization.k8s.io/aggregate-to-admin`) are configurable via `crdAccessRoles.annotations` in values.yaml.
+`crdAccessRoles.annotations` in values.yaml adds annotations to these roles. The roles do not aggregate into the built-in `admin`, `edit` and `view` roles, because Kubernetes aggregates by label. See [aggregation.md](aggregation.md).
 
 ## Verification
 

@@ -35,7 +35,7 @@ image:
 ## @section RBAC
 ##
 ## @param crdAccessRoles.create Whether to create editor/viewer ClusterRoles for CRDs
-## @param crdAccessRoles.annotations Annotations for CRD access ClusterRoles (e.g., RBAC aggregation)
+## @param crdAccessRoles.annotations Annotations for CRD access ClusterRoles
 ##
 crdAccessRoles:
   create: true
