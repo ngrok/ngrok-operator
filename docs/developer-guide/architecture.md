@@ -48,8 +48,6 @@ The Agent Endpoint Controller is the only controller that does not use leader el
 - Configures forwarding to the specified upstream (spec.upstream)
 - Applies bindings and optional client TLS certificates
 
-This replaces the legacy Tunnel Controller.
-
 
 #### Ingress Controller
 

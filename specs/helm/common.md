@@ -136,10 +136,6 @@ Because the values are part of the pod spec, changing one component's configurat
 
 Adding an operator configuration value needs no template change. See [configuration.md](../configuration.md).
 
-## Upgrading From the Pre-0.25 Layout
-
-Values were moved without compatibility shims. A values file that still sets a key at its old location fails the render with a list of each old key and its new location.
-
 ## `credentials:`
 
 | Parameter                  | Description                                    | Default |
